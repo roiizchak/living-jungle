@@ -40,7 +40,7 @@ Route: `tools/perf.mjs`, seed 1, Amazon -> Congo -> Asia, running.
 ## Checks
 
 - `npm test`: 52 of 52.
-- `tools/play.mjs` (10 min, real click, keys, mouse, sound): 27 of 27, console clean, no WebGPU errors, no network requests. Highest sound peak 0.49 (1.0 would clip).
+- `tools/play.mjs` (10 min, real click, keys, mouse, sound): 27 of 27, console clean, no WebGPU errors, no network requests. Afterwards the reload check was made stricter (it now really compares trust) and run again for 3.4 min: 28 of 28. Highest sound peak 0.49 (1.0 would clip).
 - `npm start`: tried, reaches the game, sound runs.
 - Animals, fresh helpers without species names, final bodies: 26 of 26 sheets named correctly or as a close relative (sambar deer as red deer, macaque as "macaque-like, species unclear"). Included: young tapir, hog, elephant, tiger, gorilla; four frogs; swimming crocodile. Realism scores 3 to 6 of 10. Butterflies (shown enlarged) and fish were named in an earlier round.
 - After that round the only change was that young animals use their own pattern size in the photo stage.
