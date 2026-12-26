@@ -1,0 +1,148 @@
+import * as THREE from 'three/webgpu';
+import { Fn, If, Loop, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, int, length, mat4, max, min, mix, normalize, pow, renderGroup, saturate, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, uniformArray, vec2, vec3, vec4 } from './tsl';
+
+const u = (v: any, t?: string) => (t ? uniform(v, t) : uniform(v)).setGroup(renderGroup);
+export const NEAR = 0.07;
+export const SHADOW_SIZE = [2048, 2048, 1536];
+/** Radius in metres of each shadow cascade. */
+export const SHADOW_R = [13, 46, 170];
+export const CANOPY_N = 512; // 2 m texels, wraps every 1024 m
+
+/** Uniforms shared by every shader. Positions are relative to the render origin. */
+export const U = {
+  time: u(0), ptime: u(0), dt: u(0.008), frame: u(0),
+  vp: u(new THREE.Matrix4()), pvp: u(new THREE.Matrix4()), jvp: u(new THREE.Matrix4()), ivp: u(new THREE.Matrix4()),
+  cam: u(new THREE.Vector3()), camFwd: u(new THREE.Vector3(0, 0, -1)), pcam: u(new THREE.Vector3()),
+  /** Render origin in world metres, wrapped to 1024 m so tiling noise stays continuous. */
+  org: u(new THREE.Vector2()),
+  jitter: u(new THREE.Vector2()), res: u(new THREE.Vector2(1, 1)), outRes: u(new THREE.Vector2(1, 1)),
+  sunDir: u(new THREE.Vector3(0.4, 0.8, 0.3)), sunCol: u(new THREE.Vector3(3, 2.8, 2.4)),
+  ambTop: u(new THREE.Vector3(0.5, 0.6, 0.8)), ambBot: u(new THREE.Vector3(0.12, 0.14, 0.08)),
+  fogCol: u(new THREE.Vector3(0.5, 0.6, 0.6)), fogDens: u(0.004), fogHaze: u(0.5), fogBase: u(0), fogThick: u(30),
+  skyZen: u(new THREE.Vector3(0.1, 0.25, 0.6)), skyHor: u(new THREE.Vector3(0.6, 0.7, 0.8)), sunDisk: u(new THREE.Vector3(1, 1, 1)), sunAim: u(new THREE.Vector3(0, 1, 0)), moonAim: u(new THREE.Vector3(0, 1, 0)), night: u(0), cloud: u(0.3), flash: u(0),
+  wet: u(0), rain: u(0), wind: u(new THREE.Vector4(1, 0, 0.5, 0)), windOff: u(new THREE.Vector2()), pwindOff: u(new THREE.Vector2()),
+  exposure: u(1), under: u(0), underCol: u(new THREE.Vector3(0.05, 0.14, 0.1)), waterY: u(-1e4),
+  sh: [0, 1, 2].map(() => u(new THREE.Matrix4())),
+  /** Things that push plants aside: xyz + radius. */
+  bend: uniformArray(Array.from({ length: 12 }, () => new THREE.Vector4(0, -999, 0, 0.001)), 'vec4').setGroup(renderGroup),
+  nBend: u(0, 'int'),
+};
+
+export const shadowRT = SHADOW_SIZE.map((s) => {
+  const rt = new THREE.RenderTarget(s, s, { count: 0, depthBuffer: true } as any);
+  const d = new THREE.DepthTexture(s, s, THREE.FloatType);
+  d.compareFunction = THREE.GreaterEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter;
+  rt.depthTexture = d;
+  return rt;
+});
+
+/** Forest cover around the player: r = coverage, g = canopy top (absolute height / 512 m). */
+export const canopyTex = new THREE.DataTexture(new Uint16Array(CANOPY_N * CANOPY_N * 4), CANOPY_N, CANOPY_N, THREE.RGBAFormat, THREE.HalfFloatType);
+canopyTex.wrapS = canopyTex.wrapT = THREE.RepeatWrapping; canopyTex.minFilter = canopyTex.magFilter = THREE.LinearFilter;
+
+/** Small tiling noise: four independent channels. */
+export const noiseTex = (() => {
+  const N = 128, d = new Uint8Array(N * N * 4);
+  let s = 1234567;
+  const r = () => ((s = Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0) / 4294967296;
+  for (let c = 0; c < 4; c++) {
+    const acc = new Float32Array(N * N);
+    for (let o = 0, p = [4, 8, 6, 16][c], a = 1; p <= 64; o++, p *= 2, a *= 0.5) {
+      const g = Float32Array.from({ length: p * p }, r);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const fx = (x / N) * p, fy = (y / N) * p, i = fx | 0, j = fy | 0; let tx = fx - i, ty = fy - j; tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+        const q = (a1: number, b1: number) => g[((b1 % p) * p) + (a1 % p)];
+        acc[y * N + x] += a * ((q(i, j) * (1 - tx) + q(i + 1, j) * tx) * (1 - ty) + (q(i, j + 1) * (1 - tx) + q(i + 1, j + 1) * tx) * ty);
+      }
+    }
+    let lo = 1e9, hi = -1e9; for (const v of acc) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    for (let i = 0; i < N * N; i++) d[i * 4 + c] = (255 * (acc[i] - lo)) / (hi - lo);
+  }
+  const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+})();
+
+/** Screen noise that changes every frame; TAA averages it. */
+export const ign = Fn(([p]: any) => fract(float(52.9829189).mul(fract(dot(p.add(U.frame.mul(5.588238)), vec2(0.06711056, 0.00583715))))));
+
+const shadowTap = (i: number, c: any, r: any, a: any) => {
+  const t = (o: any) => texture(shadowRT[i].depthTexture as any, c.xy.add(o)).level(0).compare(c.z);
+  const s = r.x.mul(a), k = r.y.mul(a);
+  return t(vec2(s, k)).add(t(vec2(k.negate(), s))).add(t(vec2(s.negate(), k.negate()).mul(0.5))).add(t(vec2(k, s.negate()).mul(0.5))).mul(0.25);
+};
+/** Light-space uv + depth for a cascade. */
+export const shadowCoord = (i: number, p: any) => { const c = U.sh[i].mul(vec4(p, 1)); return vec3(c.x.mul(0.5).add(0.5), c.y.mul(-0.5).add(0.5), c.z); };
+
+/** Canopy light: x = open sky seen from p (0..1), y = share of sun that the unshadowed canopy lets through. */
+export const canopyAt = Fn(([p]: any) => {
+  const c = texture(canopyTex, p.xz.add(U.org).div(CANOPY_N * 2)).level(0);
+  const under = smoothstep(1.5, -9, p.y.sub(c.g.mul(512)));
+  const cov = c.r.mul(under);
+  return vec2(mix(1, 0.16, cov), mix(1, 0.1, cov));
+}, { p: 'vec3', return: 'vec2' } as any);
+
+/** Sunlight reaching p: 1 = lit. n offsets the lookup to avoid acne; far falls back to canopy cover. */
+export const sunShadow = Fn(([p, n, far]: any) => {
+  const a = ign(screenCoordinate.xy).mul(6.2831853), r = vec2(T_cos(a), sin(a));
+  const res = float(1).toVar();
+  const c0 = shadowCoord(0, p.add(n.mul(0.025))), c1 = shadowCoord(1, p.add(n.mul(0.07))), c2 = shadowCoord(2, p.add(n.mul(0.25)));
+  const s0 = shadowTap(0, c0, r, 0.0011), s1 = shadowTap(1, c1, r, 0.0009), s2 = shadowTap(2, c2, r, 0.0012);
+  const e = (c: any) => max(c.x.sub(0.5).abs(), c.y.sub(0.5).abs()).mul(2);
+  const w2 = smoothstep(0.99, 0.86, e(c2)), w1 = smoothstep(0.98, 0.88, e(c1)), w0 = smoothstep(0.98, 0.86, e(c0));
+  res.assign(mix(far, s2.mul(mix(far, 1, 0.75)), w2)); res.assign(mix(res, s1, w1)); res.assign(mix(res, s0, w0));
+  return res;
+});
+import T, { cos as T_cos, outputStruct } from './tsl';
+const property = T.property;
+
+export const skyColor = Fn(([d]: any) => {
+  const h = saturate(d.y), t = pow(h.oneMinus(), 3.2);
+  const s = max(dot(d, U.sunAim), 0);
+  const col = mix(U.skyZen, U.skyHor, t).toVar();
+  col.addAssign(U.sunDisk.mul(pow(s, 6).mul(0.1).add(pow(s, 60).mul(0.18))));
+  return col;
+}, { d: 'vec3', return: 'vec3' } as any);
+
+/** All surfaces are lit here. Returns colour and, in alpha, how much of it is ambient (for AO). */
+export interface Surf { alb: any; n: any; p: any; rough: any; trans?: any; ao?: any; vis: any; wrap?: any; f0?: any; shadow?: any }
+export function shade(s: Surf) {
+  const V = normalize(U.cam.sub(s.p)), L = U.sunDir, ndl = dot(s.n, L), sh = s.shadow ?? sunShadow(s.p, s.n, s.vis.y);
+  const wrap = float(s.wrap ?? 0), diff = saturate(ndl.add(wrap).div(wrap.add(1)));
+  const back = s.trans ? saturate(ndl.negate().mul(0.75).add(0.3)).mul(pow(saturate(dot(V.negate(), L)), 3).mul(1.6).add(0.75)) : float(0);
+  const H = normalize(V.add(L)), a2 = pow(max(s.rough, 0.09), 4), nh = saturate(dot(s.n, H)), nv = saturate(dot(s.n, V)).add(0.02);
+  const den = nh.mul(nh).mul(a2.sub(1)).add(1), D = a2.div(den.mul(den).mul(3.14159)), F0 = s.f0 ?? float(0.04), vh = saturate(dot(V, H));
+  const F = F0.add(F0.oneMinus().mul(pow(vh.oneMinus(), 5))), spec = min(D.mul(F).mul(0.25).div(max(nv.mul(0.5).add(saturate(ndl).mul(0.5)), 0.1)), 12);
+  const sun = U.sunCol.mul(sh);
+  const direct = sun.mul(s.alb.mul(diff).add(s.trans ? s.trans.mul(back) : 0).add(spec.mul(saturate(ndl))));
+  const ao = s.ao ?? float(1), up = s.n.y.mul(0.5).add(0.5);
+  const amb0 = mix(U.ambBot, U.ambTop, up).mul(s.vis.x).add(U.sunCol.mul(vec3(0.02, 0.03, 0.008)).mul(s.vis.x.add(0.25)));
+  const R = V.negate().add(s.n.mul(dot(s.n, V).mul(2))), Fa = F0.add(max(s.rough.oneMinus(), F0).sub(F0).mul(pow(nv.oneMinus(), 5)));
+  const refl = mix(amb0, skyColor(vec3(R.x, max(R.y, 0.05), R.z)), 0.6).mul(s.vis.x).mul(Fa).mul(s.rough.oneMinus().mul(1.4).add(0.12));
+  const amb = amb0.mul(s.alb.add(s.trans ? s.trans.mul(0.35) : 0)).add(refl).mul(ao);
+  const c = direct.add(amb).add(U.flash.mul(s.alb).mul(up.mul(s.vis.x)));
+  const lum = vec3(0.3, 0.6, 0.1);
+  return vec4(c, saturate(dot(amb, lum).div(max(dot(c, lum), 1e-5))));
+}
+
+/** Tangent-space normal without stored tangents. */
+export const bumpNormal = (n: any, p: any, uvw: any, nm: any) => {
+  const dp1 = dFdx(p), dp2 = dFdy(p), du1 = dFdx(uvw), du2 = dFdy(uvw), a = cross(dp2, n), b = cross(n, dp1);
+  const T = a.mul(du1.x).add(b.mul(du2.x)), B = a.mul(du1.y).add(b.mul(du2.y)), k = max(dot(T, T), dot(B, B)).max(1e-12).inverseSqrt();
+  return normalize(n.add(T.mul(k).mul(nm.x)).add(B.mul(k).mul(nm.y)));
+};
+/** Wind at xz: gusts travel along the wind direction. Returns 0..~1.4. */
+export const windAt = Fn(([xz, off]: any) => {
+  const q = xz.add(U.org), a = texture(noiseTex, q.sub(off).div(128)).level(0).r, b = texture(noiseTex, q.sub(off.mul(1.6)).div(32)).level(0).g;
+  return U.wind.z.mul(smoothstep(0.25, 0.85, a).mul(1.1).add(b.mul(0.35)).add(0.12));
+}, { xz: 'vec2', off: 'vec2', return: 'float' } as any);
+
+/** Colour + motion + normal targets from one shader body. */
+export const mrt = (f: () => [any, any, any]) => {
+  const M = property('vec4', 'oMotion'), N = property('vec4', 'oNormal');
+  return outputStruct((Fn(() => { const [c, m, n] = f(); M.assign(m); N.assign(n); return c; }) as any)(), M, N);
+};
+/** Screen motion in uv units, from this and last frame's position. */
+export const motion = (vNow: any, vPrev: any) => { const a = vNow.xy.div(vNow.w), b = vPrev.xy.div(max(vPrev.w, 1e-4)); return a.sub(b).mul(vec2(0.5, -0.5)); };
+
+export { THREE };
+void [If, Loop, clamp, exp, floor, int, length, mat4, select, sqrt];

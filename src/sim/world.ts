@@ -1,0 +1,390 @@
+import { Noise2, clamp, hash, hash01, lerp, sat, smooth } from './rng';
+
+export const CHUNK = 64;
+export const REGIONS = ['amazon', 'congo', 'asia'] as const;
+export type RegionId = 0 | 1 | 2;
+
+/** Everything known about one ground point. Reused to avoid garbage. */
+export interface Ground {
+  h: number;
+  /** Water surface height; only meaningful where shore < ~6. */
+  water: number;
+  /** Signed distance to the water edge (negative = in the channel), capped at 200. */
+  shore: number;
+  /** Flow direction times speed (m/s). */
+  fx: number;
+  fz: number;
+  /** Bare-rock amount from outcrops and cliffs. */
+  rock: number;
+}
+export const newGround = (): Ground => ({ h: 0, water: -1e9, shore: 200, fx: 0, fz: 0, rock: 0 });
+
+interface Node { x: number; z: number; h: number; i: number; j: number }
+interface Seg {
+  ax: number; az: number; bx: number; bz: number;
+  ha: number; hb: number; wa: number; wb: number;
+  /** Waterfall position 0..1 along the segment (or -1) and its share of the drop. */
+  fall: number; fallH: number; len: number; lake: boolean; id: number;
+}
+export interface Waterfall { x: number; z: number; top: number; bottom: number; dx: number; dz: number; width: number; id: number }
+export interface Clearing { x: number; z: number; r: number }
+
+const HEX = 1500;
+const NODE = 420;
+const REACH = 200;
+const RCELL = 100;
+
+/** The infinite world: a pure function of (seed, x, z). Caches never change results. */
+export class World {
+  readonly seed: number;
+  private n1: Noise2; private n2: Noise2; private n3: Noise2; private n4: Noise2;
+  private nodes = new Map<number, Node>();
+  private targets = new Map<number, Node | null>();
+  private flows = new Map<number, number>();
+  private segs = new Map<number, Seg[]>();
+  private crags = new Map<number, { x: number; z: number; r: number; h: number } | null>();
+  private hc = new Map<number, Float32Array>();
+  private g0 = newGround();
+  readonly start: { x: number; z: number; yaw: number; clearing: Clearing };
+
+  constructor(seed: number) {
+    this.seed = seed >>> 0;
+    this.n1 = new Noise2(hash(seed, 1));
+    this.n2 = new Noise2(hash(seed, 2));
+    this.n3 = new Noise2(hash(seed, 3));
+    this.n4 = new Noise2(hash(seed, 4));
+    this.start = { x: 0, z: 0, yaw: 0, clearing: { x: 0, z: 0, r: 0 } };
+    this.start = this.findStart();
+  }
+
+  /** Blend weights of [amazon, congo, asia]; they sum to 1. */
+  regions(x: number, z: number, out: number[] = [0, 0, 0]): number[] {
+    const wx = x + 170 * this.n1.at(x / 900, z / 900 + 40) + 25 * this.n2.at(x / 130, z / 130);
+    const wz = z + 170 * this.n1.at(x / 900 + 70, z / 900) + 25 * this.n2.at(x / 130 + 9, z / 130);
+    // The lattice is shifted so that (0,0) is half way from an Amazon centre to a three-way corner.
+    const px = wx + 375, pz = wz + 216.5;
+    const r = pz / (HEX * 0.8660254), q = px / HEX - r / 2;
+    // Round in cube coordinates so (q0, r0) really is the nearest centre.
+    let q0 = Math.round(q), r0 = Math.round(r);
+    const s0 = Math.round(-q - r), eq = Math.abs(q0 - q), er = Math.abs(r0 - r), es = Math.abs(s0 + q + r);
+    if (eq > er && eq > es) q0 = -r0 - s0; else if (er > es) r0 = -q0 - s0;
+    let d0 = 1e9, d1 = 1e9, d2 = 1e9;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      if (a * b > 0) continue;
+      const cq = q0 + a, cr = r0 + b;
+      const dx = (cq + cr / 2) * HEX - px, dz = cr * HEX * 0.8660254 - pz;
+      const d = Math.sqrt(dx * dx + dz * dz);
+      const c = (((cq - cr) % 3) + 3) % 3;
+      if (c === 0) { if (d < d0) d0 = d; } else if (c === 1) { if (d < d1) d1 = d; } else if (d < d2) d2 = d;
+    }
+    const m = Math.min(d0, d1, d2), B = 300;
+    const a = Math.max(0, 1 - (d0 - m) / B), b = Math.max(0, 1 - (d1 - m) / B), c = Math.max(0, 1 - (d2 - m) / B);
+    const s = 1 / (a + b + c);
+    out[0] = a * s; out[1] = b * s; out[2] = c * s;
+    return out;
+  }
+  regionAt(x: number, z: number): RegionId {
+    const w = this.regions(x, z);
+    return (w[0] >= w[1] && w[0] >= w[2] ? 0 : w[1] >= w[2] ? 1 : 2) as RegionId;
+  }
+
+  private rw = [0, 0, 0];
+  /** Large landforms only. Rivers follow this. */
+  private base(x: number, z: number): number {
+    const w = this.regions(x, z, this.rw);
+    const amp = w[0] * 0.55 + w[1] * 0.8 + w[2] * 1.25;
+    const big = this.n1.at(x / 2600, z / 2600) * 85 + this.n2.at(x / 1000, z / 1000) * 38;
+    return 200 + amp * (big + this.n3.at(x / 400, z / 400) * 13);
+  }
+
+  private node(i: number, j: number): Node {
+    const k = i * 1048583 + j;
+    let n = this.nodes.get(k);
+    if (!n) {
+      const cx = (i + j / 2) * NODE, cz = j * NODE * 0.8660254;
+      let best = 1e9, bx = cx, bz = cz;
+      for (let t = 0; t < 6; t++) {
+        const a = hash01(this.seed, i, j, t) * 6.2832, r = Math.sqrt(hash01(this.seed, i, j, t + 50)) * NODE * 0.2;
+        const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, h = this.base(x, z);
+        if (h < best) { best = h; bx = x; bz = z; }
+      }
+      n = { x: bx, z: bz, h: best, i, j };
+      this.nodes.set(k, n);
+    }
+    return n;
+  }
+  private target(i: number, j: number): Node | null {
+    const k = i * 1048583 + j;
+    let t = this.targets.get(k);
+    if (t === undefined) {
+      const n = this.node(i, j);
+      t = null;
+      let best = n.h - 0.4;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]]) {
+        const m = this.node(i + a, j + b);
+        if (m.h < best) { best = m.h; t = m; }
+      }
+      this.targets.set(k, t);
+    }
+    return t;
+  }
+  /** Number of springs upstream, this node included. Ends because water only goes down. */
+  private flow(i: number, j: number): number {
+    const k = i * 1048583 + j;
+    let f = this.flows.get(k);
+    if (f === undefined) {
+      f = 1;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]]) {
+        const t = this.target(i + a, j + b);
+        if (t && t.i === i && t.j === j) f += this.flow(i + a, j + b);
+      }
+      this.flows.set(k, f);
+    }
+    return f;
+  }
+  private static halfWidth = (flow: number) => 0.7 + 1.35 * Math.sqrt(flow - 0.6);
+
+  private segsNear(x: number, z: number): Seg[] {
+    const ci = Math.floor(x / RCELL), cj = Math.floor(z / RCELL), k = ci * 1048583 + cj;
+    let list = this.segs.get(k);
+    if (list) return list;
+    if (this.segs.size > 20000) this.segs.clear();
+    list = [];
+    const mx = (ci + 0.5) * RCELL, mz = (cj + 0.5) * RCELL, lim = REACH + RCELL * 0.71 + 75;
+    const j0 = Math.round(mz / (NODE * 0.8660254)), i0 = Math.round(mx / NODE - j0 / 2);
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+      if (Math.abs(a + b) > 2) continue;
+      const i = i0 + a, j = j0 + b, n = this.node(i, j), t = this.target(i, j), id = hash(this.seed, i, j, 7);
+      const fl = this.flow(i, j);
+      if (t) {
+        const vx = t.x - n.x, vz = t.z - n.z, len = Math.hypot(vx, vz);
+        const s = clamp(((mx - n.x) * vx + (mz - n.z) * vz) / (len * len), 0, 1);
+        if (Math.hypot(n.x + vx * s - mx, n.z + vz * s - mz) > lim) continue;
+        const drop = n.h - t.h, has = drop > 7 && id % 100 < 75;
+        list.push({
+          ax: n.x, az: n.z, bx: t.x, bz: t.z, ha: n.h, hb: t.h, len, lake: false, id,
+          wa: World.halfWidth(fl), wb: World.halfWidth(fl + 0.5),
+          fall: has ? 0.3 + 0.4 * hash01(id, 1) : -1, fallH: has ? clamp(drop * (0.35 + 0.4 * hash01(id, 2)), 3.5, 21) / drop : 0,
+        });
+      } else if (Math.hypot(n.x - mx, n.z - mz) < lim) {
+        const R = clamp(16 + fl * 5, 20, 62);
+        list.push({ ax: n.x, az: n.z, bx: n.x, bz: n.z, ha: n.h, hb: n.h, len: 1, lake: true, id, wa: R, wb: R, fall: -1, fallH: 0 });
+      }
+    }
+    this.segs.set(k, list);
+    return list;
+  }
+
+  private crag(ci: number, cj: number) {
+    const k = ci * 1048583 + cj;
+    let c = this.crags.get(k);
+    if (c === undefined) {
+      c = null;
+      if (hash01(this.seed, ci, cj, 91) < 0.55) {
+        let best = -1e9, bx = 0, bz = 0;
+        for (let t = 0; t < 8; t++) {
+          const x = (ci + 0.2 + 0.6 * hash01(this.seed, ci, cj, 100 + t)) * 600, z = (cj + 0.2 + 0.6 * hash01(this.seed, ci, cj, 120 + t)) * 600;
+          const h = this.base(x, z);
+          if (h > best) { best = h; bx = x; bz = z; }
+        }
+        c = { x: bx, z: bz, r: 26 + 22 * hash01(this.seed, ci, cj, 92), h: 9 + 13 * hash01(this.seed, ci, cj, 93) };
+      }
+      this.crags.set(k, c);
+    }
+    return c;
+  }
+  /** Rocky lookout nearest to a point (within its 600 m cell), if there is one. */
+  lookout(x: number, z: number) { return this.crag(Math.floor(x / 600), Math.floor(z / 600)); }
+
+  /** Exact terrain at any point. All other height queries are built on this. */
+  sample(x: number, z: number, o: Ground = newGround()): Ground {
+    const n2 = this.n2, n3 = this.n3, n4 = this.n4;
+    let H = this.base(x, z) + n4.at(x / 120, z / 120) * 5.5 + n2.at(x / 36, z / 36) * 1.3 + n3.at(x / 11, z / 11) * 0.28 + n4.at(x / 3.3, z / 3.3) * 0.06;
+    let rock = 0;
+    const cr = this.crag(Math.floor(x / 600), Math.floor(z / 600));
+    if (cr) {
+      const d = Math.hypot(x - cr.x, z - cr.z) + n4.at(x / 17, z / 17) * 5;
+      if (d < cr.r) {
+        const t = 1 - d / cr.r;
+        const ledge = t * 3.2 + 0.25 * n2.at(x / 9, z / 9), fl = Math.floor(ledge);
+        const terr = (fl + smooth(0.55, 0.95, ledge - fl)) / 3.2;
+        H += cr.h * lerp(smooth(0, 0.8, t), sat(terr * 1.05), 0.65);
+        rock = smooth(0.05, 0.3, t);
+      }
+    }
+    // Domain warp makes straight channels meander.
+    const px = x + 24 * n1at(this.n1, x / 330, z / 330 + 11) + 3.2 * n3.at(x / 58, z / 58 + 5);
+    const pz = z + 24 * n1at(this.n1, x / 330 + 23, z / 330) + 3.2 * n3.at(x / 58 + 17, z / 58);
+    const list = this.segsNear(px, pz);
+    let emin = 200;
+    const m = list.length;
+    const E = scratchE, W = scratchW;
+    let depth = 1, fx = 0, fz = 0, cliff = 0;
+    for (let k = 0; k < m; k++) {
+      const s = list[k];
+      let d: number, w: number, wl: number, dep: number, sx = 0, sz = 0, c = 0;
+      if (s.lake) {
+        const dx = px - s.ax, dz = pz - s.az;
+        d = Math.sqrt(dx * dx + dz * dz) + n4.at(x / 26, z / 26) * 5;
+        w = s.wa; wl = s.ha; dep = 1.6 + w * 0.05;
+      } else {
+        const vx = s.bx - s.ax, vz = s.bz - s.az;
+        const t = clamp(((px - s.ax) * vx + (pz - s.az) * vz) / (s.len * s.len), 0, 1);
+        const dx = px - s.ax - vx * t, dz = pz - s.az - vz * t;
+        d = Math.sqrt(dx * dx + dz * dz);
+        w = lerp(s.wa, s.wb, t) * (1 + 0.3 * n2.at(x / 45, z / 45));
+        dep = 0.35 + 0.3 * w;
+        let u = t;
+        const slope = (s.ha - s.hb) / s.len;
+        let speed = 0.35 + slope * 14;
+        if (s.fall >= 0) {
+          const along = (t - s.fall) * s.len;
+          u = t * (1 - s.fallH) + s.fallH * smooth(-0.9, 0.9, along);
+          const pool = smooth(0, 5, along) * (1 - smooth(9, 24, along));
+          w += pool * (3.2 + w * 0.5); dep += pool * 1.4;
+          c = (1 - smooth(4, 14, Math.abs(along))) * smooth(2, 5, s.fallH * (s.ha - s.hb));
+          speed *= 1 - s.fallH * 0.8;
+        }
+        wl = lerp(s.ha, s.hb, u);
+        speed = Math.min(speed, 2.6);
+        sx = (vx / s.len) * speed; sz = (vz / s.len) * speed;
+      }
+      const e = d - w;
+      E[k] = e; W[k] = wl;
+      if (e < emin) { emin = e; depth = dep; fx = sx; fz = sz; cliff = c; }
+    }
+    o.fx = fx; o.fz = fz; o.shore = emin; o.water = -1e9;
+    if (emin < REACH - 1) {
+      let sw = 0, wl = 0;
+      for (let k = 0; k < m; k++) {
+        const q = Math.exp(-(E[k] - emin) / 4);
+        sw += q; wl += q * W[k];
+      }
+      wl /= sw;
+      o.water = wl;
+      const under = H + Math.max(0, wl + 1.3 + 0.35 * n2.at(x / 14, z / 14) - H) * (1 - smooth(12, 80, emin));
+      if (emin < 0) {
+        const q = sat(-emin / Math.max(1.2, depth * 1.6));
+        H = wl - depth * (1 - (1 - q) * (1 - q)) - 0.02 + n3.at(x / 5, z / 5) * 0.08 * q;
+      } else {
+        const bank = wl + 0.62 * (1 - Math.exp(-emin / 1.6)) + 0.12 * n4.at(x / 4, z / 4) * sat(emin / 2) + emin * 0.02;
+        H = lerp(bank, under, smooth(1.5, 62, emin));
+      }
+      rock = Math.max(rock * smooth(0, 10, emin), cliff * smooth(14, 2, emin) * 0.95);
+    }
+    o.h = H; o.rock = rock;
+    return o;
+  }
+
+  /** 1 m lattice heights of one chunk (65 x 65), cached. This is what is drawn and walked on. */
+  heights(ci: number, cj: number): Float32Array {
+    const k = ci * 1048583 + cj;
+    let a = this.hc.get(k);
+    if (!a) {
+      if (this.hc.size > 700) { let n = 200; for (const q of this.hc.keys()) { this.hc.delete(q); if (!--n) break; } }
+      a = new Float32Array(65 * 65);
+      for (let j = 0; j <= 64; j++) for (let i = 0; i <= 64; i++) a[j * 65 + i] = this.sample(ci * CHUNK + i, cj * CHUNK + j, this.g0).h;
+      this.hc.set(k, a);
+    }
+    return a;
+  }
+  setHeights(ci: number, cj: number, a: Float32Array) { this.hc.set(ci * 1048583 + cj, a); }
+
+  /** Height of the drawn triangle surface (diagonal from +x to +z). */
+  groundHeight(x: number, z: number): number {
+    const ci = Math.floor(x / CHUNK), cj = Math.floor(z / CHUNK), a = this.heights(ci, cj);
+    const u = x - ci * CHUNK, v = z - cj * CHUNK, i = Math.min(63, Math.floor(u)), j = Math.min(63, Math.floor(v));
+    const fu = u - i, fv = v - j, k = j * 65 + i;
+    const h10 = a[k + 1], h01 = a[k + 65];
+    return fu + fv <= 1 ? a[k] + (h10 - a[k]) * fu + (h01 - a[k]) * fv : a[k + 66] + (h01 - a[k + 66]) * (1 - fu) + (h10 - a[k + 66]) * (1 - fv);
+  }
+  groundNormal(x: number, z: number, o: [number, number, number] = [0, 1, 0]): [number, number, number] {
+    const e = 0.5;
+    const dx = (this.groundHeight(x + e, z) - this.groundHeight(x - e, z)) / (2 * e), dz = (this.groundHeight(x, z + e) - this.groundHeight(x, z - e)) / (2 * e);
+    const l = 1 / Math.hypot(dx, 1, dz);
+    o[0] = -dx * l; o[1] = l; o[2] = -dz * l;
+    return o;
+  }
+  /** Water surface height at a point, or -Infinity when it is dry. */
+  waterHeight(x: number, z: number): number {
+    const g = this.sample(x, z, this.g0);
+    return g.shore < 1.5 && this.groundHeight(x, z) < g.water ? g.water : -Infinity;
+  }
+
+  /** Waterfalls whose lip is within r of a point. */
+  waterfalls(x: number, z: number, r: number): Waterfall[] {
+    const out: Waterfall[] = [], seen = new Set<number>();
+    for (let a = -r; a <= r; a += RCELL) for (let b = -r; b <= r; b += RCELL) for (const s of this.segsNear(x + a, z + b)) {
+      if (s.fall < 0 || seen.has(s.id)) continue;
+      seen.add(s.id);
+      const tx = lerp(s.ax, s.bx, s.fall), tz = lerp(s.az, s.bz, s.fall);
+      // Undo the domain warp by fixed-point iteration.
+      let wx = tx, wz = tz;
+      for (let i = 0; i < 25; i++) { const w = this.warp(wx, wz); wx += tx - w[0]; wz += tz - w[1]; }
+      if (Math.hypot(wx - x, wz - z) > r) continue;
+      const drop = s.ha - s.hb, q = s.fall * (1 - s.fallH);
+      const e = 3, u = this.warp(wx + e, wz), v = this.warp(wx, wz + e), w0 = this.warp(wx, wz);
+      // World direction of flow = inverse Jacobian * segment direction.
+      const vx = (s.bx - s.ax) / s.len, vz = (s.bz - s.az) / s.len;
+      const A = (u[0] - w0[0]) / e, C = (u[1] - w0[1]) / e, B = (v[0] - w0[0]) / e, D = (v[1] - w0[1]) / e, det = A * D - B * C;
+      let dx = (D * vx - B * vz) / det, dz = (-C * vx + A * vz) / det;
+      const l = Math.hypot(dx, dz); dx /= l; dz /= l;
+      out.push({ x: wx, z: wz, top: s.ha - drop * q, bottom: s.ha - drop * (q + s.fallH), dx, dz, width: lerp(s.wa, s.wb, s.fall), id: s.id });
+    }
+    return out;
+  }
+  private warp(x: number, z: number): [number, number] {
+    return [
+      x + 24 * this.n1.at(x / 330, z / 330 + 11) + 3.2 * this.n3.at(x / 58, z / 58 + 5),
+      z + 24 * this.n1.at(x / 330 + 23, z / 330) + 3.2 * this.n3.at(x / 58 + 17, z / 58),
+    ];
+  }
+
+  /** 0 = open clearing, 1 = closed forest. */
+  forest(x: number, z: number): number {
+    let f = 1;
+    const ci = Math.floor(x / 260), cj = Math.floor(z / 260);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const i = ci + a, j = cj + b;
+      if (hash01(this.seed, i, j, 61) > 0.42) continue;
+      const cx = (i + hash01(this.seed, i, j, 62)) * 260, cz = (j + hash01(this.seed, i, j, 63)) * 260, r = 11 + 17 * hash01(this.seed, i, j, 64);
+      const d = Math.hypot(x - cx, z - cz) + this.n4.at(x / 13, z / 13) * 4;
+      f = Math.min(f, smooth(r * 0.75, r * 1.15, d));
+    }
+    const s = this.start.clearing;
+    if (s.r > 0 && Math.abs(x - s.x) < 60 && Math.abs(z - s.z) < 60) f = Math.min(f, smooth(s.r * 0.75, s.r * 1.15, Math.hypot(x - s.x, z - s.z) + this.n4.at(x / 13, z / 13) * 3));
+    const c = this.crag(Math.floor(x / 600), Math.floor(z / 600));
+    if (c) f = Math.min(f, smooth(c.r * 0.55, c.r * 0.95, Math.hypot(x - c.x, z - c.z)));
+    return f;
+  }
+  /** Slow variation used for species patches and density. */
+  patch(x: number, z: number, scale: number, k: number): number { return this.n4.at(x / scale + k * 13.7, z / scale - k * 7.1); }
+
+  private findStart() {
+    let best = -1e9, res = { x: 0, z: 0, yaw: 0, clearing: { x: 0, z: 0, r: 17 } };
+    const g = newGround();
+    for (let r = 0; r <= 420; r += 14) for (let a = 0; a < 6.283; a += r ? 14 / r : 7) {
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      this.sample(x, z, g);
+      if (g.shore < 9 || g.shore > 16) continue;
+      const w = this.regions(x, z);
+      const h = g.h, e = 7;
+      const gx = this.sample(x + e, z, g).shore - this.sample(x - e, z, g).shore, gz = this.sample(x, z + e, g).shore - this.sample(x, z - e, g).shore, l = Math.hypot(gx, gz) || 1;
+      const dx = -gx / l, dz = -gz / l; // towards the water
+      const mid = this.sample(x + dx * 17, z + dz * 17, g), wide = -mid.shore, level = h - mid.water;
+      const back = this.sample(x - dx * 14, z - dz * 14, g).h;
+      const falls = this.waterfalls(x, z, 60).length ? 6 : 0;
+      const score = Math.min(wide, 9) * 1.6 + falls - Math.abs(level - 1.2) * 2.2 - Math.abs(back - h) * 1.2 - r / 90 + (w[0] > 0.95 ? 5 : 0);
+      if (score > best) {
+        best = score;
+        // Stand at the clearing's landward edge and look across it to the water.
+        const sx = x - dx * 11, sz = z - dz * 11;
+        res = { x: sx, z: sz, yaw: Math.atan2(-dx, -dz), clearing: { x: x - dx * 1, z: z - dz * 1, r: 17 } };
+      }
+    }
+    return res;
+  }
+}
+const n1at = (n: Noise2, x: number, y: number) => n.at(x, y);
+const scratchE = new Float64Array(64);
+const scratchW = new Float64Array(64);

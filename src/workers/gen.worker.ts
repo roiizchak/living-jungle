@@ -1,0 +1,21 @@
+import { World } from '../sim/world';
+import { buildChunk, buildFar, buildUnder } from './chunk';
+import { paintLeaf, paintMat } from './paint';
+import { buildPlant } from './plants';
+
+let world: World;
+const post = (result: any, tr: Transferable[]) => (self as any).postMessage({ result }, tr);
+self.onmessage = (e: MessageEvent) => {
+  const { type, args } = e.data;
+  try {
+    switch (type) {
+      case 'seed': world = new World(args); return;
+      case 'chunk': { const c = buildChunk(world, args[0], args[1]); return post(c, [c.ground.buffer, c.flow.buffer, c.trees.buffer, c.heights.buffer, c.canopy.buffer] as Transferable[]); }
+      case 'under': { const u = buildUnder(world, args[0], args[1]).slice(); return post(u, [u.buffer]); }
+      case 'far': { const f = buildFar(world, args[0], args[1]); return post(f, [f.data.buffer]); }
+      case 'leaf': case 'mat': { const p = type === 'leaf' ? paintLeaf(args) : paintMat(args); return post(p, [p.color.buffer, p.normal.buffer] as Transferable[]); }
+      case 'plant': { const p = buildPlant(args[0], args[1], args[2]); return post(p, [p.leafV.buffer, p.leafI.buffer, p.barkV.buffer, p.barkI.buffer] as Transferable[]); }
+    }
+    throw new Error('unknown job ' + type);
+  } catch (err: any) { (self as any).postMessage({ error: String(err?.stack ?? err) }); }
+};

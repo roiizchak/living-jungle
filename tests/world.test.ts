@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { CHUNK, World, newGround } from '../src/sim/world';
+
+describe('world', () => {
+  it('gives the same chunk from any approach direction', () => {
+    const a = new World(77), b = new World(77);
+    for (let i = -12; i < 5; i++) a.heights(i, 3);
+    for (let j = 12; j > 3; j--) b.heights(5, j);
+    expect(Array.from(a.heights(5, 3))).toEqual(Array.from(b.heights(5, 3)));
+    expect(a.start).toEqual(b.start);
+    expect(new World(78).heights(5, 3)).not.toEqual(a.heights(5, 3));
+  });
+  it('matches at chunk borders, also 25 km out', () => {
+    const w = new World(5);
+    for (const [i, j] of [[0, 0], [-3, 7], [390, -390]]) {
+      const a = w.heights(i, j), r = w.heights(i + 1, j), d = w.heights(i, j + 1);
+      for (let k = 0; k <= 64; k++) { expect(a[k * 65 + 64]).toBe(r[k * 65]); expect(a[64 * 65 + k]).toBe(d[k]); }
+    }
+  });
+  it('has all three regions within 3.5 km and a sane start', () => {
+    for (const s of [1, 2, 3, 1234]) {
+      const w = new World(s), seen = new Set<number>();
+      for (let r = 0; r < 3500; r += 100) for (let a = 0; a < 6.28; a += 0.3) seen.add(w.regionAt(w.start.x + Math.cos(a) * r, w.start.z + Math.sin(a) * r));
+      expect(seen.size).toBe(3);
+      expect(w.regionAt(w.start.x, w.start.z)).toBe(0);
+      const g = w.sample(w.start.x, w.start.z);
+      expect(g.shore).toBeGreaterThan(5);
+      expect(g.shore).toBeLessThan(45);
+    }
+  });
+  it('has no hidden cliffs between regions', () => {
+    const w = new World(7) as any;
+    for (let i = 0; i < 20000; i++) { const x = (i * 7.3) % 6000 - 3000, z = (i * 3.1) % 6000 - 3000; expect(Math.abs(w.base(x + 1, z) - w.base(x, z))).toBeLessThan(1.6); }
+  });
+  it('sends water downhill', () => {
+    const w = new World(9), g = newGround();
+    let wet = 0, bad = 0;
+    for (let i = 0; i < 6000; i++) {
+      const x = ((i * 37) % 2000) - 1000, z = ((i * 91) % 2000) - 1000;
+      w.sample(x, z, g);
+      const v = Math.hypot(g.fx, g.fz);
+      if (g.shore > -0.5 || v < 0.1) continue;
+      wet++;
+      const h0 = g.water, dx = (g.fx / v) * 6, dz = (g.fz / v) * 6;
+      w.sample(x + dx, z + dz, g);
+      if (g.shore < 0 && g.water > h0 + 0.25) bad++;
+    }
+    expect(wet).toBeGreaterThan(30);
+    expect(bad / wet).toBeLessThan(0.05);
+  });
+  it('groundHeight equals the drawn lattice', () => {
+    const w = new World(3);
+    for (let i = 0; i < 50; i++) expect(w.groundHeight(i * 7 - 170, i * 13 - 300)).toBeCloseTo(w.sample(i * 7 - 170, i * 13 - 300).h, 3);
+    expect(CHUNK).toBe(64);
+  });
+});
