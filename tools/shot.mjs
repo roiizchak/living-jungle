@@ -1,7 +1,7 @@
 // node tools/shot.mjs '{"shots":[{"name":"a","q":"time=9"}]}'  -> shots/<name>.jpg
 import { chromium } from 'playwright';
 const cfg = JSON.parse(process.argv[2] ?? '{}'), url = cfg.url ?? 'http://localhost:5180/';
-const b = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-size=1320,860', '--window-position=40,40', ...(cfg.args ?? [])] });
+const b = await chromium.launch({ channel: 'chrome', headless: false, args: ['--autoplay-policy=no-user-gesture-required', '--window-size=1320,860', '--window-position=40,40', ...(cfg.args ?? [])] });
 const log = new Map(), p = await (await b.newContext({ viewport: { width: cfg.vw ?? 1280, height: cfg.vh ?? 720 } })).newPage();
 const add = (s) => log.set(s.slice(0, 1500), (log.get(s.slice(0, 1500)) ?? 0) + 1);
 p.on('console', (m) => { if (['error', 'warning'].includes(m.type())) add(m.type() + ': ' + m.text()); }); p.on('pageerror', (e) => add('pageerror: ' + (e.stack ?? e)));

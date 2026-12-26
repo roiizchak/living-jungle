@@ -1,4 +1,4 @@
-import { CHUNK, World, newGround } from '../sim/world';
+import { CHUNK, World, newGround, type Waterfall } from '../sim/world';
 import { treesOf, undergrowthOf } from '../sim/flora';
 import { sat, smooth } from '../sim/rng';
 
@@ -26,12 +26,39 @@ export function buildChunk(w: World, ci: number, cj: number) {
     u[k * 4 + 2] = (un(soil) | (un(moss) << 8) | (un(gravel) << 16) | (un(rock) << 24)) >>> 0;
     f[k * 4 + 3] = g.water < -1e8 ? h - 50 : g.water;
     // Flow in 1/40 m/s, shore in 1/8 m up to 15 m.
-    flow[k] = (((Math.round(g.fx * 40) + 128) & 255) | (((Math.round(g.fz * 40) + 128) & 255) << 8) | ((Math.round(Math.max(-15, Math.min(15, g.shore)) * 8) + 128) << 16) | (un(W[1]) << 24)) >>> 0;
+    flow[k] = (((Math.round(g.fx * 40) + 128) & 255) | (((Math.round(g.fz * 40) + 128) & 255) << 8) | ((Math.round(Math.max(-15, Math.min(15, g.shore)) * 8) + 128) << 16) | ((un(W[1]) & 252) << 24)) >>> 0;
     if (g.shore < 1.2 && g.water > h - 0.3) wet = true;
     if (h < lo) lo = h; if (Math.max(h, wet ? g.water : h) > hi) hi = Math.max(h, wet ? g.water : h);
   }
+  // Water close to a lip is marked: there it turns white and hides what lies below the drop.
+  const wl = (i: number, j: number) => f[(Math.min(64, Math.max(0, j)) * N + Math.min(64, Math.max(0, i))) * 4 + 3];
+  if (wet) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, a = wl(i, j); if (a < f[k * 4]) continue; const drop = (l: number[][]) => l.some(([p, q]) => { const v = wl(i + p, j + q); return v > a - 40 && v < a - 1.2; }); flow[k] = (flow[k] | ((drop([[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]]) ? 3 : drop([[2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, -1], [2, -1], [-2, 1], [1, -2], [-1, 2]]) ? 1 : 0) << 24)) >>> 0; }
   const fl = treesOf(w, ci, cj);
-  return { ci, cj, heights: H.slice(), ground: f, flow, wet, lo, hi, trees: fl.trees, solids: fl.solids, spots: fl.spots, canopy: fl.canopy, falls: w.waterfalls(X0 + 32, Z0 + 32, 46).filter((q) => Math.floor(q.x / CHUNK) === ci && Math.floor(q.z / CHUNK) === cj) };
+  return { ci, cj, heights: H.slice(), ground: f, flow, wet, lo, hi, trees: fl.trees, solids: fl.solids, spots: fl.spots, canopy: fl.canopy, falls: w.waterfalls(X0 + 32, Z0 + 32, 46).filter((q) => Math.floor(q.x / CHUNK) === ci && Math.floor(q.z / CHUNK) === cj).map((q) => fallSheet(w, q)) };
+}
+/** The falling water as a grid that follows the real lip and drops freely. Per point: x, y, z from the lip centre, metres across, seconds of fall, distance to the side edge. */
+export const FALL_C = 40, FALL_R = 30;
+function fallSheet(w: World, f: Waterfall): Waterfall {
+  const g = newGround(), sx = -f.dz, sz = f.dx, lip: { c: number; a: number; y: number }[] = [], run: typeof lip = [];
+  for (let c = -f.width * 1.6 - 3; c <= f.width * 1.6 + 3; c += 0.25) {
+    let a = NaN, y = 0; for (let q = -6; q < 7; q += 0.25) { w.sample(f.x + f.dx * q + sx * c, f.z + f.dz * q + sz * c, g); if (g.water < f.top - 0.9) { a = q - 0.3; break; } y = g.water; }
+    if (a > -5) { w.sample(f.x + f.dx * (a - 0.9) + sx * c, f.z + f.dz * (a - 0.9) + sz * c, g); if (g.shore < -0.1) { lip.push({ c, a, y: Math.min(y, f.top + 0.2) }); continue; } }
+    if (lip.length > run.length) run.splice(0, 99, ...lip); lip.length = 0;
+  }
+  if (lip.length > run.length) run.splice(0, 99, ...lip);
+  if (run.length < 3) return f;
+  for (let k = 0; k < 3; k++) { const o = run.map((p) => p.a); run.forEach((p, i) => (p.a = (o[Math.max(0, i - 1)] + 2 * o[i] + o[Math.min(o.length - 1, i + 1)]) / 4)); }
+  const S = new Float32Array(FALL_C * FALL_R * 6), v0 = 1.7, T = Math.sqrt((2 * (f.top - f.bottom + 0.3)) / 9.81); let ix = 0, iz = 0; const c0 = run[0].c, c1 = run[run.length - 1].c;
+  for (let i = 0; i < FALL_C; i++) {
+    const t = (i / (FALL_C - 1)) * (run.length - 1), k = Math.min(run.length - 2, Math.floor(t)), m = t - k, A = run[k], B = run[k + 1], c = A.c + (B.c - A.c) * m, a0 = A.a + (B.a - A.a) * m, y0 = A.y + (B.y - A.y) * m; let push = 0;
+    for (let j = 0; j < FALL_R; j++) {
+      const tau = j < 4 ? ((j - 3) * 0.75) / v0 : ((j - 3) / (FALL_R - 4)) * T, q = Math.max(tau, 0), y = y0 + 0.04 - 4.905 * q * q; let a = a0 + v0 * tau + push, x = 0, z = 0;
+      for (let n = 0; n < 24; n++) { x = f.dx * a + sx * c; z = f.dz * a + sz * c; if (j < 4 || y < f.bottom + 0.3 || w.groundHeight(f.x + x, f.z + z) < y - 0.12) break; a += 0.15; push += 0.15; }
+      const o = (j * FALL_C + i) * 6; S[o] = x; S[o + 1] = y; S[o + 2] = z; S[o + 3] = c; S[o + 4] = tau; S[o + 5] = Math.min(c - c0, c1 - c);
+      if (j === FALL_R - 1) { ix += x / FALL_C; iz += z / FALL_C; }
+    }
+  }
+  w.sample(f.x + ix, f.z + iz, g); return { ...f, sheet: S, ix: f.x + ix, iz: f.z + iz, iy: g.water, hw: (c1 - c0) / 2, time: T };
 }
 export type ChunkData = ReturnType<typeof buildChunk>;
 export const buildUnder = (w: World, ci: number, cj: number) => undergrowthOf(w, ci, cj);

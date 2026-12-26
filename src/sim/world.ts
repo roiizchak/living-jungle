@@ -26,7 +26,7 @@ interface Seg {
   /** Waterfall position 0..1 along the segment (or -1) and its share of the drop. */
   fall: number; fallH: number; len: number; lake: boolean; id: number;
 }
-export interface Waterfall { x: number; z: number; top: number; bottom: number; dx: number; dz: number; width: number; id: number }
+export interface Waterfall { x: number; z: number; top: number; bottom: number; dx: number; dz: number; width: number; id: number; /** Made for drawing: the falling sheet, where it hits the pool, and its half width. */ sheet?: Float32Array; ix?: number; iz?: number; iy?: number; hw?: number; time?: number }
 export interface Clearing { x: number; z: number; r: number }
 
 const HEX = 1500;
@@ -218,11 +218,11 @@ export class World {
     const list = this.segsNear(px, pz);
     let emin = 200;
     const m = list.length;
-    const E = scratchE, W = scratchW;
+    const E = scratchE, W = scratchW, G = scratchG;
     let depth = 1, fx = 0, fz = 0, cliff = 0;
     for (let k = 0; k < m; k++) {
       const s = list[k];
-      let d: number, w: number, wl: number, dep: number, sx = 0, sz = 0, c = 0;
+      let d: number, w: number, wl: number, dep: number, rise = 0, sx = 0, sz = 0, c = 0;
       if (s.lake) {
         const dx = px - s.ax, dz = pz - s.az;
         d = Math.sqrt(dx * dx + dz * dz) + n4.at(x / 26, z / 26) * 5;
@@ -244,23 +244,26 @@ export class World {
           w += pool * (3.2 + w * 0.5); dep += pool * 1.9;
           c = (1 - smooth(4, 14, Math.abs(along))) * smooth(2, 5, s.fallH * (s.ha - s.hb));
           speed *= 1 - s.fallH * 0.8;
+          // Beside the water the cliff goes down in broken ledges.
+          const led = smooth(w + 0.3, w + 2.6, d);
+          if (led > 0 && along > -4 && along < 9) { const j = n2.at(x / 11, z / 11) * 1.3, k = n4.at(x / 7, z / 7) * 1.2, st = 0.42 * smooth(-0.8 + j, 0.4 + j, along) + 0.34 * smooth(1.7 + k, 2.8 + k, along) + 0.24 * smooth(4.3 - j, 5.5 - j, along); rise = (s.hb - s.ha) * s.fallH * (st - smooth(-0.9, 0.9, along)) * led; }
         }
         wl = lerp(s.ha, s.hb, u);
         speed = Math.min(speed, 2.6);
         sx = (vx / s.len) * speed; sz = (vz / s.len) * speed;
       }
       const e = d - w;
-      E[k] = e; W[k] = wl;
+      E[k] = e; W[k] = wl; G[k] = rise;
       if (e < emin) { emin = e; depth = dep; fx = sx; fz = sz; cliff = c; }
     }
     o.fx = fx; o.fz = fz; o.shore = emin; o.water = -1e9;
     if (emin < REACH - 1) {
-      let sw = 0, wl = 0;
+      let sw = 0, wl = 0, gr = 0;
       for (let k = 0; k < m; k++) {
         const q = Math.exp(-(E[k] - emin) / 4);
-        sw += q; wl += q * W[k];
+        sw += q; wl += q * W[k]; gr += q * G[k];
       }
-      wl /= sw;
+      wl /= sw; gr /= sw;
       o.water = wl;
       const under = H + Math.max(0, wl + 1.3 + 0.35 * n2.at(x / 14, z / 14) - H) * (1 - smooth(12, 80, emin));
       if (emin < 0) {
@@ -268,7 +271,7 @@ export class World {
         H = wl - depth * (1 - (1 - q) * (1 - q)) - 0.02 + n3.at(x / 5, z / 5) * 0.08 * q;
       } else {
         const bank = wl + 0.62 * (1 - Math.exp(-emin / 1.6)) + 0.12 * n4.at(x / 4, z / 4) * sat(emin / 2) + emin * 0.02;
-        H = lerp(bank, under, smooth(1.5, 62, emin));
+        H = lerp(bank + gr, Math.max(under, bank + gr), smooth(1.5, 62, emin)) + cliff * smooth(0.4, 2.5, emin) * (n2.at(x / 2.3, z / 2.3) * 0.35 + n3.at(x / 5, z / 5) * 0.6);
       }
       rock = Math.max(rock * smooth(0, 10, emin), cliff * smooth(14, 2, emin) * 0.95);
     }
@@ -387,4 +390,4 @@ export class World {
 }
 const n1at = (n: Noise2, x: number, y: number) => n.at(x, y);
 const scratchE = new Float64Array(64);
-const scratchW = new Float64Array(64);
+const scratchW = new Float64Array(64), scratchG = new Float64Array(64);

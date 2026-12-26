@@ -101,8 +101,11 @@ export class GroundGfx {
       // Rock is projected along its main axis so cliffs do not smear.
       const an = normalize(dFdy(P).cross(dFdx(P))).abs(), side = an.y.lessThan(0.72), pick = (v3: any) => select(side, select(an.x.greaterThan(an.z), v3.zy, v3.xy), v3.xz).div(3.2), uvR = pick(P).add(select(side, vec2(0), U.org.div(3.2)));
       layer(Wt.w, MAT.rock, 1, uvR, pick(dFdx(P)), pick(dFdy(P)));
+      // Cliffs: large light and dark areas, dark water runs, moss where water stays.
+      const cw = Wt.w.mul(select(side, 1, 0.25)), hx = select(an.x.greaterThan(an.z), q.y, q.x), run1 = texture(noiseTex, vec2(hx.div(9), P.y.div(130))).r, blot = texture(noiseTex, vec2(hx.div(26), P.y.div(15))).g, tuft = texture(noiseTex, vec2(hx.div(5), P.y.div(4))).b;
       const k = max(tot, 1e-4); col.divAssign(k); nr.divAssign(k); const hgt = acc.div(k);
       col.mulAssign(mix(0.72, 1.28, big.r).mul(mix(0.88, 1.12, det.g)));
+      col.mulAssign(mix(1, mix(0.5, 1.35, smoothstep(0.25, 0.75, blot)).mul(mix(0.42, 1.05, smoothstep(0.34, 0.6, run1))), cw)); col.assign(mix(col, vec3(0.055, 0.085, 0.022).mul(mix(0.6, 1.5, det.b)), smoothstep(0.52, 0.72, blot.mul(0.45).add(tuft.mul(0.35)).add(n0.y.mul(0.35)).add(hgt.mul(0.12))).mul(cw).mul(0.85)));
       const slopeN = nr.xy.mul(2).sub(1).mul(1.25);
       const n = normalize(vec3(n0.x.add(slopeN.x), n0.y, n0.z.add(slopeN.y)));
       // Wet: rain, river margin and puddles in the low spots.
@@ -128,10 +131,11 @@ export class GroundGfx {
     const y = f.pos.y.sub(smoothstep(0.6, 2.4, sh).mul(1.6)), pos = vec3(f.pos.x, y, f.pos.z);
     const kill = sh.greaterThan(3.5);
     m.vertexNode = select(kill, vec4(0, 0, -1, 1), U.jvp.mul(vec4(pos, 1)));
-    const P = varying(pos), F = varying(vec3(flow, sh)), D = varying(y.sub(bed)), now = varying(U.vp.mul(vec4(pos, 1))), prev = varying(U.pvp.mul(vec4(pos, 1))), vis = varying(canopyAt(pos)), brown = varying(float(fl.shiftRight(24)).div(255));
+    const P = varying(pos), F = varying(vec3(flow, sh)), D = varying(y.sub(bed)), now = varying(U.vp.mul(vec4(pos, 1))), prev = varying(U.pvp.mul(vec4(pos, 1))), vis = varying(canopyAt(pos)), brown = varying(float(fl.shiftRight(24)).div(255)), hang = varying(float(fl.shiftRight(24).bitAnd(3)).div(3));
     const { color, depth } = this.refraction;
     m.fragmentNode = mrt(() => {
       const q = P.xz.add(U.org), sp = F.xy.length(), slopeN = normalize(dFdy(P).cross(dFdx(P))), gn = select(slopeN.y.lessThan(0), slopeN.negate(), slopeN), steep = smoothstep(0.985, 0.72, gn.y);
+      Discard(gn.y.lessThan(0.88).or(hang.greaterThan(0.8)));
       // Two phases of flow-mapped ripples hide the reset.
       const wave = (s: number, k: number) => {
         const a = fract(U.time.mul(k)), b = fract(U.time.mul(k).add(0.5)), w = a.sub(0.5).abs().mul(2);
@@ -145,7 +149,7 @@ export class GroundGfx {
       // Refraction: look through at the already drawn bed.
       const zHere = now.w, off = N1.xz.mul(min(D, 1.2).mul(0.16)).div(max(dist.mul(0.35), 1)), s0 = screenCoordinate.xy.div(U.res);
       const zAt = (uvv: any) => float(0.07).div(max(texture(depth, uvv).level(0).r, 1e-6));
-      const uv1 = s0.add(off), ok = zAt(uv1).greaterThan(zHere), uvR = select(ok, uv1, s0), thick = zAt(uvR).sub(zHere).mul(dist.div(zHere)).max(0);
+      const uv1 = s0.add(off), ok = zAt(uv1).greaterThan(zHere), uvR = select(ok, uv1, s0), thick = min(zAt(uvR).sub(zHere).mul(dist.div(zHere)).max(0), D.max(0).mul(V.y.abs().add(0.12).reciprocal()).add(0.25).mul(1.5));
       const bedC = texture(color, uvR).level(0).rgb, absorb = mix(vec3(0.42, 0.2, 0.24), vec3(0.55, 0.42, 0.62), brown.mul(0.5)), tr = absorb.mul(thick.negate().mul(0.8)).exp();
       const sunv = U.sunCol.mul(vis.y).mul(0.55).add(U.ambTop.mul(vis.x)), murk = mix(vec3(0.03, 0.055, 0.03), vec3(0.06, 0.045, 0.022), brown.mul(0.7)).mul(sunv);
       // Reflection: march the depth buffer, else sky seen through the canopy.
@@ -160,10 +164,11 @@ export class GroundGfx {
       }
       const L = U.sunDir, H = normalize(V.add(L)), gl = pow(saturate(dot(N1, H)), 420).mul(14).mul(vis.y);
       const foamN = wave(1.1, 0.9).r.mul(0.6).add(w2.g.mul(0.55)), fast = smoothstep(0.95, 2.4, sp), foam = saturate(smoothstep(0.62, 0.95, foamN.add(steep.mul(0.75)).add(fast.mul(0.18)).add(smoothstep(0.16, 0.0, D).mul(0.16))).mul(max(steep, fast.mul(0.7).add(0.12))));
-      const fallUv = vec2(q.x.sub(q.y).mul(0.9), P.y.mul(0.22).add(U.time.mul(1.15))), str = texture(noiseTex, fallUv.mul(vec2(0.55, 0.12))).r.mul(0.5).add(texture(noiseTex, fallUv.mul(vec2(1.7, 0.3)).add(0.3)).g.mul(0.5)), curtain = smoothstep(0.3, 0.72, str).mul(0.75).add(0.16);
-      const through = bedC.mul(tr).add(murk.mul(tr.oneMinus()));
+      const fd = F.xy.div(max(sp, 0.05)), run = vec2(q.x.mul(fd.y).sub(q.y.mul(fd.x)), q.x.mul(fd.x).add(q.y.mul(fd.y)).sub(U.time.mul(2.2))), str = texture(noiseTex, run.mul(vec2(0.5, 0.1))).r.mul(0.5).add(texture(noiseTex, run.mul(vec2(1.5, 0.27)).add(0.3)).g.mul(0.5)), curtain = smoothstep(0.3, 0.72, str).mul(0.75).add(0.16);
+      const rush = smoothstep(0.05, 0.75, hang.add(str.sub(0.5).mul(0.9))).mul(saturate(hang.mul(2.5))), through = mix(bedC.mul(tr).add(murk.mul(tr.oneMinus())), murk.mul(1.6).add(sunv.mul(vec3(0.05, 0.075, 0.06))), saturate(hang.mul(1.6)));
       const col = mix(through, refl.add(U.sunCol.mul(gl)), select(below, float(0.12), fres)).toVar();
       col.assign(mix(col, sunv.mul(0.55).mul(mix(1, curtain, steep)).mul(mix(1, 0.75, w2.r)), foam.mul(mix(1, curtain.mul(0.6).add(0.4), steep))));
+      col.assign(mix(col, sunv.mul(mix(0.24, 0.5, curtain)), rush.mul(0.7)));
       const edge = smoothstep(0.0, 0.05, thick);
       col.assign(mix(bedC, col, max(edge, foam)));
       return [vec4(col, 0), vec4(motion(now, prev), 0, 0), vec4(N1.mul(0.5).add(0.5), 0.05)];

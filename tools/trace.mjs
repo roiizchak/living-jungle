@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 import { bot } from './bot.mjs';
 const [url = 'http://localhost:5190/?debug&seed=1&time=10&res=2560x1440&weather=clear', count = '3', walk = ''] = process.argv.slice(2);
-const b = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-size=1320,860'] }), p = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+const b = await chromium.launch({ channel: 'chrome', headless: false, args: ['--autoplay-policy=no-user-gesture-required', '--window-size=1320,860'] }), p = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
 await p.goto(url); await p.waitForFunction(() => window.J?.ready, null, { timeout: 90000 }); await p.waitForTimeout(4000); await p.evaluate(bot); if (walk) await p.evaluate(() => { const B = BOT(false), f = () => { B.step(); requestAnimationFrame(f); }; f(); });
 const c = await b.newBrowserCDPSession();
 for (let n = 0; n < +count; n++) {

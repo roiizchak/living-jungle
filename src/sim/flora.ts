@@ -205,6 +205,8 @@ export function treesOf(w: World, ci: number, cj: number): ChunkFlora {
     if (q > p) return;
     put(r() < 0.6 ? KI.rock : KI.slab, x, z, 0.35 + 1.5 * r() * r() * (0.6 + g.rock), 0.18);
   });
+  // Broken rock piled up on both sides of every waterfall.
+  for (const f of w.waterfalls(X0 + 32, Z0 + 32, 62)) { const q = rng(f.id); for (let i = 0; i < 60; i++) { const top = i > 50, side = q() < 0.5 ? -1 : 1, c = side * (f.width * (top ? 0.95 : 0.8) + 0.4 + 7 * q() * q()), a = top ? -1 - 2 * q() : 0.8 + 7 * q(), s = 0.5 + 1.5 * q() * q(), x = f.x + f.dx * a - f.dz * c, z = f.z + f.dz * a + f.dx * c, k = q() < 0.7 ? KI.rock : KI.slab; if (x < X0 || z < Z0 || x >= X0 + CHUNK || z >= Z0 + CHUNK || w.groundNormal(x, z, nn)[1] < 0.72) continue; put(k, x, z, s * (top ? 0.6 : 1), 0.3 * s); } }
   // Stones small enough to pick up.
   layer(12.8, 0.55, 80, (x, z) => {
     if (g.shore < 0.3) return;

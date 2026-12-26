@@ -1,0 +1,5 @@
+import { World } from '../src/sim/world';
+const w = new World(+(process.argv[2] ?? 1)), s = w.start, l = w.waterfalls(s.x, s.z, 1500).map((f) => ({ ...f, d: Math.hypot(f.x - s.x, f.z - s.z) })).sort((a, b) => a.d - b.d);
+console.log('start', s.x.toFixed(1), s.z.toFixed(1), 'yaw', s.yaw.toFixed(2));
+for (const f of l.slice(0, 14)) { console.log('x', f.x.toFixed(1), 'z', f.z.toFixed(1), 'top', f.top.toFixed(1), 'bot', f.bottom.toFixed(1), 'drop', (f.top - f.bottom).toFixed(1), 'w', f.width.toFixed(1), 'dir', f.dx.toFixed(2), f.dz.toFixed(2), 'reg', w.regionAt(f.x, f.z), 'd', f.d.toFixed(0)); }
+const f = l[0]; for (let c = -8; c <= 8; c += 2) { let r = ''; for (let a = -5; a <= 7; a++) { const x = f.x + f.dx * a - f.dz * c, z = f.z + f.dz * a + f.dx * c, q = w.sample(x, z); r += (q.shore < 0 ? '~' : ' ') + q.water.toFixed(1) + '/' + w.groundHeight(x, z).toFixed(1) + ' '; } console.log('across', c, r); }

@@ -30,7 +30,7 @@ export class Audio {
   at(b: AudioBuffer, x: number, y: number, z: number, gain: number, ref = 6, rate = 1, delay = 0, muffle = 0) {
     if (this.voices > 26 || this.ctx.state !== 'running') return; const s = this.ctx.createBufferSource(), g = this.ctx.createGain(), p = this.panner(ref); s.buffer = b; s.playbackRate.value = rate; g.gain.value = gain; p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; let n: AudioNode = s; if (muffle > 0) { const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 9000 * Math.exp(-muffle * 2.6) + 300; n = s.connect(f); } n.connect(g).connect(p).connect(this.world); this.voices++; s.onended = () => { this.voices--; p.disconnect(); g.disconnect(); }; s.start(this.ctx.currentTime + delay);
   }
-  volume(v: number) { this.master.gain.setTargetAtTime(v * v * 1.15, this.ctx.currentTime, 0.05); }
+  volume(v: number) { this.master.gain.setTargetAtTime(v * v * 1.7, this.ctx.currentTime, 0.05); }
   private fx(id: string, e: { x: number; y: number; z: number }, g: number, ref = 3, rate = 1) { const v = Math.floor(Math.random() * 3); this.at(this.make('F' + id + v), e.x, e.y, e.z, g, ref, rate * (0.92 + Math.random() * 0.16)); }
 
   event(e: Ev, sim: Sim) {
