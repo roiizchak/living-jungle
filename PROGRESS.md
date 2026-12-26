@@ -21,28 +21,31 @@ Start: `npm start` (builds, serves on http://localhost:5180 and opens the browse
 - `groundHeight` outside the loaded chunks built a whole chunk on the main thread (~30 ms). `World.points` computes single points there.
 - TSL: an expression that is not `.toVar()` is read where it is used, not where it is written. This made the haze step length zero: no mist or light beams until 2026-12-26.
 - `pow` of a negative number is NaN. `outputStruct` must be the fragment node itself.
+- The store of ground heights grew with every chunk ever visited; `Stream.drop` now clears it.
 
-## Numbers (2026-12-26, commit 39a9c04, production build, Chrome, RTX 4080, 2560x1440, scale 0.85, sound on)
+## Numbers (2026-12-26, commit a53e567, production build, Chrome, RTX 4080, 2560x1440, scale 0.85, sound on)
 
 Route: `tools/perf.mjs`, seed 1, Amazon -> Congo -> Asia, running.
 
 | Run | GPU p95 | Main thread p95 | Longest frame | Frames > 25 ms |
 |---|---|---|---|---|
-| Clear, 345 s | 2.49 ms | 2.0 ms | 46 ms | 1 (0.1 s after the measurement began) |
-| Storm, 345 s | 2.42 ms | 2.0 ms | 12.6 ms | 0 |
-| Clear, 20 min | 2.42 ms | 2.2 ms | 29 ms | 1 (after 19 min) |
+| Clear, 345 s | 2.49 ms | 2.0 ms | 25.0 ms | 0 |
+| Storm, 345 s | 2.49 ms | 2.0 ms | 37.6 ms | 1 (at 60 s; the game's own work in that frame was 2 ms, cause unknown) |
+| Clear, 20 min trip, 4.7 km out | 2.49 ms | 2.0 ms | 16.8 ms | 0 |
 
-- Loading: 9 s.
-- Script memory, lowest value per minute over 20 min: 394 -> 416 MB, flat (414-416) for the last 8 minutes. The walker went 3.3 km out, then circled near one place.
+- An earlier storm run of 250 s and one of 345 s had none, so the limit "no frame above 25 ms" is met in most runs, not in every run.
+- Loading: 9 s. Script memory over the 20 min trip: 393 -> 401 MB (lowest value of each minute). Stored height tiles stay at about 240.
 - Budgets: GPU 7.0 ms, main thread 5.0 ms. Nothing had to be reduced.
 
 ## Checks
 
-- `npm test`: 51 of 51.
-- `tools/play.mjs` (10 min, real click, keys, mouse, sound): 27 of 27, console clean, no WebGPU errors. Sound: never silent, highest peak 0.66 (1.0 would clip).
-- Fresh helpers without species names: round 1 named 17 of 20. Reworked cobra, viper and macaque. Round 2: 19 of 20, viper only as "boa, possibly a viper". Round 3: king cobra, gaboon viper, butterflies, fish. Brown frog and the second dart frog colour were not shown to a helper. Butterflies were shown enlarged.
+- `npm test`: 52 of 52.
+- `tools/play.mjs` (10 min, real click, keys, mouse, sound): 27 of 27, console clean, no WebGPU errors, no network requests. Highest sound peak 0.49 (1.0 would clip).
+- `npm start`: tried, reaches the game, sound runs.
+- Animals, fresh helpers without species names, final bodies: 26 of 26 sheets named correctly or as a close relative (sambar deer as red deer, macaque as "macaque-like, species unclear"). Included: young tapir, hog, elephant, tiger, gorilla; four frogs; swimming crocodile. Realism scores 3 to 6 of 10. Butterflies (shown enlarged) and fish were named in an earlier round.
+- After that round the only change was that young animals use their own pattern size in the photo stage.
 - Pictures: each region at dawn, noon, evening, night, rain, storm; mist; under water; tree top; vine; hunt and feeding; bluff charge; elephant taking fruit.
-- `tools/walk.ts`: all places where the simple walker stops have a way out.
+- `tools/walk.ts`: where the simple walker stops, a way out over the terrain exists. This check ignores trees and boulders.
 
 ## What looked fake and was fixed
 
@@ -50,7 +53,7 @@ Waterfall (folded curtain), cliffs (cloth), wet leaves (white), night (black), m
 
 ## Known weak points
 
-- Animals up close: birds and frogs look most like toys (helpers gave 3 of 10); mask-like faces of monkeys and the sun bear.
+- Animals up close: birds and frogs look most like toys (helpers gave 3 of 10); red river hog (3 of 10); mask-like faces of monkeys and the sun bear; flying birds look disjointed from some sides.
 - Cliffs are made of 1 m steps, so big rock faces look angular close by.
 - Water looks slightly grainy when zoomed or in low light.
 - Sound was only measured, never heard by the builder. Cat, monkey and parrot calls are probably the most artificial.
