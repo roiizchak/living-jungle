@@ -43,7 +43,7 @@ export class FallsGfx {
       const big = texture(noiseTex, vec2(x.mul(0.19).add(sd), born.mul(0.33))).r, mid = texture(noiseTex, vec2(x.mul(0.62).add(sd), born.mul(0.62))).g, fine = texture(noiseTex, vec2(x.mul(1.9).sub(sd), born.mul(1.05))).b, gapN = texture(noiseTex, vec2(u.mul(0.085).add(sd.mul(1.7)), U.time.mul(0.006))).r;
       const d = big.mul(0.36).add(mid.mul(0.34)).add(fine.mul(0.3)).add(gapN.sub(0.5).mul(0.42)), th = mix(0.3, 0.47, smoothstep(0.05, 0.85, fall)).add(S.y.mul(0.045));
       const body = smoothstep(th, th.add(mix(0.3, 0.17, fall)), d), edge = smoothstep(0, 0.55, V.z.add(mid.sub(0.45).mul(0.9)));
-      const lip = smoothstep(-1.3, -0.55, tau), foot = smoothstep(1.0, 0.9, fall.add(mid.sub(0.5).mul(0.12)));
+      const lip = smoothstep(-1.95, -1.05, tau.add(mid.sub(0.45).mul(0.9))), foot = smoothstep(1.0, 0.9, fall.add(mid.sub(0.5).mul(0.12)));
       const al = saturate(body.mul(0.92).add(0.1).add(smoothstep(0.42, 0.05, tau).mul(0.75))).mul(edge).mul(lip).mul(foot).mul(smoothstep(0.0, 0.22, gap));
       // Clear and green where it is still whole, white where it is torn up with air.
       const air = saturate(smoothstep(0.02, 0.5, tau).mul(0.75).add(body.mul(0.35))), tint = mix(vec3(0.42, 0.5, 0.45), vec3(0.93, 0.97, 1), air), deep = mix(0.42, 1.08, smoothstep(0.25, 0.78, mid.mul(0.5).add(fine.mul(0.5))));

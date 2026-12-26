@@ -292,6 +292,9 @@ export class World {
     return a;
   }
   setHeights(ci: number, cj: number, a: Float32Array) { this.hc.set(ci * 1048583 + cj, a); }
+  /** Forget a chunk that was unloaded; without this the store grows with every chunk ever visited. */
+  dropHeights(ci: number, cj: number) { this.hc.delete(ci * 1048583 + cj); }
+  get heldChunks() { return this.hc.size; }
 
   /** Set on the main thread: outside the loaded chunks compute single points, because a whole chunk of heights takes ~30 ms. */
   points = false;

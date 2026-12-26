@@ -21,6 +21,11 @@ describe('world', () => {
     const a = new World(9), b = new World(9); b.points = true;
     for (let i = 0; i < 300; i++) { const x = (i * 37.123) % 900 - 450, z = (i * 91.77) % 900 - 450; expect(b.groundHeight(x, z)).toBeCloseTo(a.groundHeight(x, z), 3); }
   });
+  it('forgets the heights of unloaded chunks and still gives the same ground', () => {
+    const w = new World(9); w.points = true; const src = new World(9), y: number[] = [];
+    for (let i = 0; i < 40; i++) { w.setHeights(i, 0, src.heights(i, 0)); y.push(w.groundHeight(i * 64 + 20.3, 11.7)); w.dropHeights(i, 0); }
+    expect(w.heldChunks).toBe(0); for (let i = 0; i < 40; i++) expect(w.groundHeight(i * 64 + 20.3, 11.7)).toBeCloseTo(y[i], 3);
+  });
   it('has all three regions within 3.5 km and a sane start', () => {
     for (const s of [1, 2, 3, 1234]) {
       const w = new World(s), seen = new Set<number>();

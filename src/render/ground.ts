@@ -135,7 +135,7 @@ export class GroundGfx {
     const { color, depth } = this.refraction;
     m.fragmentNode = mrt(() => {
       const q = P.xz.add(U.org), sp = F.xy.length(), slopeN = normalize(dFdy(P).cross(dFdx(P))), gn = select(slopeN.y.lessThan(0), slopeN.negate(), slopeN), steep = smoothstep(0.985, 0.72, gn.y);
-      Discard(gn.y.lessThan(0.88).or(hang.greaterThan(0.8)));
+      Discard(gn.y.lessThan(0.88).or(hang.greaterThan(0.42)));
       // Two phases of flow-mapped ripples hide the reset.
       const wave = (s: number, k: number) => {
         const a = fract(U.time.mul(k)), b = fract(U.time.mul(k).add(0.5)), w = a.sub(0.5).abs().mul(2);
@@ -168,7 +168,7 @@ export class GroundGfx {
       const rush = smoothstep(0.05, 0.75, hang.add(str.sub(0.5).mul(0.9))).mul(saturate(hang.mul(2.5))), through = mix(bedC.mul(tr).add(murk.mul(tr.oneMinus())), murk.mul(1.6).add(sunv.mul(vec3(0.05, 0.075, 0.06))), saturate(hang.mul(1.6)));
       const col = mix(through, refl.add(U.sunCol.mul(gl)), select(below, float(0.12), fres)).toVar();
       col.assign(mix(col, sunv.mul(0.55).mul(mix(1, curtain, steep)).mul(mix(1, 0.75, w2.r)), foam.mul(mix(1, curtain.mul(0.6).add(0.4), steep))));
-      col.assign(mix(col, sunv.mul(mix(0.24, 0.5, curtain)), rush.mul(0.7)));
+      col.assign(mix(col, sunv.mul(mix(0.24, 0.5, curtain)), rush.mul(0.45)));
       const edge = smoothstep(0.0, 0.05, thick);
       col.assign(mix(bedC, col, max(edge, foam)));
       return [vec4(col, 0), vec4(motion(now, prev), 0, 0), vec4(N1.mul(0.5).add(0.5), 0.05)];

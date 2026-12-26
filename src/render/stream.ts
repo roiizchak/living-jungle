@@ -66,5 +66,5 @@ export class Stream {
     this.canopyDirty ||= 12;
     this.chunks.set(k, c); this.onAdd(c);
   }
-  private drop(k: number, c: Chunk) { this.chunks.delete(k); this.veg.clearTrees(c.slot); this.free.push(c.slot); if (c.under >= 0) { this.veg.clearUnder(c.under); this.uFree.push(c.under); } this.onDrop(c); }
+  private drop(k: number, c: Chunk) { this.chunks.delete(k); this.w.dropHeights(c.ci, c.cj); this.veg.clearTrees(c.slot); this.free.push(c.slot); if (c.under >= 0) { this.veg.clearUnder(c.under); this.uFree.push(c.under); } this.onDrop(c); }
 }

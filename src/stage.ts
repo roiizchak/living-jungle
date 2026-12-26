@@ -20,5 +20,5 @@ export async function stage(e: Engine, v: View, J: any, q: URLSearchParams) {
     const hp = an.rig.pos('head'); if (J.headCam) { view.at = (hp[1] - b.y) / (m.meta.sh ?? 0.7) + 0.05; view.h = view.at + 0.05; }
     const sh = m.meta.sh ?? 0.7, ox = J.headCam ? hp[0] - b.x : 0, oz = J.headCam ? hp[2] - b.z : 0, a = b.yaw + (view.a * Math.PI) / 180, tx = b.x + ox, ty = b.y + sh * view.at, tz = b.z + oz; v.x = tx + Math.sin(a) * view.d; v.z = tz + Math.cos(a) * view.d; v.y = Math.max(ty + (view.h - view.at) * sh, gr(v.x, v.z) + 0.12); v.yaw = Math.atan2(v.x - tx, v.z - tz); v.pitch = Math.atan2(ty - v.y, view.d); v.fov = view.fov ?? 40;
   };
-  e.pre.push((en) => { g.begin(); g.draw(n, 1, an.rig.finish(en.ox, 0, en.oz), { pattern: D.pattern, dark: D.dark, seed: +(q.get('sd') ?? 0.3), scale: 1, wet: 0, blood: 0, furK: D.rough ?? 1, tint: 1 }, q.has('shells') ? +q.get('shells')! : 14, 2); g.end(); });
+  e.pre.push((en) => { g.begin(); g.draw(n, 1, an.rig.finish(en.ox, 0, en.oz), { pattern: D.pattern, dark: D.dark, seed: +(q.get('sd') ?? 0.3), scale: young ? 0.5 : 1, wet: 0, blood: 0, furK: D.rough ?? 1, tint: 1 }, q.has('shells') ? +q.get('shells')! : 14, 2); g.end(); });
 }

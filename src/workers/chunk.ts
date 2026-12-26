@@ -50,11 +50,12 @@ function fallSheet(w: World, f: Waterfall): Waterfall {
   for (let k = 0; k < 3; k++) { const o = run.map((p) => p.a); run.forEach((p, i) => (p.a = (o[Math.max(0, i - 1)] + 2 * o[i] + o[Math.min(o.length - 1, i + 1)]) / 4)); }
   const S = new Float32Array(FALL_C * FALL_R * 6), v0 = 1.7, T = Math.sqrt((2 * (f.top - f.bottom + 0.3)) / 9.81); let ix = 0, iz = 0; const c0 = run[0].c, c1 = run[run.length - 1].c;
   for (let i = 0; i < FALL_C; i++) {
-    const t = (i / (FALL_C - 1)) * (run.length - 1), k = Math.min(run.length - 2, Math.floor(t)), m = t - k, A = run[k], B = run[k + 1], c = A.c + (B.c - A.c) * m, a0 = A.a + (B.a - A.a) * m, y0 = A.y + (B.y - A.y) * m; let push = 0;
+    const t = (i / (FALL_C - 1)) * (run.length - 1), k = Math.min(run.length - 2, Math.floor(t)), m = t - k, A = run[k], B = run[k + 1], c = A.c + (B.c - A.c) * m, a0 = A.a + (B.a - A.a) * m, y0 = A.y + (B.y - A.y) * m; let push = 0, lift = 0;
     for (let j = 0; j < FALL_R; j++) {
-      const tau = j < 4 ? ((j - 3) * 0.75) / v0 : ((j - 3) / (FALL_R - 4)) * T, q = Math.max(tau, 0), y = y0 + 0.04 - 4.905 * q * q; let a = a0 + v0 * tau + push, x = 0, z = 0;
+      const tau = j < 4 ? ((j - 3) * 1.15) / v0 : ((j - 3) / (FALL_R - 4)) * T, q = Math.max(tau, 0), y = y0 + 0.04 - 4.905 * q * q; let a = a0 + v0 * tau + push, x = 0, z = 0;
       for (let n = 0; n < 24; n++) { x = f.dx * a + sx * c; z = f.dz * a + sz * c; if (j < 4 || y < f.bottom + 0.3 || w.groundHeight(f.x + x, f.z + z) < y - 0.12) break; a += 0.15; push += 0.15; }
-      const o = (j * FALL_C + i) * 6; S[o] = x; S[o + 1] = y; S[o + 2] = z; S[o + 3] = c; S[o + 4] = tau; S[o + 5] = Math.min(c - c0, c1 - c);
+      if (j < 4) { w.sample(f.x + x, f.z + z, g); if (g.shore < 0.3 && g.water > y && g.water < y + 1.5) lift = g.water - y; } // ride on the river, which is a little higher upstream
+      const o = (j * FALL_C + i) * 6; S[o] = x; S[o + 1] = j < 4 ? y + lift + 0.03 : y; S[o + 2] = z; S[o + 3] = c; S[o + 4] = tau; S[o + 5] = Math.min(c - c0, c1 - c);
       if (j === FALL_R - 1) { ix += x / FALL_C; iz += z / FALL_C; }
     }
   }
