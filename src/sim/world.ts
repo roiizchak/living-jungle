@@ -238,7 +238,7 @@ export class World {
         const slope = (s.ha - s.hb) / s.len;
         let speed = 0.35 + slope * 14;
         if (s.fall >= 0) {
-          const along = (t - s.fall) * s.len;
+          const along = (t - s.fall) * s.len + n2.at(x / 5.5, z / 5.5) * 1.3 + n4.at(x / 17, z / 17) * 2.2 * smooth(2, 9, d);
           u = t * (1 - s.fallH) + s.fallH * smooth(-0.9, 0.9, along);
           const pool = smooth(0, 5, along) * (1 - smooth(9, 24, along));
           w += pool * (3.2 + w * 0.5); dep += pool * 1.4;

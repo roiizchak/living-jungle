@@ -21,7 +21,7 @@ export function buildChunk(w: World, ci: number, cj: number) {
     const near = smooth(5, 0, g.shore), rock = Math.max(g.rock * smooth(-0.3, 0.3, p1 + g.rock), smooth(0.82, 0.66, ny));
     const gravel = Math.max(smooth(0.35, -0.5, g.shore), smooth(2.2, 0.2, g.shore) * smooth(0.05, 0.4, p1)) * (1 - rock);
     const soil = sat(near * 0.9 + smooth(0.25, 0.7, p2) * 0.8 + W[1] * 0.15) * (1 - rock) * (1 - gravel);
-    const moss = sat((smooth(0, 0.5, -p1 + p2 * 0.4) * 0.75 + (1 - fo) * 0.9 + near * 0.3)) * (1 - gravel) * (1 - rock * 0.55);
+    const moss = sat((smooth(0, 0.5, -p1 + p2 * 0.4) * 0.75 + (1 - fo) * 0.35 + near * 0.3)) * (1 - gravel) * (1 - rock * 0.55);
     f[k * 4] = h; u[k * 4 + 1] = (sn(-dx * l) | (sn(-dz * l) << 16)) >>> 0;
     u[k * 4 + 2] = (un(soil) | (un(moss) << 8) | (un(gravel) << 16) | (un(rock) << 24)) >>> 0;
     f[k * 4 + 3] = g.water < -1e8 ? h - 50 : g.water;

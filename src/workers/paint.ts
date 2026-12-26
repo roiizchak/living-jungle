@@ -76,7 +76,7 @@ class Canvas {
 }
 
 const vary = (c: RGB, r: Rng, a = 0.18): RGB => { const f = 1 - a + 2 * a * r(), g = 1 - a * 0.5 + a * r(); return [c[0] * f * g, c[1] * f, c[2] * f * (2 - g)]; };
-const GREEN: RGB = [0.115, 0.235, 0.045], DEEP: RGB = [0.055, 0.15, 0.035], LIME: RGB = [0.21, 0.34, 0.06], WOOD: RGB = [0.16, 0.11, 0.065];
+const GREEN: RGB = [0.105, 0.178, 0.045], DEEP: RGB = [0.052, 0.112, 0.034], LIME: RGB = [0.185, 0.255, 0.065], WOOD: RGB = [0.16, 0.11, 0.065];
 
 function twig(cv: Canvas, o: { leaves: number; len: number; w: number; prof?: (s: number) => number; droop: number; col: RGB; veins: number; sub: number; fold?: number }) {
   const r = cv.r, S = TEX, tips: [number, number, number][] = [[S / 2, 8, Math.PI / 2]];
@@ -131,7 +131,7 @@ export function paintLeaf(layer: number): Painted {
       cv.stem(S / 2, 0, S / 2, S * 0.7, 5, 2, WOOD);
       break;
     }
-    case L.long: twig(cv, { leaves: 74, len: 250, w: 32, prof: LANCE, droop: 0.75, col: [0.085, 0.205, 0.05], veins: 13, sub: 7, fold: 0.45 }); break;
+    case L.long: twig(cv, { leaves: 74, len: 250, w: 32, prof: LANCE, droop: 0.75, col: [0.078, 0.155, 0.045], veins: 13, sub: 7, fold: 0.45 }); break;
     case L.clump: case L.clumpFine: {
       const fine = layer === L.clumpFine, n = fine ? 1000 : 430;
       for (let i = 0; i < n; i++) {
@@ -140,13 +140,13 @@ export function paintLeaf(layer: number): Painted {
       }
       break;
     }
-    case L.fern: frond(27, 80, (t) => S * 0.44 * Math.pow(Math.sin(Math.PI * (0.2 + 0.8 * Math.pow(1 - t, 0.85) * 0.62)), 1.1) * (1 - Math.pow(t, 5)), 46, () => 1.32, [0.135, 0.275, 0.05], true); break;
-    case L.palm: frond(44, 60, (t) => S * 0.46 * Math.sin(Math.PI * (0.22 + 0.72 * (1 - t))) * (1 - Math.pow(t, 6)) + 40, 15, (t) => 1.25 - 0.75 * t, [0.12, 0.245, 0.055]); break;
-    case L.banana: cv.leaf(S / 2, 6, Math.PI / 2, S - 14, S * 0.235, { col: [0.13, 0.29, 0.05], col2: [0.17, 0.35, 0.06], prof: (s) => Math.pow(Math.sin(Math.PI * Math.pow(s, 0.72)), 0.55), veins: 42, rib: 0.045, fold: 0.22, ragged: 0.75 }); break;
+    case L.fern: frond(27, 80, (t) => S * 0.44 * Math.pow(Math.sin(Math.PI * (0.2 + 0.8 * Math.pow(1 - t, 0.85) * 0.62)), 1.1) * (1 - Math.pow(t, 5)), 46, () => 1.32, [0.12, 0.205, 0.05], true); break;
+    case L.palm: frond(44, 60, (t) => S * 0.46 * Math.sin(Math.PI * (0.22 + 0.72 * (1 - t))) * (1 - Math.pow(t, 6)) + 40, 15, (t) => 1.25 - 0.75 * t, [0.108, 0.185, 0.055]); break;
+    case L.banana: cv.leaf(S / 2, 6, Math.PI / 2, S - 14, S * 0.235, { col: [0.115, 0.215, 0.05], col2: [0.15, 0.265, 0.06], prof: (s) => Math.pow(Math.sin(Math.PI * Math.pow(s, 0.72)), 0.55), veins: 42, rib: 0.045, fold: 0.22, ragged: 0.75 }); break;
     case L.ear:
-      for (const sd of [-1, 1]) cv.leaf(S / 2, S * 0.34, -Math.PI / 2 + sd * 0.42, S * 0.31, S * 0.13, { col: [0.075, 0.2, 0.055], veins: 3, rib: 0.04, prof: (s) => Math.sqrt(Math.sin(Math.PI * (0.25 + 0.75 * s))) });
-      cv.leaf(S / 2, S * 0.2, Math.PI / 2, S * 0.78, S * 0.36, { col: [0.075, 0.2, 0.055], col2: [0.1, 0.25, 0.06], prof: HEART, veins: 7, rib: 0.03, fold: 0.25 }); break;
-    case L.grass: for (let i = 0; i < 74; i++) { const x = S * (0.3 + 0.4 * r()), a = Math.PI / 2 + (x / S - 0.5) * -2.4 + (r() - 0.5) * 0.35; cv.leaf(x, 0, a, S * (0.5 + 0.47 * r()), 10 + 8 * r(), { col: vary([0.13, 0.25, 0.05], r, 0.25), col2: vary([0.24, 0.32, 0.09], r, 0.2), prof: (s) => Math.pow(1 - s, 0.55), veins: 1, rib: 0.2, curve: (x / S - 0.5) * -0.9 * r(), dark: 0.6 + 0.4 * r() }); } break;
+      for (const sd of [-1, 1]) cv.leaf(S / 2, S * 0.34, -Math.PI / 2 + sd * 0.42, S * 0.31, S * 0.13, { col: [0.068, 0.15, 0.048], veins: 3, rib: 0.04, prof: (s) => Math.sqrt(Math.sin(Math.PI * (0.25 + 0.75 * s))) });
+      cv.leaf(S / 2, S * 0.2, Math.PI / 2, S * 0.78, S * 0.36, { col: [0.068, 0.15, 0.048], col2: [0.09, 0.19, 0.055], prof: HEART, veins: 7, rib: 0.03, fold: 0.25 }); break;
+    case L.grass: for (let i = 0; i < 74; i++) { const x = S * (0.3 + 0.4 * r()), a = Math.PI / 2 + (x / S - 0.5) * -2.4 + (r() - 0.5) * 0.35; cv.leaf(x, 0, a, S * (0.5 + 0.47 * r()), 10 + 8 * r(), { col: vary([0.12, 0.19, 0.05], r, 0.25), col2: vary([0.24, 0.27, 0.1], r, 0.2), prof: (s) => Math.pow(1 - s, 0.55), veins: 1, rib: 0.2, curve: (x / S - 0.5) * -0.9 * r(), dark: 0.6 + 0.4 * r() }); } break;
     case L.rosette: for (let i = 0; i < 19; i++) { const a = i * 2.39996, l = S * (0.47 - 0.018 * i); cv.leaf(S / 2 + Math.cos(a) * 16, S / 2 + Math.sin(a) * 16, a, l * 0.98, l * 0.25, { col: vary(GREEN, r), col2: vary(LIME, r, 0.2), veins: 8, dark: 0.55 + 0.45 * (i / 19), holes: 0.2 }); } break;
     case L.flower: {
       for (let i = 0; i < 9; i++) cv.leaf(S * (0.5 + (r() - 0.5) * 0.1), 0, Math.PI / 2 + (i - 4) * 0.24, S * 0.42, 34, { col: vary(GREEN, r), prof: LANCE, veins: 2 });
@@ -169,7 +169,7 @@ export function paintLeaf(layer: number): Painted {
       break;
     }
     case L.brom: cv.leaf(S / 2, 0, Math.PI / 2, S * 0.99, S * 0.13, { col: [0.13, 0.26, 0.06], col2: [0.5, 0.1, 0.05], prof: (s) => (s < 0.1 ? 1 : Math.pow(1 - (s - 0.1) / 0.9, 0.7)), veins: 1, rib: 0.1, fold: 0.6 }); break;
-    case L.bamboo: twig(cv, { leaves: 100, len: 215, w: 18, prof: LANCE, droop: 0.5, col: [0.17, 0.3, 0.06], veins: 3, sub: 8 }); break;
+    case L.bamboo: twig(cv, { leaves: 100, len: 215, w: 18, prof: LANCE, droop: 0.5, col: [0.155, 0.235, 0.06], veins: 3, sub: 8 }); break;
     default: for (let i = 3; i < cv.c.length; i += 4) { cv.c[i - 3] = cv.c[i - 2] = cv.c[i - 1] = 235; cv.c[i] = 255; }
   }
   return cv.done();
@@ -253,7 +253,7 @@ export function paintMat(layer: number): Painted {
     bump = 5;
   } else if (layer === MAT.moss) {
     const c = cells(5, 110), c2 = cells(6, 34);
-    for (let i = 0; i < N; i++) { const t = 1 - c.d[i], q = smooth(0, 0.5, c2.e[i]); H[i] = 0.35 * big[i] + 0.4 * t + 0.35 * q + 0.12 * fine[i]; const f = 0.45 + 0.5 * t + 0.3 * fine[i] * t + 0.12 * q; set(i, [lerp(0.09, 0.15, c2.id[i]), lerp(0.17, 0.215, c2.id[i]), 0.035], f); R[i] = 0.95; }
+    for (let i = 0; i < N; i++) { const t = 1 - c.d[i], q = smooth(0, 0.5, c2.e[i]); H[i] = 0.35 * big[i] + 0.4 * t + 0.35 * q + 0.12 * fine[i]; const f = 0.45 + 0.5 * t + 0.3 * fine[i] * t + 0.12 * q; set(i, [lerp(0.075, 0.13, c2.id[i]), lerp(0.115, 0.15, c2.id[i]), 0.035], f); R[i] = 0.95; }
     bump = 4;
   } else if (layer === MAT.rock) {
     const c = cells(8, 5), s = tile(9, 8, 6, 0.6), li = tile(12, 6, 5, 0.65);

@@ -68,7 +68,7 @@ const KI = Object.fromEntries(KINDS.map((k, i) => [k.name, i])) as Record<string
 /** Instance layout: x, y, z (x and z are chunk-local), scale, rotation, tint 0..1, archetype, flags. */
 export const STRIDE = 8;
 export const MAX_TREES = 300;
-export const MAX_UNDER = 8000;
+export const MAX_UNDER = 10800;
 /** Flag bits. */
 export const F_CLIMB = 1, F_FRUIT = 2;
 
@@ -94,7 +94,7 @@ const FRUITING = new Set([KI.inga, KI.okoume, KI.rambutan, KI.banyan, KI.cacao, 
 export function treesOf(w: World, ci: number, cj: number): ChunkFlora {
   const out = new Float32Array(MAX_TREES * STRIDE), solids: Solid[] = [], spots: Spot[] = [];
   const canopy = new Uint8Array(32 * 32 * 2); // coverage 0..255, top height above ground / 0.25 m
-  const g = newGround(), W = [0, 0, 0];
+  const g = newGround(), W = [0, 0, 0], nn: [number, number, number] = [0, 1, 0];
   let n = 0;
   const X0 = ci * CHUNK, Z0 = cj * CHUNK;
   const r = rng(hash(w.seed, ci, cj, 11));
@@ -124,6 +124,7 @@ export function treesOf(w: World, ci: number, cj: number): ChunkFlora {
       if (q > prob) continue;
       const x = X0 + (i + 0.1 + 0.8 * a) * cell, z = Z0 + (j + 0.1 + 0.8 * b) * cell;
       w.sample(x, z, g); w.regions(x, z, W);
+      if (w.groundNormal(x, z, nn)[1] < 0.72) continue;
       f(x, z, q / prob);
     }
   };
@@ -199,7 +200,7 @@ export function treesOf(w: World, ci: number, cj: number): ChunkFlora {
 /** Dense low plants. Only built for chunks close to the player. */
 export function undergrowthOf(w: World, ci: number, cj: number): Float32Array {
   const out = new Float32Array(MAX_UNDER * STRIDE), g = newGround(), W = [0, 0, 0];
-  const r = rng(hash(w.seed, ci, cj, 12)), cell = 0.8, m = CHUNK / cell;
+  const r = rng(hash(w.seed, ci, cj, 12)), m = 104, cell = CHUNK / m;
   let n = 0;
   const gx: number[] = [];
   // Slow fields are sampled on an 8 m grid and reused.
@@ -222,21 +223,21 @@ export function undergrowthOf(w: World, ci: number, cj: number): Float32Array {
       const K = UNDER_KINDS[k];
       let a = K.reg[0] * gx[c] + K.reg[1] * gx[c + 1] + K.reg[2] * gx[c + 2];
       switch (K.name) {
-        case 'fern': a *= 0.6 * smooth(-0.35, 0.4, p1) + near * 0.4; break;
-        case 'swordfern': a *= 0.75 * smooth(-0.2, 0.5, -p1); break;
+        case 'fern': a *= 0.95 * smooth(-0.45, 0.4, p1) + near * 0.4; break;
+        case 'swordfern': a *= 1.0 * smooth(-0.3, 0.5, -p1); break;
         case 'heliconia': a *= 0.32 * smooth(0.25, 0.6, p2 + near * 0.35 + open * 0.15); break;
         case 'banana': a *= 0.12 * smooth(0.3, 0.6, p3 + near * 0.3); break;
         case 'ginger': a *= 0.5 * smooth(0.1, 0.55, p2 + near * 0.25); break;
         case 'elephantear': a *= 0.34 * smooth(0.2, 0.6, -p2 + near * 0.5); break;
-        case 'sapling': a *= 0.17 * (0.4 + smooth(-0.2, 0.5, p4)) * (1 - open * 0.8); break;
-        case 'shrub': a *= 0.26 * (0.3 + smooth(-0.1, 0.6, p3)); break;
+        case 'sapling': a *= 0.3 * (0.4 + smooth(-0.2, 0.5, p4)) * (1 - open * 0.8); break;
+        case 'shrub': a *= 0.42 * (0.35 + smooth(-0.1, 0.6, p3)); break;
         case 'sedge': a *= 0.12 + open * 2.6 + near * 1.3; break;
         case 'cover': a *= 1.35; break;
         case 'creep': a *= 1.05; break;
         case 'bromeliad': a *= 0.16 * smooth(0, 0.5, p4); break;
         case 'orchid': a *= 0.07 + open * 0.16 + near * 0.1; break;
         case 'mushroom': a *= 0.1 * smooth(0.2, 0.6, -p4); break;
-        case 'dwarfpalm': a *= 0.1 * smooth(0, 0.6, p3); break;
+        case 'dwarfpalm': a *= 0.17 * smooth(-0.1, 0.6, p3); break;
         case 'deadleaf': a *= 0.7 * forest; break;
       }
       weights[k] = a; s += a;

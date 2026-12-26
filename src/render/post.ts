@@ -79,7 +79,7 @@ export class Post {
       const col = select(isSky, sky(dir), surf).toVar();
       const j = vec2(ign(px), ign(px.add(91))).sub(0.5).mul(vec2(3).div(U.res)), v = V.sample(u0.add(j)).level(0);
       // Beyond the marched range: closed-form haze.
-      const far = max(min(dist, 6000).sub(120), 0), hy = exp(U.cam.y.add(dir.y.mul(min(dist, 900).mul(0.5))).sub(U.fogBase).div(U.fogThick.mul(2.2)).max(-1).negate()), od = far.mul(U.fogDens).mul(hy).mul(0.55).add(far.mul(0.00016)), mu = max(dot(dir, U.sunDir), 0), fc = U.fogCol.mul(0.8).add(U.sunCol.mul(pow(mu, 5).mul(0.07).add(0.022)));
+      const far = max(min(dist, min(float(5000), float(95).div(max(dir.y, 0.012)))).sub(120), 0), hy = exp(U.cam.y.add(dir.y.mul(min(dist, 900).mul(0.5))).sub(U.fogBase).div(U.fogThick.mul(2.2)).max(-1).negate()), od = far.mul(U.fogDens).mul(hy).mul(0.55).add(far.mul(0.00016)), mu = max(dot(dir, U.sunDir), 0), fc = U.fogCol.mul(0.8).add(U.sunCol.mul(pow(mu, 5).mul(0.07).add(0.022)));
       col.assign(mix(fc, col, exp(od.negate())));
       col.assign(col.mul(v.a).add(v.rgb));
       // Under water: colour drains with distance.

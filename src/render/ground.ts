@@ -99,8 +99,8 @@ export class GroundGfx {
       const rest = saturate(float(1).sub(max(max(Wt.x, Wt.y.mul(0.85)), max(Wt.z, Wt.w))));
       layer(rest, MAT.litter, 1); layer(Wt.x, MAT.soil, 0.8); layer(Wt.y, MAT.moss, 1.4); layer(Wt.z, MAT.gravel, 0.9);
       // Rock is projected along its main axis so cliffs do not smear.
-      const an = n0.abs(), side = an.y.lessThan(0.72), uvR = select(side, select(an.x.greaterThan(an.z), P.zy, P.xy), P.xz).add(select(side, vec2(0), U.org)).div(3.2);
-      layer(Wt.w, MAT.rock, 1, uvR, dFdx(P.xz).add(vec2(dFdx(P.y))).div(3.2), dFdy(P.xz).add(vec2(dFdy(P.y))).div(3.2));
+      const an = normalize(dFdy(P).cross(dFdx(P))).abs(), side = an.y.lessThan(0.72), pick = (v3: any) => select(side, select(an.x.greaterThan(an.z), v3.zy, v3.xy), v3.xz).div(3.2), uvR = pick(P).add(select(side, vec2(0), U.org.div(3.2)));
+      layer(Wt.w, MAT.rock, 1, uvR, pick(dFdx(P)), pick(dFdy(P)));
       const k = max(tot, 1e-4); col.divAssign(k); nr.divAssign(k); const hgt = acc.div(k);
       col.mulAssign(mix(0.72, 1.28, big.r).mul(mix(0.88, 1.12, det.g)));
       const slopeN = nr.xy.mul(2).sub(1).mul(1.25);
@@ -160,9 +160,10 @@ export class GroundGfx {
       }
       const L = U.sunDir, H = normalize(V.add(L)), gl = pow(saturate(dot(N1, H)), 420).mul(14).mul(vis.y);
       const foamN = wave(1.1, 0.9).r.mul(0.6).add(w2.g.mul(0.55)), fast = smoothstep(0.95, 2.4, sp), foam = saturate(smoothstep(0.62, 0.95, foamN.add(steep.mul(0.75)).add(fast.mul(0.18)).add(smoothstep(0.16, 0.0, D).mul(0.16))).mul(max(steep, fast.mul(0.7).add(0.12))));
+      const fallUv = vec2(q.x.sub(q.y).mul(0.9), P.y.mul(0.22).add(U.time.mul(1.15))), str = texture(noiseTex, fallUv.mul(vec2(0.55, 0.12))).r.mul(0.5).add(texture(noiseTex, fallUv.mul(vec2(1.7, 0.3)).add(0.3)).g.mul(0.5)), curtain = smoothstep(0.3, 0.72, str).mul(0.75).add(0.16);
       const through = bedC.mul(tr).add(murk.mul(tr.oneMinus()));
       const col = mix(through, refl.add(U.sunCol.mul(gl)), select(below, float(0.12), fres)).toVar();
-      col.assign(mix(col, sunv.mul(0.62), foam));
+      col.assign(mix(col, sunv.mul(0.55).mul(mix(1, curtain, steep)).mul(mix(1, 0.75, w2.r)), foam.mul(mix(1, curtain.mul(0.6).add(0.4), steep))));
       const edge = smoothstep(0.0, 0.05, thick);
       col.assign(mix(bedC, col, max(edge, foam)));
       return [vec4(col, 0), vec4(motion(now, prev), 0, 0), vec4(N1.mul(0.5).add(0.5), 0.05)];
@@ -188,7 +189,7 @@ export class GroundGfx {
       const a = texture(noiseTex, q.div(64)), b = texture(noiseTex, q.div(23)), c = texture(noiseTex, q.div(9));
       const bump = vec2(dFdx(b.r), dFdy(b.r));
       void bump;
-      const crown = b.b.mul(0.6).add(c.r.mul(0.4)), n = normalize(g0.add(vec3(b.r.sub(0.5), 0.1, b.g.sub(0.5)).mul(1.5)).add(vec3(c.g.sub(0.5), 0, c.b.sub(0.5)).mul(1.1)));
+      const cw = crownCell(q.div(mix(9, 13, a.g))), crown = cw.z.mul(0.75).add(c.r.mul(0.25)).add(cw.w.sub(0.5).mul(0.3)), fz = smoothstep(2600, 700, d), n = normalize(g0.add(vec3(cw.x, 0.15, cw.y).mul(1.5).mul(fz)).add(vec3(c.g.sub(0.5), 0, c.b.sub(0.5)).mul(0.9)));
       const tint = mix(mix(vec3(0.045, 0.092, 0.024), vec3(0.052, 0.08, 0.024), info.x), vec3(0.038, 0.085, 0.032), info.y).mul(mix(0.6, 1.5, a.r)).mul(mix(0.35, 1.25, crown));
       const alb = mix(tint, vec3(0.02, 0.03, 0.025), info.z);
       const col = shade({ alb, n: mix(n, vec3(0, 1, 0), info.z), p: P, rough: float(0.85), trans: alb.mul(0.8), vis: vec2(1, 1), ao: mix(0.4, 1, crown), shadow: smoothstep(0.25, 0.6, crown.add(n.dot(U.sunDir).mul(0.3))) });
@@ -224,6 +225,12 @@ function U_new() { return uniform(new THREE.Vector2()); }
 /** What a mirror-flat surface sees: sky, dimmed and greened by the canopy above. */
 import { skyColor } from './core';
 const skyRef = (R: any, vis: any) => mix(U.ambTop.mul(vec3(0.14, 0.2, 0.09)).add(U.sunCol.mul(vec3(0.012, 0.022, 0.006))), skyColor(R), vis.x.mul(0.85));
+/** Nearest tree crown on a jittered grid: xy = slope, z = height 0..1, w = tree id. */
+const crownCell = Fn(([p]: any) => {
+  const i = p.floor(), f = p.fract(), best = float(9).toVar(), o = vec3(0).toVar();
+  for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) { const c = i.add(vec2(x, y)), r = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))).mul(43758.5453)), d = f.sub(vec2(x, y)).sub(r.mul(0.8).add(0.1)), l = dot(d, d).toVar(); o.assign(select(l.lessThan(best), vec3(d, r.x), o)); best.assign(min(best, l)); }
+  return vec4(o.xy, saturate(float(1).sub(best.mul(1.5))), o.z);
+}, { p: 'vec2', return: 'vec4' } as any);
 /** Rain rings and splashes on water, as a slope. */
 export const splashes = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -100, 0));
 import { uniformArray } from './tsl';

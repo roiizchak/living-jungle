@@ -65,11 +65,11 @@ export function lightOf(s: Sky, reg: number[], calmFlash = false): Light {
   const l = Math.hypot(...dir); dir.forEach((_, i) => (dir[i] /= l));
   const warm = mix([1, 0.93, 0.8], [1, 0.52, 0.2], low), dim = lerp(1, 0.05, smooth(0.25, 0.95, c));
   const handover = isSun ? smooth(-0.03, 0.07, e) : smooth(-0.03, -0.12, e);
-  const sun = isSun ? mul(warm, 7.2 * handover * lerp(1, 0.55, low) * dim) : mul([0.5, 0.65, 1], 0.11 * handover * lerp(1, 0.12, c));
+  const sun = isSun ? mul(warm, 8.6 * handover * lerp(1, 0.55, low) * dim) : mul([0.5, 0.65, 1], 0.11 * handover * lerp(1, 0.12, c));
   const mood = mix(mix([1.0, 1.04, 0.96], [1.07, 1.0, 0.88], reg[1]), [0.93, 1.02, 1.08], reg[2]);
   const top = mix([0.012, 0.018, 0.036], mix(mix([0.52, 0.72, 1.05], [0.62, 0.5, 0.55], low), [0.62, 0.68, 0.74], c), day).map((v, i) => v * mood[i] * lerp(1, 0.62, c * s.rain));
   const bot = mix([0.004, 0.006, 0.008], mix([0.2, 0.22, 0.1], [0.16, 0.12, 0.08], low), day).map((v, i) => v * mood[i] * lerp(1, 0.7, c));
-  const hor = mix([0.014, 0.022, 0.042], mix(mix([0.6, 0.74, 0.9], [1.25, 0.62, 0.3], low), [0.62, 0.67, 0.71], c), day), zen = mix([0.0035, 0.006, 0.017], mix(mix([0.11, 0.26, 0.66], [0.17, 0.22, 0.42], low), [0.42, 0.48, 0.55], c), day);
+  const hor = mix([0.014, 0.022, 0.042], mix(mix([0.95, 1.12, 1.3], [1.6, 0.8, 0.4], low), [0.9, 0.96, 1.0], c), day), zen = mix([0.0035, 0.006, 0.017], mix(mix([0.19, 0.42, 1.0], [0.25, 0.31, 0.56], low), [0.62, 0.69, 0.78], c), day);
   const flash = s.flashAge < 0.6 ? Math.max(0, Math.sin(s.flashAge * (calmFlash ? 5 : 38)) * 0.5 + 0.5) * Math.exp(-s.flashAge * 5) * (calmFlash ? 0.12 : 1) * lerp(5, 1, sat(s.flashDist / 3000)) : 0;
   const dawn = smooth(4.8, 6, s.hour) * smooth(9, 6.6, s.hour), haze = sat(0.16 + 0.5 * dawn + s.mist * 0.85 + s.rain * 0.3 + s.wet * 0.12);
   return { dir, sun, ambTop: top, ambBot: bot, fog: mix(hor, top, 0.5).map((v, i) => v * mood[i]), zen, hor, disk: isSun ? mul(warm, 1.4 * handover * (1 - c * 0.8)) : [0, 0, 0], night: 1 - day, flash, fogDens: lerp(0.0022, 0.03, haze * haze), haze };

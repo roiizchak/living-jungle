@@ -76,7 +76,7 @@ function tree(K: Kind, r: Rng, lod: number): PlantLod {
   path[0][1] = -0.8;
   tube(bark, path, rr, sides, bl, 1.5, nb && lod < 2 ? (th, k) => 1 + bamp * Math.exp((-ts[k] * H) / (K.r * 3.4)) * Math.pow(0.5 + 0.5 * Math.cos(nb * th + bph), 4) + 0.05 * Math.sin(th * 3 + ts[k] * 6) : undefined, (k) => 0.55 + 0.45 * smooth(0, 1.4, ts[k] * H));
   const y0 = K.base! * H, cy = (y0 + H) / 2, ry = (H - y0) / 2 * 1.12, C: V3 = add([tx, 0, tz], [0, cy, 0]);
-  const cl: { p: V3; d: V3; ao: number }[] = [], prim = Math.round(lerp(8, 13, sat(R / 12))), cs = lerp(1.25, 2.25, sat((R - 3) / 9)) * (K.leaf === L.small ? 1.15 : 1);
+  const cl: { p: V3; d: V3; ao: number }[] = [], prim = Math.round(lerp(8, 13, sat(R / 12))), cs = lerp(0.92, 1.5, sat((R - 3) / 9)) * (K.leaf === L.small ? 1.12 : 1);
   for (let i = 0; i < prim; i++) {
     const f = (i + 0.5) / prim, az = i * 2.39996 + r() * 0.7, t0 = lerp(K.base! * 0.92, 0.93, Math.pow(f, 0.8)) / 0.9 * 0.97;
     const el = K.k === 1 ? lerp(0.1, 0.75, f * f) : lerp(-0.35, 1.25, f) + (r() - 0.5) * 0.3, q = R * (0.72 + 0.32 * r());
@@ -90,9 +90,9 @@ function tree(K: Kind, r: Rng, lod: number): PlantLod {
       const od = nrm(sub(e, a)), pd = nrm(crs(od, [0, 1, 0])), dir = nrm(add(add(mix3(od, [0, 0, 0], 0.35), pd, sd * (0.8 + 0.4 * r())), [0, 1, 0], (r() - 0.25) * 0.7));
       const en = add(s, dir, L2);
       if (lod < 2) tube(bark, [s, add(add(s, dir, L2 * 0.5), [0, 1, 0], L2 * 0.05), en], [br * (1 - 0.8 * t) * 0.5 + 0.01, 0.025 + br * 0.08, 0.01], lod ? 3 : 4, bl, 0.6, undefined, () => 0.6);
-      const nc = Math.max(2, Math.round((L2 / cs) * 2.1));
+      const nc = Math.max(3, Math.round((L2 / cs) * 3.6));
       for (let c = 0; c < nc; c++) {
-        const u = (c + 0.7) / nc, p = add(add(s, dir, L2 * u), [(r() - 0.5), (r() - 0.35) * 0.9, (r() - 0.5)], cs * 0.5);
+        const u = (c + 0.7) / nc, p = add(add(s, dir, L2 * u), [(r() - 0.5), (r() - 0.35) * 0.9, (r() - 0.5)], cs * 1.15);
         const o = [(p[0] - C[0]) / R, (p[1] - C[1]) / ry, (p[2] - C[2]) / R] as V3, d = Math.hypot(...o);
         cl.push({ p, d: nrm(add(add(dir, nrm(o), 0.7), [r() - 0.5, (r() - 0.3) * 0.9, r() - 0.5], 0.9)), ao: sat(0.28 + 0.62 * smooth(0.35, 1, d) + 0.22 * o[1]) });
       }
@@ -103,7 +103,7 @@ function tree(K: Kind, r: Rng, lod: number): PlantLod {
     tube(bark, [[x, -0.5, z], [x * 0.96, top * 0.5, z * 0.98], [x * 0.86, top, z * 0.86]], [w * 1.5, w, w * 1.3], lod ? 4 : 6, bl, 0.7);
   }
   // Fewer, larger clusters at distance, always a subset of the near ones, so the crown keeps its shape.
-  const step = [1, 2, 5, 13][lod], grow = [1, 1.42, 2.3, 3.7][lod], far = lod >= 2, lay = far ? (K.leaf === L.small || K.leaf === L.long ? L.clumpFine : L.clump) : K.leaf!;
+  const step = [1, 2, 9, 30][lod], grow = [1, 1.45, 3.1, 5.4][lod], far = lod >= 2, lay = far ? (K.leaf === L.small || K.leaf === L.long ? L.clumpFine : L.clump) : K.leaf!;
   for (let i = 0; i < cl.length; i += step) {
     const c = cl[i], o = nrm([(c.p[0] - C[0]) / R, (c.p[1] - C[1]) / ry * 1.1 + 0.25, (c.p[2] - C[2]) / R]), s = cs * grow * (0.8 + 0.45 * r());
     if (far) { card(leaf, mix3(c.p, C, lod === 3 ? 0.12 : 0.03), nrm(add(o, [r() - 0.5, r() - 0.5, r() - 0.5], 1.1)), s * 1.12, r() * 6.28, lay, c.ao, 0.35, o); if (lod === 2) card(leaf, c.p, nrm([r() - 0.5, 0.4 + r(), r() - 0.5]), s, r() * 6.28, lay, c.ao, 0.35, o); continue; }
