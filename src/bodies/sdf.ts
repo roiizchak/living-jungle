@@ -24,6 +24,7 @@ export class Body {
   paint: (p: V3, n: V3, bone: string) => RGB = () => [0.4, 0.3, 0.2];
   /** Fur length factor at a rest-pose point. */
   coat: (p: V3, n: V3, bone: string) => number = () => 1;
+  /** Default surface kind for new shapes. */ defMat: number = M.fur;
   furLen = 0.012; voxel = 0.016; fine: { axis: 0 | 1 | 2; from: number; to: number; k: number }[] = [];
   eyes: { bone: number; pos: V3; r: number; dir: V3; iris: RGB; slit: number; lid: number }[] = [];
   /** Named measurements for the animation code. */
@@ -32,12 +33,12 @@ export class Body {
   j(name: string, parent: string | null, pos: V3) { this.joints.push({ name, parent: parent === null ? -1 : this.id(parent), pos }); return pos; }
   at(n: string): V3 { return this.joints[this.id(n)].pos; }
   /** Tapered capsule from a to b. */
-  cone(bone: string, a: V3, b: V3, ra: number, rb: number, o: Opt = {}) { this.prims.push({ type: 0, bone: this.id(bone), a, b, ra, rb, r: [1, 1, 1], m: null, k: o.k ?? 0.03, mat: o.mat ?? 0, col: o.col ?? null, fur: o.fur ?? 1, c: mixV(a, b, 0.5), R: Math.hypot(...sub(a, b)) / 2 + Math.max(ra, rb) * Math.max(1, o.flat ?? 1), cut: !!o.cut, flat: o.flat ?? 1 }); }
+  cone(bone: string, a: V3, b: V3, ra: number, rb: number, o: Opt = {}) { this.prims.push({ type: 0, bone: this.id(bone), a, b, ra, rb, r: [1, 1, 1], m: null, k: o.k ?? 0.03, mat: o.mat ?? this.defMat, col: o.col ?? null, fur: o.fur ?? 1, c: mixV(a, b, 0.5), R: Math.hypot(...sub(a, b)) / 2 + Math.max(ra, rb) * Math.max(1, o.flat ?? 1), cut: !!o.cut, flat: o.flat ?? 1 }); }
   /** Ellipsoid with half-sizes r, optionally pitched (about x), yawed (y) and rolled (z). */
   ell(bone: string, c: V3, r: V3, rot: V3 = [0, 0, 0], o: Opt = {}) {
     const [a, b, g] = rot, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
     const m = a || b || g ? [cb * cg + sb * sa * sg, ca * sg, -sb * cg + cb * sa * sg, -cb * sg + sb * sa * cg, ca * cg, sb * sg + cb * sa * cg, sb * ca, -sa, cb * ca] : null;
-    this.prims.push({ type: 1, bone: this.id(bone), a: c, b: c, ra: 0, rb: 0, r, m, k: o.k ?? 0.03, mat: o.mat ?? 0, col: o.col ?? null, fur: o.fur ?? 1, c, R: Math.max(...r), cut: !!o.cut, flat: 1 });
+    this.prims.push({ type: 1, bone: this.id(bone), a: c, b: c, ra: 0, rb: 0, r, m, k: o.k ?? 0.03, mat: o.mat ?? this.defMat, col: o.col ?? null, fur: o.fur ?? 1, c, R: Math.max(...r), cut: !!o.cut, flat: 1 });
   }
   /** Runs f for the right (+x) and left side; names get R / L. */
   both(f: (s: 1 | -1, S: 'R' | 'L') => void) { f(1, 'R'); f(-1, 'L'); }
@@ -64,6 +65,8 @@ export class Body {
   }
   dist(p: V3) { return this.eval(this.prims, p[0], p[1], p[2]); }
 
+  /** First point on the skin going from p along d. */
+  hit(p: V3, d: V3, max = 2): V3 { let t = 0; for (let i = 0; i < 60 && t < max; i++) { const e = this.dist(add(p, d, t)); if (e < 0.0006) break; t += Math.max(e * 0.8, 0.0006); } return add(p, d, t); }
   // ---- parts that are added as ready triangles ----
   vert(pos: V3, n: V3, col: RGB, mat: number, bone: number, fur = 0, ao = 1) { this.ex.push({ pos, n, col, mat, bone, fur, ao }); return this.ex.length - 1; }
   tube(bone: string | string[], pts: V3[], rad: number[], col: RGB | ((t: number) => RGB), mat: number = M.horn, sides = 8, flat = 1) {
@@ -81,6 +84,20 @@ export class Body {
     const b = this.id(bone), d = norm(dir), sd = norm(sub(side, [d[0] * dot(side, d), d[1] * dot(side, d), d[2] * dot(side, d)])), n = norm(cross(sd, d)), s0 = this.ex.length;
     for (let k = 0; k <= segs; k++) { const t = k / segs, wd = w * (t < taper ? lerp(0.62, 1, Math.min(1, t * 3)) : Math.sqrt(Math.max(0, 1 - ((t - taper) / (1 - taper)) ** 2))); for (const s of [-1, 0, 1]) this.vert(add(add(add(root, d, len * t), sd, s * wd * 0.5), n, curve * len * t * t + (s ? 0 : w * 0.07)), norm(add(n, sd, s * 0.35)), col(t, s), mat, b, 0, lerp(0.75, 1, t)); }
     for (let k = 0; k < segs; k++) for (const o of [0, 1]) { const a = s0 + k * 3 + o; this.exI.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }
+  }
+  /** Cupped ear: base point, axis to the tip, direction it opens to; half width w. round 1 = disc, 0 = pointed. */
+  ear(bone: string, base: V3, axis: V3, face: V3, len: number, w: number, out: RGB, inn: RGB, round = 0.6, cup = 0.45, tip?: RGB) {
+    const b = this.id(bone), a = norm(axis), f0 = sub(face, [a[0] * dot(face, a), a[1] * dot(face, a), a[2] * dot(face, a)]), f = norm(f0), s = cross(a, f), T = 7, U = 6;
+    for (const side of [1, -1]) {
+      const s0 = this.ex.length;
+      for (let k = 0; k <= T; k++) for (let i = 0; i <= U; i++) {
+        const t = k / T, u = (i / U) * 2 - 1, pr = lerp(Math.pow(Math.sin(Math.PI * Math.pow(Math.min(1, t * 0.97 + 0.03), 0.62)), 0.75), Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, (t - 0.45) / 0.55), 2))) * (0.72 + 0.28 * Math.min(1, t * 2.2)), round);
+        const p = add(add(add(base, a, len * t), s, u * w * pr), f, (u * u - 0.55) * w * cup * (1 - t * 0.35) - (side < 0 ? w * 0.09 : 0) - t * t * len * 0.08), n = norm(add(f, s, -u * cup * 1.5));
+        const edge = Math.max(Math.abs(u), t > 0.85 ? (t - 0.85) * 6 : 0), c = side > 0 ? mixV(inn, out, smooth(0.6, 0.95, edge)) : out, cc = tip ? mixV(c, tip, smooth(0.66, 0.8, t)) : c;
+        this.vert(p, side > 0 ? n : [-n[0], -n[1], -n[2]], cc, M.feather, b, 0, side > 0 ? lerp(0.35, 0.9, Math.max(t, Math.abs(u))) : 0.95);
+      }
+      for (let k = 0; k < T; k++) for (let i = 0; i < U; i++) { const q = s0 + k * (U + 1) + i; this.exI.push(q, q + 1, q + U + 1, q + 1, q + U + 2, q + U + 1); }
+    }
   }
   /** Eyeball at skin depth with a moving upper lid. lidBone and eyeBone must exist as joints at the eye centre. */
   eye(S: 'R' | 'L', dir: V3, r: number, iris: RGB, slit: number, lidCol: RGB, open = 0.5) {

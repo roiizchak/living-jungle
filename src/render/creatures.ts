@@ -103,11 +103,17 @@ export class CreatureGfx {
       });
       // ---- bare skin, scales, horn, nose ----
       If(mt.equal(1).or(mt.equal(5)), () => {
-        const c = cell3(O.mul(select(mt.equal(5), A0.w.max(1), float(95)))), crease = smoothstep(0.0, 0.16, c.y), wr = vnoise(O.mul(vec3(38, 120, 38)));
-        alb.mulAssign(mix(0.55, 1.08, crease).mul(mix(0.85, 1.1, wr))); rough.assign(select(mt.equal(5), 0.42, 0.66)); n.assign(normalize(n.add(h33(floor(O.mul(140))).sub(0.5).mul(0.22)).add(D.mul(crease.oneMinus().mul(0.4)))));
+        If(pat.equal(5), () => { alb.assign(mix(alb, A1.xyz, smoothstep(0.5, 0.68, vnoise(q.mul(vec3(3.2, 4, 5)).add(seed))).mul(0.6).mul(smoothstep(-0.2, 0.3, On.y)))); });
+        If(pat.equal(6), () => { // gaboon viper: pale hourglasses on the spine, dark triangles on the flanks
+          const z = q.z.mul(11.5), a = abs(q.x).mul(19), c1 = abs(fract(z).sub(0.5)).mul(2), top = smoothstep(0.62, 0.55, a.add(c1.oneMinus().mul(0.28))).mul(smoothstep(0.12, 0.2, c1)), tri = smoothstep(0.08, 0, a.sub(0.62).abs().add(c1.sub(0.5).mul(0.5)).sub(0.3)), body = smoothstep(-0.02, -0.08, q.z).mul(smoothstep(-0.5, 0, On.y));
+          alb.assign(mix(alb, A1.xyz.mul(1.25), tri.mul(body))); alb.assign(mix(alb, vec3(0.62, 0.5, 0.33), top.mul(body))); alb.assign(mix(alb, vec3(0.25, 0.12, 0.09), smoothstep(0.16, 0.1, c1).mul(smoothstep(0.62, 0.5, a)).mul(body))); alb.assign(mix(alb, vec3(0.055, 0.035, 0.025), smoothstep(0.012, 0.004, abs(q.x)).mul(smoothstep(0.0, 0.02, q.z)).mul(0.8)));
+        });
+        If(pat.equal(7), () => { const b = abs(fract(q.z.mul(5.2).add(abs(q.x).mul(4)).add(0.3)).sub(0.5)).mul(2); alb.assign(mix(alb, A1.xyz, smoothstep(0.24, 0.12, b).mul(0.62).mul(smoothstep(0.02, -0.12, q.z)))); });
+        const big = A0.w.greaterThan(2), c = cell3(O.mul(select(big, A0.w, float(430)))), crease = smoothstep(0.0, 0.16, c.y), wr = vnoise(O.mul(vec3(38, 120, 38)));
+        alb.mulAssign(mix(select(big, 0.55, 0.9), 1.05, crease).mul(mix(0.85, 1.1, wr))); rough.assign(select(mt.equal(5), 0.42, 0.66)); n.assign(normalize(n.add(h33(floor(O.mul(140))).sub(0.5).mul(0.22)).add(D.mul(crease.oneMinus().mul(0.4)))));
       });
       If(mt.equal(2), () => { rough.assign(0.38); alb.mulAssign(mix(0.8, 1.05, vnoise(O.mul(vec3(90, 20, 90))))); });
-      If(mt.equal(6), () => { rough.assign(0.24); alb.mulAssign(mix(0.7, 1.1, smoothstep(0, 0.2, cell3(O.mul(420)).y))); });
+      If(mt.equal(6), () => { rough.assign(0.24); const fs = cell3(q.mul(105).add(seed)); If(pat.equal(8), () => { alb.assign(mix(alb, A1.xyz, smoothstep(0.42, 0.34, fs.x.add(fs.z.mul(0.18))).mul(smoothstep(-0.3, 0.2, On.y)))); }); If(pat.equal(9), () => { alb.assign(mix(alb, A1.xyz, smoothstep(0.5, 0.56, vnoise(q.mul(vec3(85, 60, 48)).add(seed))))); }); If(pat.equal(10), () => { alb.assign(mix(alb, A1.xyz, smoothstep(0.52, 0.66, vnoise(q.mul(75).add(seed))).mul(0.75))); }); alb.mulAssign(mix(0.88, 1.06, smoothstep(0, 0.2, cell3(O.mul(950)).y))); });
       If(mt.equal(4), () => { rough.assign(0.3); });
       If(mt.equal(7), () => { rough.assign(0.55); trans.assign(alb.mul(0.4)); alb.mulAssign(mix(0.86, 1.08, vnoise(O.mul(vec3(300, 300, 300))))); });
       // ---- eyes ----

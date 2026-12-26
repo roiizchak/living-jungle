@@ -109,7 +109,7 @@ export function shade(s: Surf) {
   const V = normalize(U.cam.sub(s.p)), L = U.sunDir, ndl = dot(s.n, L), sh = s.shadow ?? sunShadow(s.p, s.n, s.vis.y);
   const wrap = float(s.wrap ?? 0), diff = saturate(ndl.add(wrap).div(wrap.add(1)));
   const back = s.trans ? saturate(ndl.negate().mul(0.75).add(0.3)).mul(pow(saturate(dot(V.negate(), L)), 3).mul(1.6).add(0.75)) : float(0);
-  const H = normalize(V.add(L)), a2 = pow(max(s.rough, 0.09), 4), nh = saturate(dot(s.n, H)), nv = saturate(dot(s.n, V)).add(0.02);
+  const H = normalize(V.add(L)), a2 = pow(max(s.rough, 0.09), 4), nh = saturate(dot(s.n, H)), nv = saturate(dot(s.n, V).add(0.02));
   const den = nh.mul(nh).mul(a2.sub(1)).add(1), D = a2.div(den.mul(den).mul(3.14159)), F0 = s.f0 ?? float(0.04), vh = saturate(dot(V, H));
   const F = F0.add(F0.oneMinus().mul(pow(vh.oneMinus(), 5))), spec = min(D.mul(F).mul(0.25).div(max(nv.mul(0.5).add(saturate(ndl).mul(0.5)), 0.1)), 12);
   const sun = U.sunCol.mul(sh);

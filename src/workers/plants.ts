@@ -1,4 +1,4 @@
-import { B, KINDS, L, type Kind } from '../sim/flora';
+import { B, KINDS, L, trunkAxis, type Kind } from '../sim/flora';
 import { hash, lerp, rng, sat, smooth, type Rng } from '../sim/rng';
 import { MAT } from './paint';
 
@@ -64,10 +64,9 @@ function card(m: Mesh, p: V3, n: V3, size: number, rot: number, layer: number, a
 }
 const bez = (a: V3, b: V3, c: V3, t: number): V3 => add(add([0, 0, 0], a, (1 - t) * (1 - t)), add([b[0] * 2 * t * (1 - t), b[1] * 2 * t * (1 - t), b[2] * 2 * t * (1 - t)], c, t * t));
 
-function tree(K: Kind, r: Rng, lod: number): PlantLod {
+function tree(K: Kind, ax: ReturnType<typeof trunkAxis>, lod: number): PlantLod {
+  const r = ax.r, tx = ax.tx, tz = ax.tz, trunkAt = ax.at;
   const leaf = new Mesh(), bark = new Mesh(), H = K.h, R = K.crown!, bl = BARK[K.bark!], big = K.k! >= 0.5 && K.h > 25, banyan = K.k === 2;
-  const lean = r() * 6.28, la = 0.03 * H * r(), tx = Math.cos(lean) * la, tz = Math.sin(lean) * la, wob = r() * 6.28;
-  const trunkAt = (t: number): V3 => [tx * t * t + Math.sin(t * 5 + wob) * 0.012 * H * t, t * H * 0.9, tz * t * t + Math.cos(t * 4.3 + wob) * 0.012 * H * t];
   const rad = (t: number) => K.r * (1 - 0.72 * t) * (1 + 0.55 * Math.exp((-t * H) / (K.r * 2.2)));
   const nb = big || banyan ? 5 + Math.floor(r() * 3) : 0, bph = r() * 6.28, bamp = big ? 1.5 * K.k! + 0.3 : banyan ? 0.9 : 0;
   const segs = [16, 9, 5, 3][lod], sides = [big || banyan ? 28 : 12, big ? 10 : 7, 5, 4][lod];
@@ -126,7 +125,7 @@ function build(kind: number, variant: number, lod: number): PlantLod {
   const K = KINDS[kind], r = rng(hash(kind, variant, 99)), leaf = new Mesh(), bark = new Mesh(), H = K.h, bl = BARK[K.bark ?? 0];
   const none = { leaf, bark };
   switch (K.form) {
-    case 'tree': return tree(K, r, lod);
+    case 'tree': return tree(K, trunkAxis(kind, variant), lod);
     case 'palm': case 'treefern': {
       const b = r() * 6.28, le = H * 0.1 * r(), n = [10, 6, 3, 2][lod], top: V3 = [Math.cos(b) * le, H, Math.sin(b) * le], pp: V3[] = [], pr: number[] = [];
       for (let k = 0; k <= n; k++) { const t = k / n; pp.push([top[0] * t * t, H * t - (k ? 0 : 0.4), top[2] * t * t]); pr.push(K.r * (1.15 - 0.3 * t + 0.5 * Math.exp(-t * H * 2.5))); }

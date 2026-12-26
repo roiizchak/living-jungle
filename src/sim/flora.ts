@@ -72,8 +72,13 @@ export const MAX_UNDER = 10800;
 /** Flag bits. */
 export const F_CLIMB = 1, F_FRUIT = 2;
 
+/** Lean and wobble of a tree trunk, shared by the mesh and by climbing. t is 0..1 of the height. */
+export function trunkAxis(kind: number, variant: number) {
+  const r = rng(hash(kind, variant, 99)), H = KINDS[kind].h, lean = r() * 6.28, la = 0.03 * H * r(), wob = r() * 6.28, tx = Math.cos(lean) * la, tz = Math.sin(lean) * la;
+  return { r, tx, tz, at: (t: number): [number, number, number] => [tx * t * t + Math.sin(t * 5 + wob) * 0.012 * H * t, t * H * 0.9, tz * t * t + Math.cos(t * 4.3 + wob) * 0.012 * H * t] };
+}
 /** A solid thing: a vertical cylinder (len 0) or a lying capsule along yaw. World coordinates. */
-export interface Solid { x: number; z: number; y: number; r: number; top: number; len: number; yaw: number; kind: number; id: number; h: number; scale: number }
+export interface Solid { x: number; z: number; y: number; r: number; top: number; len: number; yaw: number; kind: number; id: number; h: number; scale: number; v: number }
 export interface Spot { type: 'fruit' | 'climb' | 'vine' | 'stone'; x: number; y: number; z: number; id: number; h: number; kind: number }
 
 export interface ChunkFlora { trees: Float32Array; nTrees: number; solids: Solid[]; spots: Spot[]; canopy: Uint8Array }
@@ -103,7 +108,7 @@ export function treesOf(w: World, ci: number, cj: number): ChunkFlora {
     if (n >= MAX_TREES) return -1;
     const y = w.groundHeight(x, z) - sink, o = n * STRIDE, v = r() < 0.5 ? 0 : 1, k = KINDS[kind];
     out[o] = x - X0; out[o + 1] = y; out[o + 2] = z - Z0; out[o + 3] = scale; out[o + 4] = yaw; out[o + 5] = r(); out[o + 6] = kind * VARIANTS + v; out[o + 7] = flags;
-    if (k.r > 0) solids.push({ x, z, y, r: k.r * scale * (k.form === 'log' ? 0.95 : k.k === 1 && k.form === 'tree' ? 1.5 : 1.1), top: y + (k.form === 'rock' ? k.h * scale * 0.95 : k.form === 'log' ? k.r * 2 * scale : k.h * scale), len: k.form === 'log' ? k.h * scale : 0, yaw, kind, id: hash(w.seed, ci, cj, 1000 + n), h: k.h * scale, scale });
+    if (k.r > 0) solids.push({ x, z, y, r: k.r * scale * (k.form === 'log' ? 0.95 : k.k === 1 && k.form === 'tree' ? 1.5 : 1.1), top: y + (k.form === 'rock' ? k.h * scale * 0.95 : k.form === 'log' ? k.r * 2 * scale : k.h * scale), len: k.form === 'log' ? k.h * scale : 0, yaw, kind, id: hash(w.seed, ci, cj, 1000 + n), h: k.h * scale, scale, v });
     return n++;
   };
   const crown = (x: number, z: number, rad: number, top: number, dens: number) => {

@@ -9,9 +9,9 @@ export async function stage(e: Engine, v: View, J: any, q: URLSearchParams) {
   const g = new CreatureGfx(); e.scene.add(g.group); e.shScene[0].add(g.shadow[0]); e.shScene[1].add(g.shadow[1]);
   const n = q.get('stage')!, young = q.has('young'), D = DEFS[n], m = await e.pool.run('body', [n, young, +(q.get('lod') ?? 1)]); g.add(n, m);
   const an = makeAnim(n, m, 1), act = newAct(), b = { x: +(q.get('ax') ?? v.x), y: 0, z: +(q.get('az') ?? v.z), yaw: 0, speed: +(q.get('speed') ?? 0) }; let turn = +(q.get('turn') ?? 0);
-  e.veg.density.value = +(q.get('grass') ?? 0);
+  e.veg.density.value = +(q.get('grass') ?? 0); if (q.has('bare')) { e.veg.group.visible = false; for (const s of e.veg.shadow) s.visible = false; }
   const setAct = (s: string) => { for (const p of s.split(',').filter(Boolean)) { const [k, x] = p.split(':'); (act as any)[k] = k === 'look' ? x.split('/').map(Number) : +x; } }; setAct(q.get('act') ?? '');
-  const S = m.meta.size, view = { a: 90, d: 2.6 * Math.max(0.12, m.meta.sh ?? S * 0.7) / 0.7 * 1.0, h: 0.75, at: 0.62, ...JSON.parse(q.get('cam') ?? '{}') };
+  const S = m.meta.size, view = { a: 90, d: 2.6 * Math.max(0.02, m.meta.sh ?? S * 0.7) / 0.7 * 1.0, h: 0.75, at: 0.62, ...JSON.parse(q.get('cam') ?? '{}') };
   const gr = (x: number, z: number) => e.world.groundHeight(x, z); b.y = gr(b.x, b.z) + +(q.get('up') ?? 0);
   Object.assign(J, { D0: view.d, an, act, body: b, view, setAct, setTurn: (t: number) => (turn = t), maxSlide: 0 });
   J.step = (dt: number) => {

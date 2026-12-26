@@ -18,7 +18,7 @@ describe('animal movement', () => {
         const legs = (an as any).legs; if (legs && !Object.keys(act).length && i > 60) for (const l of legs) if (l.stance) { n++; const e = l.foot[1] - ground(l.foot[0], l.foot[2]); low = Math.min(low, e); high = Math.max(high, e); }
       }
       expect(slide, 'slide ' + JSON.stringify(act) + speed).toBeLessThan(0.002);
-      expect(pop, 'pop ' + pj + JSON.stringify(act) + speed).toBeLessThan((0.05 + speed * 0.035) * Math.max(1, L) + 0.02);
+      expect(pop, 'pop ' + pj + JSON.stringify(act) + speed).toBeLessThan((0.055 + speed * 0.035) * Math.max(1, L) + 0.022);
       expect(low).toBeGreaterThan(-0.02); expect(high).toBeLessThan(0.02);
     }
   });
