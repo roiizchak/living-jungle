@@ -113,9 +113,9 @@ export class SnakeAnim {
       pts.push(p);
     }
     this.cur = this.cur.length ? this.cur.map((c, i) => mixV(c, pts[i], 1 - Math.exp(-30 * dt))) : pts; const P = this.cur;
-    this.names.forEach((n, i) => { const p = P[i], q = P[i + 1], dv: V3 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], m = Math.hypot(...dv) || 1; const ro = A.dead * 2.7 * smooth(0.1, 0.3, i / this.n), sd: V3 = nz([-dv[2] / m, 0, dv[0] / m]), side: V3 = Math.hypot(dv[0], dv[2]) < 0.02 * m ? [Math.cos(b.yaw), 0, -Math.sin(b.yaw)] : sd; const w: V3 = nz([side[0] * Math.cos(ro), Math.sin(ro), side[2] * Math.cos(ro)]); if (this.names[i + 1]) r.aim(n, this.names[i + 1], p, dv, w); else r.set(n, mulT(frame(dv, w), REST2), p);
+    this.names.forEach((n, i) => { const p = P[i], q = P[i + 1], dv: V3 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], m = Math.hypot(...dv) || 1; const ro = A.dead * 2.7 * smooth(0.1, 0.3, i / this.n), sd: V3 = nz([-dv[2] / m, 0, dv[0] / m]), fix: V3 = [Math.cos(b.yaw), 0, -Math.sin(b.yaw)], up = smooth(0, 0.35, A.hood) * smooth(0.34, 0.27, i / this.n), side: V3 = Math.hypot(dv[0], dv[2]) < 0.02 * m ? fix : up > 0 ? nz(mixV(sd, fix, up)) : sd; const w: V3 = nz([side[0] * Math.cos(ro), Math.sin(ro), side[2] * Math.cos(ro)]); if (this.names[i + 1]) r.aim(n, this.names[i + 1], p, dv, w); else r.set(n, mulT(frame(dv, w), REST2), p);
       // Hood: neck ribs spread sideways.
-      const f = i / this.n, h = A.hood * smooth(0.02, 0.06, f) * smooth(0.17, 0.1, f); if (h > 0.01) { const o = r.ix[n] * 9; for (const k of [0, 3, 6]) { r.R[o + k] *= 1 + 2.6 * h; r.R[o + k + 1] *= 1 - 0.25 * h; } } });
+      const f = i / this.n, h = A.hood * smooth(0.012, 0.06, f) * smooth(0.27, 0.08, f); if (h > 0.01) { const o = r.ix[n] * 9; for (const k of [0, 3, 6]) { r.R[o + k] *= 1 + 2.9 * h; r.R[o + k + 1] *= 1 - 0.5 * h; } } });
     const hp = P[0]; let gy = 0, gp = 0; if (act.look) { const dx = act.look[0] - hp[0], dz = act.look[2] - hp[2]; gy = clamp(angDiff(b.yaw, Math.atan2(dx, dz)), -1, 1); gp = clamp(-Math.atan2(act.look[1] - hp[1], Math.hypot(dx, dz)), -0.6, 0.6); } this.gaze = damp(this.gaze, gy, 4, dt); r.set('head', euler(gp * Math.max(A.hood, coil) - coil * 0.25 * (1 - A.hood), b.yaw + this.gaze, A.dead * 2.4), hp); r.fk('jaw', this.jaw * 1.1); for (const s of ['R', 'L']) { r.fk('eye' + s); r.fk('lid' + s); }
   }
 }

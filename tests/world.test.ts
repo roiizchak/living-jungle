@@ -17,6 +17,10 @@ describe('world', () => {
       for (let k = 0; k <= 64; k++) { expect(a[k * 65 + 64]).toBe(r[k * 65]); expect(a[64 * 65 + k]).toBe(d[k]); }
     }
   });
+  it('gives the same ground height with and without a loaded chunk', () => {
+    const a = new World(9), b = new World(9); b.points = true;
+    for (let i = 0; i < 300; i++) { const x = (i * 37.123) % 900 - 450, z = (i * 91.77) % 900 - 450; expect(b.groundHeight(x, z)).toBeCloseTo(a.groundHeight(x, z), 3); }
+  });
   it('has all three regions within 3.5 km and a sane start', () => {
     for (const s of [1, 2, 3, 1234]) {
       const w = new World(s), seen = new Set<number>();

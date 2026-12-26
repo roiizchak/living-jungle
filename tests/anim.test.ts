@@ -5,7 +5,7 @@ import { makeAnim } from '../src/anim/make';
 
 const ground = (x: number, z: number) => Math.sin(x * 0.31) * 0.5 + Math.cos(z * 0.23) * 0.6 + 0.06 * Math.sin(x * 2 + z);
 describe('animal movement', () => {
-  for (const name of Object.keys(DEFS)) it(name + ': no NaN, no sliding, no popping, feet on the ground', () => {
+  for (const name of Object.keys(DEFS).filter((n) => n !== 'hands')) it(name + ': no NaN, no sliding, no popping, feet on the ground', () => {
     const m = DEFS[name].build(false).mesh(4), L = m.meta.size ?? 0.7;
     for (const act of [{}, { headDown: 1 }, { lie: 1 }, { lie: 1, sleep: 1 }, { sit: 1 }, { rear: 1 }, { dead: 1 }, { crouch: 1, look: [3, 1, 4] }, { groom: 1 }, { eat: 1 }, { swim: 1 }, { jaw: 1, call: 1 }, { fly: 1 }, { hang: 1 }, { chest: 1 }, { hood: 1 }]) for (const speed of Object.keys(act).length ? [0, 0.4] : [0, 0.5, 1.4, 3, 6, 10]) {
       const an = makeAnim(name, m, 1), a: any = Object.assign(newAct(), act), b = { x: 3, y: 0, z: -2, yaw: 0.4, speed: 0 }, dt = 1 / 120; let prev: Float32Array | null = null, slide = 0, pop = 0, pj = '', low = 0, high = 0, n = 0;

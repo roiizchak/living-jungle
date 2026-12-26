@@ -121,6 +121,8 @@ export class Post {
       const shp = clamp(ct.add(ct.sub(avg).mul(opts.sharpen)), min(mn, ct).mul(0.98), min(max(mxx, ct).mul(1.02), 0.9995)), lin = shp.div(max(shp.oneMinus(), 5e-4));
       const col = lin.mul(0.9).add(texture(this.g1.texture).sample(u0).level(0).rgb.mul(0.05)).add(wide(u0).mul(0.065)).mul(U.exposure).toVar();
       const vg = u0.sub(0.5), vv = dot(vg, vg); col.mulAssign(mix(1, float(1).sub(vv.mul(0.55)), opts.vig));
+      // At night the eye sees less colour, and that bluish.
+      const gray = dot(col, vec3(0.2, 0.65, 0.15)); col.assign(mix(col, vec3(0.82, 0.95, 1.25).mul(gray), U.night.mul(smoothstep(0.5, 0.05, gray)).mul(0.6)));
       // ACES fit (Stephen Hill's published approximation).
       const a = vec3(dot(col, vec3(0.59719, 0.35458, 0.04823)), dot(col, vec3(0.076, 0.90834, 0.01566)), dot(col, vec3(0.0284, 0.13383, 0.83777))), b = a.mul(a.add(0.0245786)).sub(0.000090537).div(a.mul(a.mul(0.983729).add(0.432951)).add(0.238081));
       const o = saturate(vec3(dot(b, vec3(1.60475, -0.53108, -0.07367)), dot(b, vec3(-0.10208, 1.10813, -0.00605)), dot(b, vec3(-0.00327, -0.07276, 1.07602))));

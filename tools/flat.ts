@@ -1,0 +1,4 @@
+import { World } from '../src/sim/world'; import { treesOf } from '../src/sim/flora';
+const w = new World(1), out: [number, number, number][] = [];
+for (let x = -900; x < 900; x += 12) for (let z = -900; z < 900; z += 12) { if (w.forest(x, z) > 0.15 || w.sample(x, z).shore < 14) continue; let bad = 0, h = w.sample(x, z).h, ok = true; for (let a = 0; a < 6.28; a += 0.52) for (const r of [3, 6, 10, 14]) { const g = w.sample(x + Math.cos(a) * r, z + Math.sin(a) * r); bad = Math.max(bad, Math.abs(g.h - h) / r); if (w.forest(x + Math.cos(a) * r, z + Math.sin(a) * r) > 0.4 || g.shore < 3) ok = false; } if (ok) out.push([bad, x, z]); }
+out.sort((a, b) => a[0] - b[0]); for (const [b, x, z] of out.slice(0, 12)) { const f = treesOf(w, Math.floor(x / 64), Math.floor(z / 64)), d = Math.min(99, ...f.solids.map((s) => Math.hypot(s.x - x, s.z - z) - s.r)); console.log(b.toFixed(2), x, z, 'reg', w.regionAt(x, z), 'nearest solid', d.toFixed(1)); }

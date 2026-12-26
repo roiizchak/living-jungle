@@ -293,9 +293,12 @@ export class World {
   }
   setHeights(ci: number, cj: number, a: Float32Array) { this.hc.set(ci * 1048583 + cj, a); }
 
+  /** Set on the main thread: outside the loaded chunks compute single points, because a whole chunk of heights takes ~30 ms. */
+  points = false;
   /** Height of the drawn triangle surface (diagonal from +x to +z). */
   groundHeight(x: number, z: number): number {
-    const ci = Math.floor(x / CHUNK), cj = Math.floor(z / CHUNK), a = this.heights(ci, cj);
+    const ci = Math.floor(x / CHUNK), cj = Math.floor(z / CHUNK), a = this.points && !this.hc.has(ci * 1048583 + cj) ? null : this.heights(ci, cj);
+    if (!a) { const i = Math.floor(x), j = Math.floor(z), fu = x - i, fv = z - j, h = (p: number, q: number) => this.sample(i + p, j + q, this.g0).h, b = h(1, 0), c = h(0, 1); if (fu + fv <= 1) { const o = h(0, 0); return o + (b - o) * fu + (c - o) * fv; } const o = h(1, 1); return o + (c - o) * (1 - fu) + (b - o) * (1 - fv); }
     const u = x - ci * CHUNK, v = z - cj * CHUNK, i = Math.min(63, Math.floor(u)), j = Math.min(63, Math.floor(v));
     const fu = u - i, fv = v - j, k = j * 65 + i;
     const h10 = a[k + 1], h01 = a[k + 65];

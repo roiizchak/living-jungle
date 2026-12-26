@@ -1,0 +1,1 @@
+import { DEFS } from '../src/bodies/species'; console.log(Object.keys(DEFS).join(' '));

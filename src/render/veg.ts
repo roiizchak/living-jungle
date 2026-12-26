@@ -154,7 +154,7 @@ export class VegGfx {
       const nt = texture(this.texN, uvl.xy).depth(int(uvl.z.add(0.5))), n0 = normalize(Nv), V = normalize(U.cam.sub(P));
       const n1 = bumpNormal(n0, P, uvl.xy, nt.xy.mul(2).sub(1).mul(1.1).mul(select(frontFacing, 1, -1))), nv = dot(n1, V), n = normalize(n1.sub(V.mul(min(nv, 0).mul(1.25))));
       const solid = uvl.z.greaterThan(14.5), alb = c.rgb.mul(tint).mul(select(solid, vec3(0.22, 0.17, 0.1), vec3(1))).mul(mix(1, 0.72, U.wet)).toVar();
-      const trans = alb.mul(vec3(1.35, 1.5, 0.5)).mul(nt.z).mul(select(solid, 0.15, 1)), rough = mix(nt.w, 0.2, U.wet.mul(0.75).mul(vis.x.mul(0.6).add(0.4)));
+      const trans = alb.mul(vec3(1.35, 1.5, 0.5)).mul(nt.z).mul(select(solid, 0.15, 1)), rough = mix(nt.w, 0.3, U.wet.mul(0.7).mul(vis.x.mul(0.6).add(0.4)));
       const col = shade({ alb, n, p: P, rough, trans, ao, vis, wrap: 0.25 });
       return [col, vec4(motion(now, prev), 0, 0), vec4(n.mul(0.5).add(0.5), 1)];
     });

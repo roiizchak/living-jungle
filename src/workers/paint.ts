@@ -259,8 +259,8 @@ export function paintMat(layer: number): Painted {
     // Uneven beds, split by broken joints; no cell pattern.
     const s = tile(9, 5, 7, 0.62), li = tile(12, 6, 5, 0.65), wx = tile(13, 4, 5, 0.55), wy = tile(14, 7, 5, 0.6);
     for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) {
-      const i = y * TEX + x, v = (y / TEX) * 5 + (wx[i] - 0.5) * 2.4, b = v - Math.floor(v), step = smooth(0, 0.12, b) * (1 - 0.55 * b), bed = (hash(9, ((Math.floor(v) % 5) + 5) % 5) >>> 0) / 4294967296, l = smooth(0.52, 0.7, li[i]);
-      H[i] = 0.3 + 0.42 * s[i] + 0.2 * step * (0.4 + bed) + 0.14 * fine[i] + 0.2 * wy[i]; const f = (0.62 + 0.45 * s[i] + 0.22 * fine[i] + 0.12 * step + 0.12 * (bed - 0.5)) * (0.75 + 0.5 * wy[i]);
+      const i = y * TEX + x, v = (y / TEX) * 5 + (wx[i] - 0.5) * 1.1, b = v - Math.floor(v), step = smooth(0, 0.12, b) * (1 - 0.55 * b), bed = (hash(9, ((Math.floor(v) % 5) + 5) % 5) >>> 0) / 4294967296, l = smooth(0.52, 0.7, li[i]);
+      H[i] = 0.3 + 0.42 * s[i] + 0.09 * step * (0.4 + bed) + 0.14 * fine[i] + 0.2 * wy[i]; const f = (0.62 + 0.45 * s[i] + 0.22 * fine[i] + 0.12 * step + 0.12 * (bed - 0.5)) * (0.75 + 0.5 * wy[i]);
       set(i, [lerp(0.2, 0.26, l), lerp(0.18, 0.265, l), lerp(0.155, 0.205, l)], f); R[i] = 0.78 + 0.12 * l;
     }
     bump = 9;

@@ -117,7 +117,8 @@ export function shade(s: Surf) {
   const ao = s.ao ?? float(1), up = s.n.y.mul(0.5).add(0.5);
   const amb0 = mix(U.ambBot, U.ambTop, up).mul(s.vis.x).add(U.sunCol.mul(vec3(0.02, 0.03, 0.008)).mul(s.vis.x.add(0.25)));
   const R = V.negate().add(s.n.mul(dot(s.n, V).mul(2))), Fa = F0.add(max(s.rough.oneMinus(), F0).sub(F0).mul(pow(nv.oneMinus(), 5)));
-  const refl = mix(amb0, skyColor(vec3(R.x, max(R.y, 0.05), R.z)), 0.6).mul(s.vis.x).mul(Fa).mul(s.rough.oneMinus().mul(1.4).add(0.12));
+  // Low rays end in the forest, not in the sky: without this, wet leaves turn white.
+  const refl = mix(amb0.mul(vec3(0.6, 0.68, 0.5)), skyColor(vec3(R.x, max(R.y, 0.05), R.z)), smoothstep(0.2, 0.95, R.y).mul(s.vis.x).mul(0.6)).mul(s.vis.x).mul(Fa).mul(s.rough.oneMinus().mul(1.4).add(0.12));
   const amb = amb0.mul(s.alb.add(s.trans ? s.trans.mul(0.35) : 0)).add(refl).mul(ao);
   const c = direct.add(amb).add(U.flash.mul(s.alb).mul(up.mul(s.vis.x)));
   const lum = vec3(0.3, 0.6, 0.1);
