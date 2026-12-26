@@ -26,6 +26,7 @@ export class CreatureGfx {
   private prev = new Map<number, { d: Float32Array; f: number }>(); private frame = 0; private shift: [number, number] = [0, 0];
   readonly group = new THREE.Group(); readonly shadow = [new THREE.Group(), new THREE.Group()];
   private mat = this.material(); private smat = [0, 1].map((i) => this.shadowMat(i));
+  warm = false;
   has(k: string) { return this.meshes.has(k); }
   get(k: string) { return this.meshes.get(k)?.m; }
   add(key: string, m: BodyMesh) {
@@ -49,7 +50,7 @@ export class CreatureGfx {
   }
   end() {
     const L = this.list.array as Uint32Array, A = this.args.array as Uint32Array; let o = 0;
-    for (const e of this.meshes.values()) { const ob = (this as any)['o' + e.slot] as THREE.Mesh[]; e.q.forEach((q, i) => { const n = Math.min(q.length, MAXL - o); A[(e.slot + i) * 5 + 1] = n; A[(e.slot + i) * 5 + 4] = o; for (let k = 0; k < n; k++) L[o++] = q[k]; ob[i].visible = n > 0; }); }
+    for (const e of this.meshes.values()) { const ob = (this as any)['o' + e.slot] as THREE.Mesh[]; e.q.forEach((q, i) => { const n = Math.min(q.length, MAXL - o); A[(e.slot + i) * 5 + 1] = n; A[(e.slot + i) * 5 + 4] = o; for (let k = 0; k < n; k++) L[o++] = q[k]; ob[i].visible = n > 0 || this.warm; }); }
     if (this.nA) { this.bones.clearUpdateRanges(); this.bones.addUpdateRange(0, this.nB * 24); this.bones.needsUpdate = this.anim.needsUpdate = this.list.needsUpdate = true; } this.args.needsUpdate = true;
     if (this.frame % 600 === 0) for (const [k, p] of this.prev) if (p.f < this.frame - 60) this.prev.delete(k);
   }
@@ -67,9 +68,9 @@ export class CreatureGfx {
   private shadowMat(i: number) { const m = new THREE.NodeMaterial(); m.side = THREE.DoubleSide; m.name = 'creatureShadow'; m.vertexNode = U.sh[i].mul(vec4(this.skin(false).pos, 1)); m.fragmentNode = vec4(0); return m; }
   private material() {
     const m = new THREE.NodeMaterial(); m.name = 'creature'; m.side = THREE.DoubleSide; const s = this.skin(true); m.vertexNode = U.jvp.mul(vec4(s.pos, 1));
-    const P = varying(s.pos), N = varying(s.n), D = varying(s.dir), O = varying(s.p0), On = varying(s.n0), C = varying(attribute('col', 'vec3')), X = varying(s.misc), st = varying(s.st), A0 = varying(s.A0), A1 = varying(s.A1), A2 = varying(s.A2), now = varying(U.vp.mul(vec4(s.pos, 1))), was = varying(U.pvp.mul(vec4(s.was, 1))), vis = varying(canopyAt(s.pos.add(vec3(0, 0.3, 0))));
+    const P = varying(s.pos), N = varying(s.n), D = varying(s.dir), O = varying(s.p0), On = varying(s.n0), C = varying(attribute('col', 'vec3')), X = varying(s.misc), st = varying(s.st), A0 = varying(s.A0), A1 = varying(s.A1), A2 = varying(s.A2), mFlat = varying(attribute('misc', 'vec3').y).setInterpolation(THREE.InterpolationSamplingType.FLAT, THREE.InterpolationSamplingMode.EITHER), now = varying(U.vp.mul(vec4(s.pos, 1))), was = varying(U.pvp.mul(vec4(s.was, 1))), vis = varying(canopyAt(s.pos.add(vec3(0, 0.3, 0))));
     m.fragmentNode = mrt(() => {
-      const mt = floor(X.y.add(0.5)), fur = mt.lessThan(0.5), toCam = U.cam.sub(P), dist = toCam.length(), V = toCam.div(dist), n0 = normalize(N), n = select(dot(n0, V).lessThan(-0.15), n0.negate(), n0).toVar();
+      const mt = floor(mFlat.add(0.5)), fur = mt.lessThan(0.5), toCam = U.cam.sub(P), dist = toCam.length(), V = toCam.div(dist), n0 = normalize(N), n = select(dot(n0, V).lessThan(-0.15), n0.negate(), n0).toVar();
       const q = O.div(A1.w).toVar(), pat = int(A0.z.add(0.5)), alb = C.toVar(), rough = float(0.62).toVar(), ao = X.z.toVar(), trans = vec3(0).toVar(), f0 = float(0.04).toVar();
       // ---- hair strands ----
       If(st.greaterThan(0.001), () => {
@@ -118,7 +119,7 @@ export class CreatureGfx {
       If(mt.equal(7), () => { rough.assign(0.55); trans.assign(alb.mul(0.4)); alb.mulAssign(mix(0.86, 1.08, vnoise(O.mul(vec3(300, 300, 300))))); });
       // ---- eyes ----
       If(mt.equal(3), () => {
-        const ph = X.x, th = X.z.mul(6.28318), k = X.y.sub(3).mul(2.5), pr = float(0.26), c = cos(th), sN = sin(th), ex = c.mul(ph).div(mix(1, 0.2, k)), ey = sN.mul(ph).div(mix(1, 1.6, k)), sl = sqrt(ex.mul(ex).add(ey.mul(ey)));
+        const ph = X.x, th = X.z.mul(6.28318), k = mFlat.sub(3).mul(2.5), pr = float(0.26), c = cos(th), sN = sin(th), ex = c.mul(ph).div(mix(1, 0.2, k)), ey = sN.mul(ph).div(mix(1, 1.6, k)), sl = sqrt(ex.mul(ex).add(ey.mul(ey)));
         const iris = smoothstep(0.86, 0.8, ph), pupil = smoothstep(pr.add(0.03), pr.sub(0.03), sl), rays = vnoise(vec3(th.mul(9), ph.mul(3), 1)).mul(0.5).add(0.7), ringk = smoothstep(0.84, 0.66, ph);
         alb.assign(mix(vec3(0.1, 0.07, 0.055), C.mul(rays).mul(mix(0.35, 1, ringk)), iris)); alb.assign(mix(alb, vec3(0.003), pupil)); rough.assign(0.07); ao.assign(0.85); n.assign(n0); f0.assign(0.05);
         // A lit eye always shows the sky: a small steady glint keeps it alive.

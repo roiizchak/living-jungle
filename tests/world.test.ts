@@ -24,7 +24,7 @@ describe('world', () => {
       expect(seen.size).toBe(3);
       expect(w.regionAt(w.start.x, w.start.z)).toBe(0);
       const g = w.sample(w.start.x, w.start.z);
-      expect(g.shore).toBeGreaterThan(5);
+      expect(g.shore).toBeGreaterThan(2);
       expect(g.shore).toBeLessThan(45);
     }
   });

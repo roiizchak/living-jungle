@@ -75,7 +75,18 @@ export const F_CLIMB = 1, F_FRUIT = 2;
 /** Lean and wobble of a tree trunk, shared by the mesh and by climbing. t is 0..1 of the height. */
 export function trunkAxis(kind: number, variant: number) {
   const r = rng(hash(kind, variant, 99)), H = KINDS[kind].h, lean = r() * 6.28, la = 0.03 * H * r(), wob = r() * 6.28, tx = Math.cos(lean) * la, tz = Math.sin(lean) * la;
-  return { r, tx, tz, at: (t: number): [number, number, number] => [tx * t * t + Math.sin(t * 5 + wob) * 0.012 * H * t, t * H * 0.9, tz * t * t + Math.cos(t * 4.3 + wob) * 0.012 * H * t] };
+  return { r, tx, tz, variant, at: (t: number): [number, number, number] => [tx * t * t + Math.sin(t * 5 + wob) * 0.012 * H * t, t * H * 0.9, tz * t * t + Math.cos(t * 4.3 + wob) * 0.012 * H * t] };
+}
+/** Strong side branches animals sit on: local start, direction, length. Same for mesh and simulation. */
+export const PERCHES = 4;
+export function perchLimb(kind: number, variant: number, i: number) {
+  const K = KINDS[kind], a = i * 2.39996 + variant * 1.3 + kind * 0.7, h = K.h * Math.min(0.86, (K.base ?? 0.4) * 0.92 + 0.075 * i), len = Math.max(0.9, Math.min(3.4, (K.crown ?? 3) * 0.48)), c = trunkAxis(kind, variant).at(h / (K.h * 0.9));
+  return { x: c[0], y: h, z: c[2], dx: Math.cos(a), dz: Math.sin(a), rise: 0.12, len, r: Math.max(0.05, Math.min(0.13, K.r * 0.3)) };
+}
+/** World point on perch i of a tree, t = 0 trunk .. 1 tip, on top of the branch. */
+export function perchAt(s: Solid, i: number, t: number) {
+  const p = perchLimb(s.kind, s.v, i), u = t * p.len, x = p.x + p.dx * u, z = p.z + p.dz * u, c = Math.cos(s.yaw), n = Math.sin(s.yaw);
+  return { x: s.x + (x * c + z * n) * s.scale, y: s.y + (p.y + u * p.rise + p.r * (1 - 0.45 * t)) * s.scale, z: s.z + (z * c - x * n) * s.scale, yaw: Math.atan2(p.dx * c + p.dz * n, p.dz * c - p.dx * n) };
 }
 /** A solid thing: a vertical cylinder (len 0) or a lying capsule along yaw. World coordinates. */
 export interface Solid { x: number; z: number; y: number; r: number; top: number; len: number; yaw: number; kind: number; id: number; h: number; scale: number; v: number }
@@ -228,21 +239,21 @@ export function undergrowthOf(w: World, ci: number, cj: number): Float32Array {
       const K = UNDER_KINDS[k];
       let a = K.reg[0] * gx[c] + K.reg[1] * gx[c + 1] + K.reg[2] * gx[c + 2];
       switch (K.name) {
-        case 'fern': a *= 0.95 * smooth(-0.45, 0.4, p1) + near * 0.4; break;
+        case 'fern': a *= (0.95 * smooth(-0.45, 0.4, p1) + near * 0.4) * (1 - open * 0.75); break;
         case 'swordfern': a *= 1.0 * smooth(-0.3, 0.5, -p1); break;
-        case 'heliconia': a *= 0.32 * smooth(0.25, 0.6, p2 + near * 0.35 + open * 0.15); break;
-        case 'banana': a *= 0.12 * smooth(0.3, 0.6, p3 + near * 0.3); break;
-        case 'ginger': a *= 0.5 * smooth(0.1, 0.55, p2 + near * 0.25); break;
-        case 'elephantear': a *= 0.34 * smooth(0.2, 0.6, -p2 + near * 0.5); break;
+        case 'heliconia': a *= 0.32 * smooth(0.25, 0.6, p2 + near * 0.35) * (1 - open * 0.9); break;
+        case 'banana': a *= 0.12 * smooth(0.3, 0.6, p3 + near * 0.3) * (1 - open * 0.9); break;
+        case 'ginger': a *= 0.5 * smooth(0.1, 0.55, p2 + near * 0.25) * (1 - open * 0.9); break;
+        case 'elephantear': a *= 0.34 * smooth(0.2, 0.6, -p2 + near * 0.5) * (1 - open * 0.85); break;
         case 'sapling': a *= 0.3 * (0.4 + smooth(-0.2, 0.5, p4)) * (1 - open * 0.8); break;
-        case 'shrub': a *= 0.42 * (0.35 + smooth(-0.1, 0.6, p3)); break;
+        case 'shrub': a *= 0.42 * (0.35 + smooth(-0.1, 0.6, p3)) * (1 - open * 0.7); break;
         case 'sedge': a *= 0.12 + open * 2.6 + near * 1.3; break;
         case 'cover': a *= 1.35; break;
         case 'creep': a *= 1.05; break;
         case 'bromeliad': a *= 0.16 * smooth(0, 0.5, p4); break;
         case 'orchid': a *= 0.07 + open * 0.16 + near * 0.1; break;
         case 'mushroom': a *= 0.1 * smooth(0.2, 0.6, -p4); break;
-        case 'dwarfpalm': a *= 0.17 * smooth(-0.1, 0.6, p3); break;
+        case 'dwarfpalm': a *= 0.17 * smooth(-0.1, 0.6, p3) * (1 - open * 0.8); break;
         case 'deadleaf': a *= 0.7 * forest; break;
       }
       weights[k] = a; s += a;
@@ -251,7 +262,7 @@ export function undergrowthOf(w: World, ci: number, cj: number): Float32Array {
     let t = q2 * s, k = 0;
     while (k < weights.length - 1 && (t -= weights[k]) > 0) k++;
     const o = n * STRIDE;
-    out[o] = u; out[o + 1] = w.groundHeight(x, z) - 0.03; out[o + 2] = v; out[o + 3] = 0.6 + 0.75 * q3; out[o + 4] = r() * 6.2832; out[o + 5] = q4;
+    out[o] = u; out[o + 1] = w.groundHeight(x, z) - 0.03; out[o + 2] = v; out[o + 3] = (0.6 + 0.75 * q3) * (1 - 0.35 * open * (k === 8 ? 1 : 0)); out[o + 4] = r() * 6.2832; out[o + 5] = q4;
     out[o + 6] = (T + k) * VARIANTS + (q4 < 0.5 ? 0 : 1); out[o + 7] = 0;
     if (++n >= MAX_UNDER) return out;
   }

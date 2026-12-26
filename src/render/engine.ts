@@ -33,6 +33,7 @@ export class Engine {
   ox = 0; oz = 0; rebases = 0;
   private frame = 0; private pvp = new THREE.Matrix4(); private planes = Array.from({ length: 24 }, () => new THREE.Vector4()); private expo = 1; private expoSet = false; private windOff = [0, 0]; private pTime = 0;
   private cascM = [0, 1, 2].map(() => new THREE.Matrix4()); private sunL = new THREE.Vector3();
+  shift: [number, number] = [0, 0];
   gpuMs = 0; private timing = false; readonly gpuSamples: number[] = []; recordGpu = false;
   private timer: any;
   /** Called with (engine) before drawing, for animals and other movers. */
@@ -70,18 +71,24 @@ export class Engine {
     for (let k = 0; k < (v ? 4 : 5); k++) { const p = this.planes[v * 6 + k]; if (p.x * x + p.y * y + p.z * z + p.w < -R) return false; }
     return true;
   };
-  private canopyCpu(x: number, y: number, z: number) {
+  /** Is a sphere (world coordinates) on screen? */
+  inView(x: number, y: number, z: number, R: number) { const X = x - this.ox, Z = z - this.oz; for (let k = 0; k < 5; k++) { const p = this.planes[k]; if (p.x * X + p.y * y + p.z * Z + p.w < -R) return false; } return true; }
+  canopyCpu(x: number, y: number, z: number) {
     const T = canopyTex.image.data as unknown as Uint16Array, M = CANOPY_N - 1; let s = 0, F = THREE.DataUtils.fromHalfFloat;
     for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const q = (((Math.floor(z / 2) + j * 2) & M) * CANOPY_N + ((Math.floor(x / 2) + i * 2) & M)) * 4; s += F(T[q]) * sat((F(T[q + 1]) * 512 - y) / 8); }
     return s / 25;
   }
 
+  resize(W: number, H: number) { this.W = W; this.H = H; this.renderer.setSize(W, H, false); this.post.resize(W, H, this.scale); }
+  /** Build every pipeline once, with all kinds of things made visible, before the player looks. */
+  async warm(v: View, sky: Sky) { const hid: any[] = []; for (const s of [this.scene, this.wet, ...this.shScene]) s.traverse((o: any) => { if (o.isMesh && !o.visible) { hid.push(o); o.visible = true; } }); this.warming = true; for (let i = 0; i < 6; i++) { this.render(v, sky, 0.016, i * 0.016); await new Promise((r) => setTimeout(r, 30)); } this.warming = false; for (const o of hid) o.visible = false; await (this.renderer.backend as any).device.queue.onSubmittedWorkDone(); this.post.reset.value = 1; }
+  warming = false;
   render(v: View, sky: Sky, dt: number, time: number, calmFlash = false) {
     const r = this.renderer; this.frame++;
     // ---- origin ----
     let sx = 0, sz = 0;
     if (Math.abs(v.x - this.ox) > 384 || Math.abs(v.z - this.oz) > 384) { const nx = Math.round(v.x / 256) * 256, nz = Math.round(v.z / 256) * 256; sx = nx - this.ox; sz = nz - this.oz; this.ox = nx; this.oz = nz; this.rebases++; }
-    const cx = v.x - this.ox, cy = v.y, cz = v.z - this.oz;
+    this.shift = [sx, sz]; const cx = v.x - this.ox, cy = v.y, cz = v.z - this.oz;
     if (sx || sz) { const T = new THREE.Matrix4().makeTranslation(sx, 0, sz); this.pvp.multiply(T); U.pcam.value.x -= sx; U.pcam.value.z -= sz; for (const m of this.cascM) m.multiply(T); }
     // ---- camera ----
     const C = this.cam; C.fov = v.fov; C.aspect = this.W / this.H; C.position.set(cx, cy, cz); C.rotation.set(v.pitch, v.yaw, v.roll, 'YXZ'); C.updateMatrixWorld(); C.matrixWorldInverse.copy(C.matrixWorld).invert();
@@ -105,7 +112,7 @@ export class Engine {
     const gy = this.world.groundHeight(v.x, v.z); U.fogBase.value = this.frame === 1 ? gy : lerp(U.fogBase.value, gy, 1 - Math.exp(-dt * 0.4)); U.fogThick.value = 26;
     const ws = 1.6 + sky.wind * 5; U.pwindOff.value.set(this.windOff[0], this.windOff[1]); this.windOff[0] = (this.windOff[0] + ws * dt * 0.9) % 40960; this.windOff[1] = (this.windOff[1] + ws * dt * 0.44) % 40960; U.windOff.value.set(this.windOff[0], this.windOff[1]); U.wind.value.set(0.9, 0.44, sky.wind, 0);
     // ---- eye adapts to the shade ----
-    const cov = this.canopyCpu(v.x, v.y, v.z), lum = 0.25 * (L.ambTop[1] * (1 - cov * 0.8)) + 0.05 * L.sun[1] * (1 - cov * 0.82) + 0.008, want = clamp(0.2 / lum, 0.35, 5.2) * (sky.isDay ? 1 : 0.62);
+    const cov = this.canopyCpu(v.x, v.y, v.z), lum = 0.25 * (L.ambTop[1] * (1 - cov * 0.8)) + 0.05 * L.sun[1] * (1 - cov * 0.82) + 0.008, want = clamp(0.29 / lum, 0.4, 7) * (sky.isDay ? 1 : 0.62);
     this.expo = this.expoSet ? lerp(this.expo, want, 1 - Math.exp(-dt * 0.9)) : want; this.expoSet = true; U.exposure.value = this.expo;
 
     // ---- shadow cascades follow the view ----

@@ -1,0 +1,44 @@
+import type { Animal } from '../sim/fauna';
+import type { Sim } from '../sim/sim';
+import { DEFS } from '../bodies/species';
+import type { BodyMesh } from '../bodies/sdf';
+import { makeAnim, type Anim } from '../anim/make';
+import type { Pool } from '../workers/pool';
+import { SPECIES } from '../sim/species';
+import { angDiff, clamp, lerp } from '../sim/rng';
+import { CreatureGfx } from './creatures';
+import { U } from './core';
+import type { Engine } from './engine';
+
+/** Grid coarseness of the three detail levels. */
+const LOD = [1, 1.9, 3.6];
+interface Puppet { an: Anim; acc: number; skip: number; last: number; out: Float32Array | null; body: { x: number; y: number; z: number; yaw: number; speed: number } }
+export const bodyKey = (b: string, young: boolean, lod: number) => b + (young ? '~' : '') + lod;
+
+/** Turns simulated animals into posed, drawn bodies. */
+export class AnimalView {
+  readonly gfx = new CreatureGfx(); private pup = new Map<number, Puppet>(); private frame = 0; drawn = 0; private joints = new Map<string, Pick<BodyMesh, 'joints' | 'meta'>>();
+  constructor(private e: Engine) { e.scene.add(this.gfx.group); e.shScene[0].add(this.gfx.shadow[0]); e.shScene[1].add(this.gfx.shadow[1]); }
+  /** Builds every body in the workers. */
+  async load(pool: Pool, progress: (f: number) => void) {
+    const list = new Map<string, [string, boolean]>(); for (const s of SPECIES) if (s.id !== 'frog') { list.set(bodyKey(s.body, false, 9), [s.body, false]); if (s.kids) list.set(bodyKey(s.young, true, 9), [s.young, true]); } for (const f of ['dartfrog', 'dartfrog2', 'greenfrog', 'brownfrog', 'hands']) if (DEFS[f]) list.set(f + '9', [f, false]);
+    let n = 0; const all = [...list.values()], total = all.length * 3; await Promise.all(all.flatMap(([b, y]) => LOD.map((l, i) => pool.run<BodyMesh>('body', [b, y, l], i === 0 ? 40 : 30).then((m) => { this.gfx.add(bodyKey(b, y, i), m); this.joints.set(b + (y ? '~' : ''), m); progress(++n / total); }))));
+  }
+  update(sim: Sim, alpha: number, dt: number, px: number, py: number, pz: number, shift: [number, number]) {
+    this.frame++; const e = this.e, g = this.gfx, F = sim.fauna; g.begin(shift[0], shift[1]); this.drawn = 0; const now = F.time + alpha, bend: [number, number, number, number, number][] = [];
+    for (const a of F.live) {
+      const sp = a.sp, dx = a.x - px, dz = a.z - pz, d = Math.hypot(dx, dz, a.y - py); if (d > sp.view) continue; const k = a.t1 > a.t0 ? clamp((now - a.t0) / Math.max(a.t1 - a.t0, 1e-3), 0, 1) : 1, q = a.p.length ? a.p : [a.x, a.y, a.z, a.yaw];
+      const x = lerp(q[0], a.x, k), y = lerp(q[1], a.y, k), z = lerp(q[2], a.z, k), yaw = q[3] + angDiff(q[3], a.yaw) * k; if (d < 26 && !a.air && !a.tree && sp.home !== 'bird') bend.push([d, x, y, z, a.r * 0.95 + 0.3]);
+      const size = Math.max(0.4, sp.sh / 0.7), R = Math.max(sp.sh * 1.6, a.r * 2.4) + 0.6, vis = e.inView(x, y + sp.sh * 0.5, z, R); if (!vis && d > 22) continue;
+      const base = a.body + (a.young ? '~' : ''), J = this.joints.get(base); if (!J) continue; let p = this.pup.get(a.id); if (!p || this.frame - p.last > 90) { p = { an: makeAnim(a.body, J, a.scale, a.seed), acc: 0, skip: 0, last: this.frame, out: null, body: { x, y, z, yaw, speed: a.v } }; this.pup.set(a.id, p); }
+      p.last = this.frame; p.acc += dt; const every = !vis ? 6 : d < 26 * size ? 1 : d < 60 * size ? 2 : 4; if (p.out === null || ++p.skip >= every || shift[0] || shift[1]) { p.skip = 0; Object.assign(p.body, { x, y, z, yaw, speed: a.v }); const perch = a.tree && !a.air ? a.y : null, gf = perch !== null ? () => perch : (u: number, w: number) => sim.world.groundHeight(u, w); p.an.update(p.body, a.act, Math.min(p.acc, 0.1), gf, a.air); p.acc = 0; p.out = p.an.rig.finish(e.ox, 0, e.oz); }
+      const L = d < 8 * size ? 0 : d < 24 * size ? 1 : 2, key = bodyKey(a.body, a.young, L), D = DEFS[a.body], fur = d < 5 * size ? 14 : d < 11 * size ? 9 : d < 22 * size ? 5 : 0; if (!g.has(key)) continue;
+      g.draw(key, a.id, p.out, { pattern: D.pattern, dark: D.dark, seed: a.seed, scale: (a.young ? 0.5 : 1) * 1, wet: a.wet, blood: a.blood, furK: D.rough ?? 1, tint: 0.9 + 0.2 * a.seed }, vis ? fur : 0, d < 16 ? 2 : d < 60 ? 2 : 0); this.drawn++;
+    }
+    bend.sort((a, b) => a[0] - b[0]); const B = U.bend.array as any[]; B[0].set(px - e.ox, sim.player.y, pz - e.oz, sim.player.mode === 'walk' ? 0.85 : 0.01); const nb = Math.min(11, bend.length); for (let i = 0; i < nb; i++) B[i + 1].set(bend[i][1] - e.ox, bend[i][2], bend[i][3] - e.oz, bend[i][4]); U.nBend.value = nb + 1;
+    if (this.frame % 400 === 0) for (const [k, p] of this.pup) if (this.frame - p.last > 1200) this.pup.delete(k);
+  }
+  /** After extra bodies (the player's hands) were queued. */
+  end() { this.gfx.end(); }
+  rig(b: string) { return this.joints.get(b); }
+}

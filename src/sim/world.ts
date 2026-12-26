@@ -226,14 +226,14 @@ export class World {
       if (s.lake) {
         const dx = px - s.ax, dz = pz - s.az;
         d = Math.sqrt(dx * dx + dz * dz) + n4.at(x / 26, z / 26) * 5;
-        w = s.wa; wl = s.ha; dep = 1.6 + w * 0.05;
+        w = s.wa; wl = s.ha; dep = 2.3 + w * 0.06;
       } else {
         const vx = s.bx - s.ax, vz = s.bz - s.az;
         const t = clamp(((px - s.ax) * vx + (pz - s.az) * vz) / (s.len * s.len), 0, 1);
         const dx = px - s.ax - vx * t, dz = pz - s.az - vz * t;
         d = Math.sqrt(dx * dx + dz * dz);
         w = lerp(s.wa, s.wb, t) * (1 + 0.3 * n2.at(x / 45, z / 45));
-        dep = 0.35 + 0.3 * w;
+        dep = 0.42 + 0.44 * w;
         let u = t;
         const slope = (s.ha - s.hb) / s.len;
         let speed = 0.35 + slope * 14;
@@ -241,7 +241,7 @@ export class World {
           const along = (t - s.fall) * s.len + n2.at(x / 5.5, z / 5.5) * 1.3 + n4.at(x / 17, z / 17) * 2.2 * smooth(2, 9, d);
           u = t * (1 - s.fallH) + s.fallH * smooth(-0.9, 0.9, along);
           const pool = smooth(0, 5, along) * (1 - smooth(9, 24, along));
-          w += pool * (3.2 + w * 0.5); dep += pool * 1.4;
+          w += pool * (3.2 + w * 0.5); dep += pool * 1.9;
           c = (1 - smooth(4, 14, Math.abs(along))) * smooth(2, 5, s.fallH * (s.ha - s.hb));
           speed *= 1 - s.fallH * 0.8;
         }
@@ -378,8 +378,8 @@ export class World {
       if (score > best) {
         best = score;
         // Stand at the clearing's landward edge and look across it to the water.
-        const sx = x - dx * 11, sz = z - dz * 11;
-        res = { x: sx, z: sz, yaw: Math.atan2(-dx, -dz), clearing: { x: x - dx * 1, z: z - dz * 1, r: 17 } };
+        const sx = x + dx * 3.5, sz = z + dz * 3.5;
+        res = { x: sx, z: sz, yaw: Math.atan2(-dx, -dz), clearing: { x: x + dx * 1, z: z + dz * 1, r: 18 } };
       }
     }
     return res;

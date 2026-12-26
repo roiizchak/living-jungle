@@ -128,6 +128,7 @@ export class Post {
     }) as any)(), 'output');
     void [canopyTex, fract, int];
   }
+  resize(W: number, H: number, scale: number) { this.W = W; this.H = H; const w = (this.w = Math.round(W * scale)), h = (this.h = Math.round(H * scale)); U.res.value.set(w, h); U.outRes.value.set(W, H); this.main.setSize(w, h); for (const t of (this as any).keep.slice(0, 2)) t.setSize(w, h); this.ao.setSize(w >> 1, h >> 1); this.vol.setSize(Math.round(w / 3), Math.round(h / 3)); this.comp.setSize(w, h); for (const t of this.hist) t.setSize(W, H); for (const t of [this.main, ...(this as any).keep.slice(0, 2)]) this.r.initRenderTarget(t); this.reset.value = 1; }
   private pass(m: THREE.NodeMaterial, t: THREE.RenderTarget | null) { this.quad.material = m; this.r.setRenderTarget(t); this.quad.render(this.r); }
   copyForWater() { this.r.copyTextureToTexture(this.main.textures[0], this.refr.color); this.r.copyTextureToTexture(this.main.depthTexture!, this.refr.depth); }
   finish() {

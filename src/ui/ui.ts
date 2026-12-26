@@ -1,0 +1,48 @@
+import { WEATHERS } from '../sim/sky';
+import type { Settings } from '../sim/save';
+
+const CSS = `#ui{position:fixed;inset:0;pointer-events:none;user-select:none}
+#dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff;opacity:.55;mix-blend-mode:difference}
+#hint{position:absolute;left:50%;top:57%;transform:translateX(-50%);font-size:15px;letter-spacing:.02em;color:#f3f6ee;text-shadow:0 1px 4px #000c;opacity:0;transition:opacity .18s}#hint b{display:inline-block;min-width:1.2em;padding:1px 7px;margin-right:8px;border:1px solid #ffffff90;border-radius:5px;text-align:center;font-weight:600;font-size:13px}
+#charge{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;opacity:0}
+#perf{position:absolute;left:12px;top:10px;font:12px/1.5 Consolas,monospace;color:#dff5cf;background:#0009;padding:6px 10px;border-radius:6px;white-space:pre;display:none}
+#fade{position:absolute;inset:0;background:#050805;transition:opacity 1.4s;opacity:1}
+.panel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:auto}
+#start{flex-direction:column;background:radial-gradient(ellipse at 50% 35%,#12200f 0,#060a06 70%);transition:opacity 1.2s;text-align:center}#start h1{font-weight:300;font-size:58px;letter-spacing:.16em;margin:0 0 6px;color:#e9f2df}#start p{margin:0;color:#9fb492}#bar{width:min(420px,70vw);height:5px;margin:38px 0 12px;background:#22301e;border-radius:3px;overflow:hidden}#fill{height:100%;width:0;background:#a9d17f;transition:width .25s}#go{min-height:28px;font-size:18px;color:#e9f2df}#go.ok{animation:p 2s infinite;cursor:pointer}@keyframes p{50%{opacity:.45}}
+#keys{display:grid;grid-template-columns:repeat(4,auto);gap:6px 26px;margin-top:46px;color:#8fa383;font-size:13px;text-align:left}#keys b{color:#d3e2c6;font-weight:600}
+#menu{background:#050905a8;display:none}#box{width:430px;max-height:92vh;overflow:auto;background:#0d140cf2;border:1px solid #2c3d27;border-radius:12px;padding:22px 26px}#box h2{margin:0 0 14px;font-weight:400;letter-spacing:.06em}#box label{display:grid;grid-template-columns:150px 1fr 52px;align-items:center;gap:12px;margin:9px 0;font-size:14px}#box output{text-align:right;color:#a9bd9c;font-variant-numeric:tabular-nums}#box input[type=range]{width:100%;accent-color:#a9d17f}#box input[type=checkbox]{width:18px;height:18px;accent-color:#a9d17f}#box select,#box button{font:inherit;color:#e9f2df;background:#1c2919;border:1px solid #3a5033;border-radius:7px;padding:7px 12px}#box button{cursor:pointer;width:100%;margin-top:8px}#box button:hover,#box button:focus-visible{background:#2a3d25}#box hr{border:0;border-top:1px solid #253320;margin:14px 0}#resume{background:#3b5a2f!important;font-size:16px!important}
+#msg{max-width:560px;line-height:1.6;font-size:18px;text-align:center}`;
+const KEYS = [['W A S D', 'walk'], ['Shift', 'run'], ['Space', 'jump, swim up'], ['C', 'crouch, dive'], ['Mouse', 'look'], ['E', 'use, pick, climb, drink'], ['Left mouse', 'hold, let go: throw'], ['Esc', 'menu']];
+
+export interface MenuState { hour: number; weather: string; auto: boolean; paused: boolean }
+export interface UiHooks { enter(): void; resume(): void; change(s: Settings): void; hour(h: number): void; weather(w: string): void; pause(p: boolean): void; fresh(): void; state(): MenuState }
+
+/** Start screen, menu and the few marks shown while playing. */
+export class Ui {
+  private el: Record<string, HTMLElement> = {}; menuOpen = false; private sure = 0;
+  constructor(root: HTMLElement, private s: Settings, private h: UiHooks) {
+    const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
+    root.innerHTML = `<div id="fade"></div><div id="dot"></div><canvas id="charge" width="92" height="92"></canvas><div id="hint" role="status"></div><div id="perf"></div>
+<div id="menu" class="panel" role="dialog" aria-label="Menu"><div id="box"><h2>Living Jungle</h2><button id="resume">Resume</button><hr>
+<label>Volume<input id="volume" type="range" min="0" max="1" step="0.01"><output></output></label><label>Mouse sensitivity<input id="sens" type="range" min="0.1" max="4" step="0.05"><output></output></label><label>Field of view<input id="fov" type="range" min="50" max="100" step="1"><output></output></label>
+<label>Camera bob<input id="bob" type="checkbox"><span></span></label><label>Softer lightning<input id="calm" type="checkbox"><span></span></label><label>Performance overlay<input id="perfbox" type="checkbox"><span></span></label><hr>
+<label>Time of day<input id="hour" type="range" min="0" max="23.9" step="0.1"><output></output></label><label>Weather<select id="weather"><option value="auto">changes by itself</option>${WEATHERS.map((w) => `<option>${w}</option>`).join('')}</select><span></span></label><label>Pause the clock<input id="paused" type="checkbox"><span></span></label><hr><button id="fresh">New jungle</button></div></div>
+<div id="start" class="panel"><h1>LIVING JUNGLE</h1><p id="what">Waking the forest</p><div id="bar"><div id="fill"></div></div><div id="go"></div><div id="keys">${KEYS.map(([a, b]) => `<b>${a}</b><span>${b}</span>`).join('')}</div></div>`;
+    root.querySelectorAll<HTMLElement>('[id]').forEach((e) => (this.el[e.id] = e)); const E = this.el, inp = (id: string) => E[id] as HTMLInputElement;
+    const show = (id: string, t: string) => { const o = inp(id).nextElementSibling; if (o) o.textContent = t; }, clock = (v: number) => `${String(Math.floor(v)).padStart(2, '0')}:${String(Math.floor((v % 1) * 60)).padStart(2, '0')}`;
+    (this as any).sync = () => { const s = this.s, m = this.h.state(); inp('volume').value = String(s.volume); show('volume', Math.round(s.volume * 100) + '%'); inp('sens').value = String(s.sens); show('sens', s.sens.toFixed(2)); inp('fov').value = String(s.fov); show('fov', s.fov + '°'); inp('bob').checked = s.bob; inp('calm').checked = s.calm; inp('perfbox').checked = s.perf; inp('hour').value = String(m.hour); show('hour', clock(m.hour)); (E.weather as HTMLSelectElement).value = m.auto ? 'auto' : m.weather; inp('paused').checked = m.paused; E.perf.style.display = s.perf ? 'block' : 'none'; };
+    for (const k of ['volume', 'sens', 'fov'] as const) inp(k).oninput = () => { this.s[k] = +inp(k).value; this.h.change(this.s); this.sync(); }; inp('bob').onchange = () => { this.s.bob = inp('bob').checked; this.h.change(this.s); }; inp('calm').onchange = () => { this.s.calm = inp('calm').checked; this.h.change(this.s); }; inp('perfbox').onchange = () => { this.s.perf = inp('perfbox').checked; this.h.change(this.s); this.sync(); };
+    inp('hour').oninput = () => { this.h.hour(+inp('hour').value); show('hour', clock(+inp('hour').value)); }; (E.weather as HTMLSelectElement).onchange = () => this.h.weather((E.weather as HTMLSelectElement).value); inp('paused').onchange = () => this.h.pause(inp('paused').checked);
+    E.resume.onclick = () => this.h.resume(); E.fresh.onclick = () => { if (Date.now() - this.sure < 6000 && this.sure) this.h.fresh(); else { this.sure = Date.now(); E.fresh.textContent = 'This jungle will be lost. Click again to confirm.'; setTimeout(() => { this.sure = 0; E.fresh.textContent = 'New jungle'; }, 6000); } }; E.start.onclick = () => { if (E.go.classList.contains('ok')) this.h.enter(); }; this.sync();
+  }
+  sync() {}
+  progress(f: number, what: string) { this.el.fill.style.width = Math.round(f * 100) + '%'; this.el.what.textContent = what; this.el.go.textContent = Math.round(f * 100) + '%'; }
+  ready() { this.el.fill.style.width = '100%'; this.el.what.textContent = 'The forest is awake'; this.el.go.textContent = 'click to enter'; this.el.go.classList.add('ok'); }
+  enter() { this.el.start.style.opacity = '0'; this.el.start.style.pointerEvents = 'none'; this.el.fade.style.opacity = '0'; setTimeout(() => (this.el.start.style.display = 'none'), 1300); }
+  menu(on: boolean) { this.menuOpen = on; this.el.menu.style.display = on ? 'flex' : 'none'; if (on) { this.sync(); this.el.resume.textContent = 'Resume'; } }
+  waitClick() { this.el.resume.textContent = 'Click once more to resume'; }
+  hint(k: { key: string; text: string } | null) { const e = this.el.hint, t = k ? k.key + '|' + k.text : ''; if (e.dataset.t === t) return; e.dataset.t = t; if (k) { e.innerHTML = '<b></b><span></span>'; e.children[0].textContent = k.key; e.children[1].textContent = k.text; } e.style.opacity = k ? '0.95' : '0'; }
+  charge(v: number) { const c = this.el.charge as HTMLCanvasElement; c.style.opacity = v > 0.02 ? '0.85' : '0'; if (v <= 0.02) return; const g = c.getContext('2d')!; g.clearRect(0, 0, 92, 92); g.lineWidth = 4; g.strokeStyle = '#f3f6ee'; g.beginPath(); g.arc(46, 46, 36, -1.57, -1.57 + v * 6.283); g.stroke(); }
+  perf(t: string) { if (this.s.perf) this.el.perf.textContent = t; }
+  fatal(t: string) { document.getElementById('ui')!.innerHTML = '<div class="panel" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#060a06"><div id="msg" style="max-width:560px;text-align:center;font-size:18px;line-height:1.6"></div></div>'; document.getElementById('msg')!.textContent = t; }
+}

@@ -1,4 +1,4 @@
-import { B, KINDS, L, trunkAxis, type Kind } from '../sim/flora';
+import { B, KINDS, L, PERCHES, perchLimb, trunkAxis, type Kind } from '../sim/flora';
 import { hash, lerp, rng, sat, smooth, type Rng } from '../sim/rng';
 import { MAT } from './paint';
 
@@ -101,6 +101,7 @@ function tree(K: Kind, ax: ReturnType<typeof trunkAxis>, lod: number): PlantLod 
     const az = r() * 6.28, d = R * (0.12 + 0.55 * r()), x = Math.cos(az) * d, z = Math.sin(az) * d, w = 0.03 + 0.1 * r() * r(), top = y0 + r() * 3;
     tube(bark, [[x, -0.5, z], [x * 0.96, top * 0.5, z * 0.98], [x * 0.86, top, z * 0.86]], [w * 1.5, w, w * 1.3], lod ? 4 : 6, bl, 0.7);
   }
+  if (lod < 3) for (let i = 0; i < PERCHES; i++) { const q = perchLimb(KINDS.indexOf(K), ax.variant, i), at = (t: number): V3 => [q.x + q.dx * q.len * t, q.y + q.len * t * q.rise, q.z + q.dz * q.len * t]; tube(bark, lod < 2 ? [at(-0.06), at(0.5), at(1)] : [at(0), at(1)], lod < 2 ? [q.r * 1.25, q.r * 0.82, q.r * 0.5] : [q.r, q.r * 0.5], lod ? 4 : 7, bl, 0.8, undefined, () => 0.75); }
   // Fewer, larger clusters at distance, always a subset of the near ones, so the crown keeps its shape.
   const step = [1, 2, 9, 30][lod], grow = [1, 1.45, 3.1, 5.4][lod], far = lod >= 2, lay = far ? (K.leaf === L.small || K.leaf === L.long ? L.clumpFine : L.clump) : K.leaf!;
   for (let i = 0; i < cl.length; i += step) {
