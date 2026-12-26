@@ -266,7 +266,7 @@ export function paintMat(layer: number): Painted {
     bump = 9;
   } else if (layer === MAT.gravel) {
     const c = cells(21, 17), c2 = cells(22, 46);
-    for (let i = 0; i < N; i++) { const a = smooth(0, 0.22, c.e[i]), b = smooth(0, 0.25, c2.e[i]), big1 = c.id[i] > 0.35; H[i] = big1 ? 0.3 + a * 0.6 : 0.25 * b; const id = big1 ? c.id[i] : c2.id[i], f = (big1 ? 0.35 + 0.65 * a : 0.3 + 0.55 * b) * (0.75 + 0.45 * ((id * 7) % 1) + 0.15 * fine[i]); set(i, [0.25, 0.215 + 0.03 * id, 0.165 + 0.04 * ((id * 3) % 1)], f); R[i] = 0.6; }
+    for (let i = 0; i < N; i++) { const a = smooth(0.66, 0.3, c.d[i] - 0.12 * (fine[i] - 0.5)) * smooth(0, 0.1, c.e[i]), b = smooth(0.62, 0.28, c2.d[i]) * smooth(0, 0.12, c2.e[i]), big1 = c.id[i] > 0.35; H[i] = big1 ? 0.3 + a * 0.6 : 0.25 * b; const id = big1 ? c.id[i] : c2.id[i], f = (big1 ? 0.35 + 0.65 * a : 0.3 + 0.55 * b) * (0.75 + 0.45 * ((id * 7) % 1) + 0.15 * fine[i]); set(i, [0.25, 0.215 + 0.03 * id, 0.165 + 0.04 * ((id * 3) % 1)], f); R[i] = 0.6; }
     bump = 9;
   } else if (layer === MAT.barkSmooth) {
     const li = tile(31, 5, 5, 0.6), l2 = tile(32, 9, 5, 0.6);

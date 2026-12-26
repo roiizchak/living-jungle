@@ -45,6 +45,10 @@ describe('animals', () => {
   it('stones hurt, small animals can die, giants only get angry, trust follows', () => {
     const s = make(1, -600, 650), f = s.fauna; f.density = 0; const [b] = f.spawn('parrot', s.player.x + 8, s.player.z, 1), [e] = f.spawn('elephant', s.player.x - 14, s.player.z, 1), [h] = f.spawn('hog', s.player.x, s.player.z + 9, 1); f.hurt(b, 1); expect(b.state).toBe('dying'); for (let i = 0; i < 20; i++) f.hurt(e, 1); expect(e.state).not.toBe('dying'); expect(e.provoked).toBe(1); f.hurt(h, 1); expect(h.state).not.toBe('dying'); f.hurt(h, 1); f.hurt(h, 1); expect(h.state).toBe('dying'); expect(f.trust.hog).toBeLessThan(-0.5); f.fedBy(e); expect(f.trust.elephant).toBeGreaterThan(-1);
   });
+  it('eats fruit put down near a still player, stays calm after it, and never flees for ever', () => {
+    const s = make(1, -400, -100), f = s.fauna, p = s.player; f.density = 0; const g = f.spawn('capybara', p.x + 7, p.z, 2); for (const a of g) a.hunger = 0.6; p.pitch = -0.3; p.yaw = -Math.PI / 2; s.items.length = 0; s.giveHand({ type: 'fruit', tint: 0.2, size: 0.05 }); const u = s.use(); expect(u!.hint.text).toMatch(/put down/); u!.run();
+    run(s, 60, (i) => { i.crouch = true; i.yaw = -Math.PI / 2; }); expect(f.trust.capybara).toBeGreaterThan(0.1); for (const a of g) a.scare = 1; run(s, 40, (i) => { i.crouch = true; }); for (const a of g) expect(a.state).not.toBe('flee');
+  });
   it('takes fruit from the hand and trusts more', () => {
     const s = make(1, -400, -100), f = s.fauna, p = s.player; f.density = 0; const g = f.spawn('capybara', p.x + 7, p.z, 2); for (const a of g) a.hunger = 0.9; f.trust.capybara = 0.2; s.giveHand({ type: 'fruit', tint: 0.2, size: 0.05 }); run(s, 60, (i) => { i.crouch = true; }); expect(s.hand).toBeNull(); expect(f.stats.fed).toBe(1); expect(f.trust.capybara).toBeGreaterThan(0.2);
   });

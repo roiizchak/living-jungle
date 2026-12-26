@@ -8,7 +8,7 @@ import type { Sky } from './sky';
 
 export const CELL = 160;
 export type State = 'idle' | 'graze' | 'fruit' | 'drink' | 'wallow' | 'groom' | 'sleep' | 'travel' | 'watch' | 'play' | 'flee' | 'alert' | 'stalk' | 'wait' | 'sprint' | 'feed' | 'bluff' | 'standoff' | 'leave' | 'come' | 'takeFood' | 'bask' | 'lurk' | 'strike' | 'dying' | 'dead' | 'perch' | 'fly' | 'leap' | 'swing' | 'coil' | 'hop' | 'follow';
-export interface Food { id: number; x: number; y: number; z: number; type: string; gone?: boolean; held?: boolean }
+export interface Food { own?: boolean; id: number; x: number; y: number; z: number; type: string; gone?: boolean; held?: boolean }
 export interface PlayerView { x: number; y: number; z: number; yaw: number; speed: number; crouched: boolean; swimming: boolean; hand: string | null; fov: number; high: boolean }
 export interface Ev { t: string; x: number; y: number; z: number; sp?: string; k?: number; id?: number }
 export interface Ctx { w: World; near: Near; sky: Sky; p: PlayerView; foods: Food[]; emit: (e: Ev) => void; eat: (f: Food, a: Animal) => void; /** Chunk data near this point is ready. */ ready: (x: number, z: number) => boolean }
@@ -21,7 +21,7 @@ export interface Animal {
   x: number; y: number; z: number; yaw: number; v: number; vy: number; air: boolean; p: number[]; t0: number; t1: number;
   state: State; t: number; think: number; act: Act; tx: number; tz: number; ty: number; want: number;
   hunger: number; thirst: number; tired: number; breath: number; scare: number; hp: number; hurt: number; blood: number; wet: number;
-  tree: Solid | null; limb: number; from: number[]; to: number[]; dur: number; foe: Animal | null; food: Food | null; meat: number; deadT: number; skip: number; acc: number; provoked: number; cool: number; callT: number; swim: boolean; ground: number; hunts: number; caught: number; stuck: number; gaze: number;
+  tree: Solid | null; limb: number; from: number[]; to: number[]; dur: number; foe: Animal | null; food: Food | null; meat: number; deadT: number; skip: number; acc: number; provoked: number; cool: number; callT: number; swim: boolean; ground: number; hunts: number; caught: number; stuck: number; gaze: number; /** Last time it was fed by the player. */ fedT?: number;
 }
 
 const damp = (a: number, b: number, k: number, dt: number) => lerp(a, b, 1 - Math.exp(-k * dt));
@@ -118,6 +118,7 @@ export class Fauna {
   private feel(a: Animal, _dt: number, d: number) {
     const p = this.c.p, s = a.sp; if (d > s.sight * 1.2) return; const tr = this.trustOf(a), face = Math.abs(angDiff(a.yaw, Math.atan2(p.x - a.x, p.z - a.z))), forest = 0.72, light = 0.45 + 0.55 * this.c.sky.light; const vis = (face < 1.9 ? 1 : 0.15) * s.sight * forest * light * (p.crouched ? 0.4 : 1) * (p.speed < 0.3 ? 0.6 : p.speed > 4 ? 1.35 : 1), noise = (p.crouched ? 3 : p.speed > 4 ? 26 : p.speed > 0.3 ? 11 : 1.5) * s.hear, up = 0.9 * (a.x - p.x) + 0.44 * (a.z - p.z), smell = up / Math.max(d, 1) > 0.6 ? 16 : 5;
     if (p.hand === 'fruit' && p.speed < 1.4 && a.scare < 0.7 && s.fruit > 0.3 && (a.state === 'come' || a.food)) { a.gaze = 1; return; } // the smell of food is stronger than fear
+    if (p.speed < 1.6 && a.scare < 0.7 && (this.time - (a.fedT ?? -99) < 20 || (a.state === 'fruit' && a.food?.own))) { a.gaze = 1; return; } // just fed, or busy with a gift
     if (d > Math.max(vis, noise, smell)) { a.gaze = Math.max(0, a.gaze - 0.02); return; } a.gaze = 1; const pace = p.speed > 4 ? 1.75 : p.crouched || p.speed < 0.3 ? 0.42 : 1, near = s.flee * pace * (1 - 0.75 * Math.max(0, tr)) * (1 + 0.9 * Math.max(0, -tr)) * (p.high ? 0.3 : 1); if (d < near) a.scare = Math.min(1.2, a.scare + _dt * (d < near * 0.5 ? 6 : 2.2)); if (d < near && s.temper === 'territorial') a.provoked = Math.min(1, a.provoked + _dt * (p.speed > 3 ? 0.6 : 0.16) * (1 - Math.max(0, tr)));
   }
 
@@ -130,7 +131,7 @@ export class Fauna {
     // Prey watches for hunters.
     if (s.fears && a.state !== 'flee') for (const o of this.live) if (s.fears.includes(o.sp.id) && o.state !== 'dead' && o.state !== 'sleep' && o.state !== 'feed') { const q = Math.hypot(o.x - a.x, o.z - a.z), hid = o.act.crouch > 0.5 || o.state === 'lurk' ? 0.22 : 1, face = Math.abs(angDiff(a.yaw, Math.atan2(o.x - a.x, o.z - a.z))) < 1.7 ? 1 : 0.35; if (q < s.sight * 0.55 * hid * face * (a.act.headDown > 0.5 ? 0.6 : 1) && this.rnd() < dt * (o.v > 4 ? 14 : 1.1)) { a.scare = 1; this.warn(a, o.x, o.z, 1); if (o.foe) { o.foe = o.state === 'sprint' ? o.foe : null; } } }
     switch (a.state) {
-      case 'flee': { speed = s.run * (a.young ? 0.86 : 1) * (a.breath > 0.5 ? 1 : 0.62); if (a.foe && a.foe.state === 'sprint') { const q = Math.atan2(a.x - a.foe.x, a.z - a.foe.z) + 0.6 * Math.sin(this.time * 2.1 + a.seed * 9); a.tx = a.x + Math.sin(q) * 25; a.tz = a.z + Math.cos(q) * 25; } tx = a.tx; tz = a.tz; if (a.think < 0 && !(a.foe && a.foe.state === 'sprint')) { if (d > s.flee * 1.6 && a.scare < 0.6) { a.foe = null; this.set(a, 'alert', this.rnd(2, 5)); } else { a.think = 2; const q = Math.atan2(a.x - p.x, a.z - p.z) + this.rnd(-0.6, 0.6); a.tx = a.x + Math.sin(q) * 35; a.tz = a.z + Math.cos(q) * 35; } } break; }
+      case 'flee': { speed = s.run * (a.young ? 0.86 : 1) * (a.breath > 0.5 ? 1 : 0.62); if (a.foe && a.foe.state === 'sprint') { const q = Math.atan2(a.x - a.foe.x, a.z - a.foe.z) + 0.6 * Math.sin(this.time * 2.1 + a.seed * 9); a.tx = a.x + Math.sin(q) * 25; a.tz = a.z + Math.cos(q) * 25; } tx = a.tx; tz = a.tz; if (a.think < 0 && !(a.foe && a.foe.state === 'sprint')) { if ((d > s.flee * 1.6 && a.scare < 0.6) || a.scare < 0.05) { a.foe = null; this.set(a, 'alert', this.rnd(2, 5)); } else { a.think = 2; const q = Math.atan2(a.x - p.x, a.z - p.z) + this.rnd(-0.6, 0.6); a.tx = a.x + Math.sin(q) * 35; a.tz = a.z + Math.cos(q) * 35; } } break; }
       case 'alert': A.look = a.gaze > 0.5 ? [p.x, p.y + 1.5, p.z] : g.alarm > 0 ? [g.ax, a.y + 0.6, g.az] : null; if (a.think < 0) this.choose(a, d); break;
       case 'bluff': { // Charge, roar, and always stop short of the player.
         const stop = a.r + 2.7; tx = p.x; tz = p.z; if (a.t < 1) { A.look = [p.x, p.y + 1.4, p.z]; A.jaw = 1; if (s.id === 'gorilla') { A.rear = 1; A.chest = 1; } a.yaw = turn(a.yaw, pd, 4 * dt); } else if (d > stop + 0.4 && a.t < 7) { speed = Math.min(s.run * 0.8, Math.max(0.6, (d - stop) * 1.7)); A.look = [p.x, p.y + 1.4, p.z]; } else { this.set(a, 'standoff', 1.7); this.call(a, 2); } break; }
@@ -163,7 +164,7 @@ export class Fauna {
     const u: [State, number][] = [['idle', 0.22 + r()], ['travel', a.lead ? 0.26 + r() + (g.tT < this.time ? 0.2 : 0) : g.act?.some((o) => o.lead && o.state === 'travel') ? 0.7 : 0]]; if (wary) u.push(['watch', 0.5 + r() + (s.temper === 'curious' ? 0.2 : 0)]);
     if (s.graze) u.push(['graze', a.hunger * 0.95 * s.graze + r()]); if (g.water && Math.hypot(g.water.x - a.x, g.water.z - a.z) < 130 && s.home === 'ground') u.push(['drink', a.thirst * 1.05 + r() * 0.6]); if (s.wallow && g.water && Math.hypot(g.water.x - a.x, g.water.z - a.z) < 12) u.push(['wallow', 0.3 + r() + (this.c.sky.hour > 11 && this.c.sky.hour < 16 ? 0.2 : 0)]);
     u.push(['groom', 0.2 + r()]); u.push(['sleep', wary ? 0 : a.tired * 0.8 + (1 - act) * 0.75 + rain * 0.1]);
-    if (s.fruit) { let best: Food | null = null, b = 42; for (const f of this.c.foods) if (f.type === 'fruit' && !f.gone && !f.held) { const q = Math.hypot(f.x - a.x, f.z - a.z); if (q < b && !this.live.some((o) => o !== a && o.food === f)) { b = q; best = f; } } if (best) { a.food = best; u.push(['fruit', (0.45 + a.hunger * 0.7) * s.fruit + r() - b * 0.006]); } }
+    if (s.fruit) { let best: Food | null = null, b = 42; for (const f of this.c.foods) if (f.type === 'fruit' && !f.gone && !f.held) { const q = Math.hypot(f.x - a.x, f.z - a.z); if (q < b && !this.live.some((o) => o !== a && o.food === f)) { b = q; best = f; } } if (best) { a.food = best; u.push(['fruit', (0.45 + a.hunger * 0.7) * s.fruit + r() - b * 0.006 + (best.own && this.trustOf(a) > -0.2 && this.c.p.speed < 1.6 ? 0.6 : 0)]); } }
     if (s.scav && a.hunger > 0.25) { const f = this.carcass(a, 130); if (f && !this.live.some((o) => o !== a && o.foe === f && o.sp.sh > s.sh * 0.8 && o.state === 'feed')) { a.foe = f; this.set(a, 'feed', 60); return; } }
     if (s.prey && a.cool <= 0 && a.hunger > 0.42 && !a.young) { const f = this.findPrey(a, 115); if (f) { a.foe = f; this.set(a, 'stalk', 60); a.hunts++; this.stats.hunts++; return; } }
     u.sort((x, y) => y[1] - x[1]); const k = u[0][0]; this.set(a, k, k === 'sleep' ? this.rnd(25, 70) : k === 'travel' ? this.rnd(14, 30) : this.rnd(4, 12));
@@ -288,7 +289,7 @@ export class Fauna {
   }
   /** Loud or sudden things nearby. */
   noise(x: number, z: number, r: number, k = 1) { for (const a of this.live) { const d = Math.hypot(a.x - x, a.z - z); if (d < r && a.sp.temper !== 'territorial') a.scare = Math.min(1.2, a.scare + k * (1 - d / r)); } }
-  fedBy(a: Animal) { this.addTrust(a.sp.id, 0.22); a.scare = 0; a.provoked = 0; for (const o of a.g.act ?? []) o.scare *= 0.4; }
+  fedBy(a: Animal) { this.addTrust(a.sp.id, 0.22); a.scare = 0; a.provoked = 0; for (const o of a.g.act ?? []) { o.scare *= 0.4; o.fedT = this.time; } a.fedT = this.time; }
 }
 const turn = (a: number, b: number, m: number) => a + clamp(angDiff(a, b), -m, m);
 const reach = (a: Animal) => a.r + a.sp.sh * a.scale * (a.sp.id === 'elephant' ? 0.45 : 0.55) * (a.young ? 0.5 : 1);

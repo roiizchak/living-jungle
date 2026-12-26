@@ -71,6 +71,6 @@ export function lightOf(s: Sky, reg: number[], calmFlash = false): Light {
   const bot = mix([0.012, 0.017, 0.02], mix([0.2, 0.22, 0.1], [0.16, 0.12, 0.08], low), day).map((v, i) => v * mood[i] * lerp(1, 0.7, c));
   const hor = mix([0.014, 0.022, 0.042], mix(mix([0.95, 1.12, 1.3], [1.6, 0.8, 0.4], low), [0.9, 0.96, 1.0], c), day), zen = mix([0.0035, 0.006, 0.017], mix(mix([0.19, 0.42, 1.0], [0.25, 0.31, 0.56], low), [0.62, 0.69, 0.78], c), day);
   const flash = s.flashAge < 0.6 ? Math.max(0, Math.sin(s.flashAge * (calmFlash ? 5 : 38)) * 0.5 + 0.5) * Math.exp(-s.flashAge * 5) * (calmFlash ? 0.12 : 1) * lerp(5, 1, sat(s.flashDist / 3000)) : 0;
-  const dawn = smooth(4.8, 6, s.hour) * smooth(9, 6.6, s.hour), haze = sat(0.16 + 0.5 * dawn + s.mist * 0.85 + s.rain * 0.3 + s.wet * 0.12);
+  const dawn = smooth(4.8, 6, s.hour) * smooth(9, 6.6, s.hour), haze = sat(0.31 + 0.34 * dawn + s.mist * 0.7 + s.rain * 0.16 + s.wet * 0.12);
   return { dir, sun, ambTop: top, ambBot: bot, fog: mix(hor, top, 0.5).map((v, i) => v * mood[i]), zen, hor, disk: isSun ? mul(warm, 1.4 * handover * (1 - c * 0.8)) : [0, 0, 0], night: 1 - day, flash, fogDens: lerp(0.0022, 0.03, haze * haze), haze };
 }

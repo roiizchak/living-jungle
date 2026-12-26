@@ -58,9 +58,9 @@ export class Post {
       const mu = dot(dir, U.sunDir), g = 0.62, ph = float((1 - g * g) / 12.566).div(pow(float(1 + g * g).sub(mu.mul(2 * g)), 1.5)).mul(0.85).add(0.022);
       const T = float(1).toVar(), S = vec3(0).toVar(), prev = float(0).toVar(), n = 16;
       for (let i = 0; i < n; i++) {
-        const t = pow(float(i).add(j).div(n), 1.8).mul(dist).toVar(), dt = t.sub(prev), p = U.cam.add(dir.mul(t)).toVar(); prev.assign(t);
+        const t = pow(float(i).add(j).div(n), 1.8).mul(dist).toVar(), dt = t.sub(prev).toVar(), p = U.cam.add(dir.mul(t)).toVar(); prev.assign(t);
         const vis = canopyAt(p), a = tap(1, p), b = tap(2, p), sh = select(a.e.lessThan(0.48), a.s, select(b.e.lessThan(0.49), b.s.mul(mix(vis.y, 1, 0.75)), vis.y));
-        const d = dens(p).mul(dt), li = U.sunCol.mul(sh).mul(ph.mul(5.2)).add(U.fogCol.mul(vis.x.mul(0.62).add(0.06))).add(U.flash.mul(vis.x)), a1 = float(1).sub(exp(d.negate()));
+        const d = dens(p).mul(dt), li = U.sunCol.mul(sh).mul(ph.mul(7.5)).add(U.fogCol.mul(vis.x.mul(0.62).add(0.06))).add(U.flash.mul(vis.x)), a1 = float(1).sub(exp(d.negate()));
         S.addAssign(li.mul(a1).mul(T)); T.mulAssign(a1.oneMinus());
       }
       return vec4(S, T);
