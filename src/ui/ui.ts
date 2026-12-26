@@ -2,8 +2,8 @@ import { WEATHERS } from '../sim/sky';
 import type { Settings } from '../sim/save';
 
 const CSS = `#ui{position:fixed;inset:0;pointer-events:none;user-select:none}
-#dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff;opacity:.55;mix-blend-mode:difference}
-#hint{position:absolute;left:50%;top:57%;transform:translateX(-50%);font-size:15px;letter-spacing:.02em;color:#f3f6ee;text-shadow:0 1px 4px #000c;opacity:0;transition:opacity .18s}#hint b{display:inline-block;min-width:1.2em;padding:1px 7px;margin-right:8px;border:1px solid #ffffff90;border-radius:5px;text-align:center;font-weight:600;font-size:13px}
+#dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff;opacity:.6;box-shadow:0 0 2px 1px #0007}
+#hint{position:absolute;left:50%;top:57%;transform:translateX(-50%);font-size:15px;letter-spacing:.02em;color:#f3f6ee;text-shadow:0 1px 4px #000c;opacity:.95;visibility:hidden}#hint b{display:inline-block;min-width:1.2em;padding:1px 7px;margin-right:8px;border:1px solid #ffffff90;border-radius:5px;text-align:center;font-weight:600;font-size:13px}
 #charge{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;opacity:0}
 #perf{position:absolute;left:12px;top:10px;font:12px/1.5 Consolas,monospace;color:#dff5cf;background:#0009;padding:6px 10px;border-radius:6px;white-space:pre;display:none}
 #fade{position:absolute;inset:0;background:#050805;transition:opacity 1.4s;opacity:1}
@@ -38,10 +38,17 @@ export class Ui {
   sync() {}
   progress(f: number, what: string) { this.el.fill.style.width = Math.round(f * 100) + '%'; this.el.what.textContent = what; this.el.go.textContent = Math.round(f * 100) + '%'; }
   ready() { this.el.fill.style.width = '100%'; this.el.what.textContent = 'The forest is awake'; this.el.go.textContent = 'click to enter'; this.el.go.classList.add('ok'); }
+  /** Chrome builds a draw program the first time a faded layer shows, and that can stall a frame. Show each layer once, almost unseen, over the start screen. */
+  async prime() {
+    const E = this.el, l = [E.charge, E.fade, E.menu]; this.charge(0.5); E.menu.style.display = 'flex'; E.start.style.transition = 'opacity .15s'; E.start.style.opacity = '0.97';
+    for (const e of l) { e.style.zIndex = '9'; e.style.pointerEvents = 'none'; e.style.transition = 'opacity .15s'; e.style.opacity = '0.02'; } await new Promise((r) => setTimeout(r, 260));
+    E.menu.style.display = 'none'; E.start.style.opacity = '1'; for (const e of l) e.style.opacity = '0'; await new Promise((r) => setTimeout(r, 200));
+    for (const e of [...l, E.start]) for (const k of ['z-index', 'pointer-events', 'transition']) e.style.removeProperty(k); E.fade.style.opacity = '1'; E.menu.style.opacity = '';
+  }
   enter() { this.el.start.style.opacity = '0'; this.el.start.style.pointerEvents = 'none'; this.el.fade.style.opacity = '0'; setTimeout(() => (this.el.start.style.display = 'none'), 1300); }
   menu(on: boolean) { this.menuOpen = on; this.el.menu.style.display = on ? 'flex' : 'none'; if (on) { this.sync(); this.el.resume.textContent = 'Resume'; } }
   waitClick() { this.el.resume.textContent = 'Click once more to resume'; }
-  hint(k: { key: string; text: string } | null) { const e = this.el.hint, t = k ? k.key + '|' + k.text : ''; if (e.dataset.t === t) return; e.dataset.t = t; if (k) { e.innerHTML = '<b></b><span></span>'; e.children[0].textContent = k.key; e.children[1].textContent = k.text; } e.style.opacity = k ? '0.95' : '0'; }
+  hint(k: { key: string; text: string } | null) { const e = this.el.hint, t = k ? k.key + '|' + k.text : ''; if (e.dataset.t === t) return; e.dataset.t = t; if (k) { e.innerHTML = '<b></b><span></span>'; e.children[0].textContent = k.key; e.children[1].textContent = k.text; } e.style.visibility = k ? 'visible' : 'hidden'; }
   charge(v: number) { const c = this.el.charge as HTMLCanvasElement; c.style.opacity = v > 0.02 ? '0.85' : '0'; if (v <= 0.02) return; const g = c.getContext('2d')!; g.clearRect(0, 0, 92, 92); g.lineWidth = 4; g.strokeStyle = '#f3f6ee'; g.beginPath(); g.arc(46, 46, 36, -1.57, -1.57 + v * 6.283); g.stroke(); }
   perf(t: string) { if (this.s.perf) this.el.perf.textContent = t; }
   fatal(t: string) { document.getElementById('ui')!.innerHTML = '<div class="panel" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#060a06"><div id="msg" style="max-width:560px;text-align:center;font-size:18px;line-height:1.6"></div></div>'; document.getElementById('msg')!.textContent = t; }

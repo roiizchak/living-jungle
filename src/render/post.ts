@@ -1,7 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { NEAR, U, canopyAt, canopyTex, ign, noiseTex, shadowCoord, shadowRT, skyColor } from './core';
 import { Fn, If, clamp, dot, exp, float, floor, fract, int, ivec2, max, min, mix, normalize, pow, saturate, screenCoordinate, select, sin, cos, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from './tsl';
-import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 
 /** Camera ray basis: P = cam + (fwd + right * ndc.x + up * ndc.y) * viewZ. */
 export const ray = { right: uniform(new THREE.Vector3()), up: uniform(new THREE.Vector3()), fwd: uniform(new THREE.Vector3()) };
@@ -13,7 +12,7 @@ export class Post {
   readonly main: THREE.RenderTarget; readonly refr: { color: THREE.Texture; depth: THREE.DepthTexture };
   private ao: THREE.RenderTarget; private vol: THREE.RenderTarget; private comp: THREE.RenderTarget; private hist: THREE.RenderTarget[]; private pdepth: THREE.DepthTexture;
   private quad = new THREE.QuadMesh(new THREE.NodeMaterial()); private mAo: THREE.NodeMaterial; private mVol: THREE.NodeMaterial; private mComp: THREE.NodeMaterial; private mTaa: THREE.NodeMaterial; private mOut: THREE.NodeMaterial;
-  private histNode: any; private outNode: any; private flip = 0; private bloomNode: any;
+  private histNode: any; private outNode: any; private flip = 0; private g1: THREE.RenderTarget; private g2: THREE.RenderTarget; private mG1: THREE.NodeMaterial; private mG2: THREE.NodeMaterial;
   readonly reset = uniform(1);
   w = 0; h = 0; W = 0; H = 0;
 
@@ -113,12 +112,14 @@ export class Post {
 
     // ---- output ----
     this.outNode = texture(this.hist[1].texture);
-    this.bloomNode = bloom(this.outNode, 0.16, 0.72, 0.0); this.bloomNode.setResolutionScale?.(0.5);
+    // Glow: the picture at 1/6 and 1/24 size, softened, added back faintly.
+    this.g1 = hdr(Math.round(W / 6), Math.round(H / 6)); this.g2 = hdr(Math.round(W / 24), Math.round(H / 24)); const soft = (src: any, step: any, r: number) => (Fn(() => { const u0 = uv(), s = vec3(0).toVar(); for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) s.addAssign(min(src.sample(u0.add(vec2(x - 1, y - 1).mul(step).mul(r))).level(0).rgb, 40)); return vec4(s.div(9), 1); }) as any)();
+    this.mG1 = mat(soft(this.outNode, vec2(1).div(U.outRes), 2), 'glow1'); this.mG2 = mat(soft(texture(this.g1.texture), vec2(6).div(U.outRes), 1.6), 'glow2'); const g2 = texture(this.g2.texture), wide = (u0: any) => { const s = vec2(24).div(U.outRes); return g2.sample(u0.add(s.mul(vec2(0.6, 0.25)))).level(0).rgb.add(g2.sample(u0.add(s.mul(vec2(-0.25, 0.6)))).level(0).rgb).add(g2.sample(u0.add(s.mul(vec2(-0.6, -0.25)))).level(0).rgb).add(g2.sample(u0.add(s.mul(vec2(0.25, -0.6)))).level(0).rgb).mul(0.25); };
     this.mOut = mat((Fn(() => {
       const u0 = uv(), e = vec2(1).div(U.outRes), S = (x: number, y: number) => this.outNode.sample(u0.add(vec2(x, y).mul(e))).level(0).rgb, c = S(0, 0), n4 = [S(0, -1), S(-1, 0), S(1, 0), S(0, 1)];
       const T = (q: any) => q.div(q.add(1)), ct = T(c), avg = n4.map(T).reduce((a: any, b: any) => a.add(b)).mul(0.25), mn = n4.map(T).reduce((a: any, b: any) => min(a, b)), mxx = n4.map(T).reduce((a: any, b: any) => max(a, b));
       const shp = clamp(ct.add(ct.sub(avg).mul(opts.sharpen)), min(mn, ct).mul(0.98), min(max(mxx, ct).mul(1.02), 0.9995)), lin = shp.div(max(shp.oneMinus(), 5e-4));
-      const col = lin.mul(0.93).add(this.bloomNode.rgb).mul(U.exposure).toVar();
+      const col = lin.mul(0.9).add(texture(this.g1.texture).sample(u0).level(0).rgb.mul(0.05)).add(wide(u0).mul(0.065)).mul(U.exposure).toVar();
       const vg = u0.sub(0.5), vv = dot(vg, vg); col.mulAssign(mix(1, float(1).sub(vv.mul(0.55)), opts.vig));
       // ACES fit (Stephen Hill's published approximation).
       const a = vec3(dot(col, vec3(0.59719, 0.35458, 0.04823)), dot(col, vec3(0.076, 0.90834, 0.01566)), dot(col, vec3(0.0284, 0.13383, 0.83777))), b = a.mul(a.add(0.0245786)).sub(0.000090537).div(a.mul(a.mul(0.983729).add(0.432951)).add(0.238081));
@@ -128,14 +129,14 @@ export class Post {
     }) as any)(), 'output');
     void [canopyTex, fract, int];
   }
-  resize(W: number, H: number, scale: number) { this.W = W; this.H = H; const w = (this.w = Math.round(W * scale)), h = (this.h = Math.round(H * scale)); U.res.value.set(w, h); U.outRes.value.set(W, H); this.main.setSize(w, h); for (const t of (this as any).keep.slice(0, 2)) t.setSize(w, h); this.ao.setSize(w >> 1, h >> 1); this.vol.setSize(Math.round(w / 3), Math.round(h / 3)); this.comp.setSize(w, h); for (const t of this.hist) t.setSize(W, H); for (const t of [this.main, ...(this as any).keep.slice(0, 2)]) this.r.initRenderTarget(t); this.reset.value = 1; }
+  resize(W: number, H: number, scale: number) { this.W = W; this.H = H; const w = (this.w = Math.round(W * scale)), h = (this.h = Math.round(H * scale)); U.res.value.set(w, h); U.outRes.value.set(W, H); this.main.setSize(w, h); for (const t of (this as any).keep.slice(0, 2)) t.setSize(w, h); this.ao.setSize(w >> 1, h >> 1); this.vol.setSize(Math.round(w / 3), Math.round(h / 3)); this.comp.setSize(w, h); for (const t of this.hist) t.setSize(W, H); this.g1.setSize(Math.round(W / 6), Math.round(H / 6)); this.g2.setSize(Math.round(W / 24), Math.round(H / 24)); for (const t of [this.main, ...(this as any).keep.slice(0, 2)]) this.r.initRenderTarget(t); this.reset.value = 1; }
   private pass(m: THREE.NodeMaterial, t: THREE.RenderTarget | null) { this.quad.material = m; this.r.setRenderTarget(t); this.quad.render(this.r); }
   copyForWater() { this.r.copyTextureToTexture(this.main.textures[0], this.refr.color); this.r.copyTextureToTexture(this.main.depthTexture!, this.refr.depth); }
   finish() {
     this.pass(this.mAo, this.ao); this.pass(this.mVol, this.vol); this.pass(this.mComp, this.comp);
     this.flip ^= 1; this.histNode.value = this.hist[this.flip ^ 1].texture; this.outNode.value = this.hist[this.flip].texture;
     this.pass(this.mTaa, this.hist[this.flip]); this.reset.value = 0;
-    this.pass(this.mOut, null);
+    this.pass(this.mG1, this.g1); this.pass(this.mG2, this.g2); this.pass(this.mOut, null);
   }
 }
 

@@ -9,7 +9,7 @@ import { AnimalView } from './render/animals';
 import { Extras } from './render/extras';
 import { splashes } from './render/ground';
 import { U } from './render/core';
-import { Audio } from './audio/audio';
+import { Audio, bakeSounds } from './audio/audio';
 import { Rig, euler } from './anim/rig';
 import { Ui } from './ui/ui';
 
@@ -37,7 +37,7 @@ async function main() {
   // ---- where to begin ----
   if (save) { p.place(save.x, save.z, save.yaw); if (save.y > p.y + 0.4 && save.y < p.y + 80) p.y = save.y; yaw = save.yaw; pitch = save.pitch; sky.hour = save.hour; sky.day = save.day; sky.set(save.weather, true); sky.wet = save.wet; sky.paused = save.paused; Object.assign(sim.fauna.trust, save.trust); if (save.hand) sim.giveHand(save.hand); }
   else { p.place(num('x', s0.x), num('z', s0.z), num('yaw', s0.yaw)); yaw = p.yaw; pitch = num('pitch', 0); sky.hour = num('time', 7.4); if (has('weather')) sky.set(q.get('weather') as WeatherId, true); if (debug) { sky.auto = false; sky.paused = true; } }
-  const bodies = animals.load(e.pool, (f) => { J.bodies = f; }); await e.settle(p.x, p.z, (f) => { J.progress = 0.45 + 0.4 * f; ui.progress(0.45 + 0.4 * f, 'Planting the forest'); }); ui.progress(0.88, 'Waking the animals'); await bodies;
+  const sounds = bakeSounds(e.pool), bodies = animals.load(e.pool, (f) => { J.bodies = f; }); await e.settle(p.x, p.z, (f) => { J.progress = 0.45 + 0.4 * f; ui.progress(0.45 + 0.4 * f, 'Planting the forest'); }); ui.progress(0.88, 'Waking the animals'); await bodies; const raw = await sounds;
   // The first picture always has life in it: something drinks across the clearing.
   sim.fauna.tick(1); (sim.fauna as any).slow = 0; (sim.fauna as any).manage(true); if (!save && !debug) { const w = sim.fauna.shoreNear(s0.clearing.x - Math.sin(yaw) * 10, s0.clearing.z - Math.cos(yaw) * 10); if (w) for (const a of sim.fauna.spawn('capybara', w.x + Math.sin(yaw) * 2.5, w.z + Math.cos(yaw) * 2.5, 3, 1)) { a.thirst = 0.9; a.hunger = 0.5; a.g.water = w; } const m = sim.fauna.spawn('macaw', s0.clearing.x - Math.sin(yaw) * 22, s0.clearing.z - Math.cos(yaw) * 22, 2); void m; } if (has('spawn')) for (const t of q.get('spawn')!.split(',')) { const [id, d = '9', n = '1', kids = '0'] = t.split(':'); sim.fauna.spawn(id, p.x - Math.sin(yaw) * +d, p.z - Math.cos(yaw) * +d, +n, +kids); } if (has('hunt')) sim.fauna.startHunt();
 
@@ -46,7 +46,7 @@ async function main() {
   addEventListener('mousemove', (m) => { if (!playing || document.pointerLockElement !== canvas) return; if (Math.abs(m.movementX) > 600 || Math.abs(m.movementY) > 600) return; const k = 0.0021 * settings.sens * (settings.fov / 72); yaw -= m.movementX * k; pitch = clamp(pitch - m.movementY * k, -1.5, 1.5); }); addEventListener('mousedown', (m) => { if (m.button === 0 && playing && document.pointerLockElement === canvas) hold = true; }); addEventListener('mouseup', (m) => { if (m.button === 0) hold = false; }); addEventListener('contextmenu', (m) => m.preventDefault()); canvas.addEventListener('click', () => { if (playing === false && ui.menuOpen === false && J.entered) void lock(); });
   document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (on) { playing = true; ui.menu(false); } else if (J.entered && !J.auto) { playing = false; keys.clear(); hold = false; ui.menu(true); store(); } }); addEventListener('pagehide', store); document.addEventListener('visibilitychange', () => { if (document.hidden) store(); }); setInterval(store, 4000);
   let resizeT = 0; addEventListener('resize', () => { if (has('res')) return; clearTimeout(resizeT); resizeT = window.setTimeout(() => { const n = size(); if (n[0] !== W || n[1] !== H) { [W, H] = n; e.resize(W, H); } }, 250); });
-  const startAudio = () => { if (audio || has('mute')) return; try { audio = new Audio(); audio.volume(settings.volume); J.audio = audio; void audio.prepare(() => new Promise((r) => setTimeout(r, 12))); } catch (err) { console.warn('no sound', err); audio = null; } }; const enter = () => { if (J.entered) return; J.entered = true; ui.enter(); };
+  const startAudio = () => { if (audio || has('mute')) return; try { audio = new Audio(raw); audio.prepare(); audio.volume(settings.volume); J.audio = audio; } catch (err) { console.warn('no sound', err); audio = null; } }; const enter = () => { if (J.entered) return; J.entered = true; ui.enter(); };
 
   // ---- frame ----
   const view: View = { x: p.x, y: p.y + 1.7, z: p.z, yaw, pitch, roll: 0, fov: settings.fov }, prev = { x: p.x, y: p.y, z: p.z, eye: p.eye }; let last = performance.now(), acc = 0, time = 0, bob = 0, bobA = 0, dip = 0, roll = 0, kick = 0, fishT = 0, fish: number[] = [], vinesT = 0, vines: any[] = [], hintT = 0, splashI = 0, hands = 0, cover = 0; const handRig = new Rig(animals.rig('hands')!.joints, 1), perf = { f: [] as number[], c: [] as number[] };
@@ -74,6 +74,6 @@ async function main() {
     J.frames++; requestAnimationFrame(frame);
   };
   // Draw a few frames behind the start screen so every pipeline is built before play.
-  ui.progress(0.94, 'Opening your eyes'); await e.warm(view, sky); last = performance.now(); requestAnimationFrame(frame); await new Promise((r) => setTimeout(r, 350)); J.loadMs = performance.now() - t0; ui.ready(); J.ready = true; if (debug && !has('menu')) { enter(); document.getElementById('start')!.style.display = 'none'; } void [angDiff, WEATHERS];
+  ui.progress(0.94, 'Opening your eyes'); await e.warm(view, sky); last = performance.now(); requestAnimationFrame(frame); await ui.prime(); J.loadMs = performance.now() - t0; ui.ready(); J.ready = true; if (debug && !has('menu')) { enter(); document.getElementById('start')!.style.display = 'none'; } void [angDiff, WEATHERS];
 }
 main().catch((err) => { J.fatal = String(err?.stack ?? err); console.error(err); });

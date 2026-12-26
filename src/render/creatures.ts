@@ -51,7 +51,7 @@ export class CreatureGfx {
   end() {
     const L = this.list.array as Uint32Array, A = this.args.array as Uint32Array; let o = 0;
     for (const e of this.meshes.values()) { const ob = (this as any)['o' + e.slot] as THREE.Mesh[]; e.q.forEach((q, i) => { const n = Math.min(q.length, MAXL - o); A[(e.slot + i) * 5 + 1] = n; A[(e.slot + i) * 5 + 4] = o; for (let k = 0; k < n; k++) L[o++] = q[k]; ob[i].visible = n > 0 || this.warm; }); }
-    if (this.nA) { this.bones.clearUpdateRanges(); this.bones.addUpdateRange(0, this.nB * 24); this.bones.needsUpdate = this.anim.needsUpdate = this.list.needsUpdate = true; } this.args.needsUpdate = true;
+    if (this.nA) { this.bones.clearUpdateRanges(); this.bones.addUpdateRange(0, this.nB * 24); this.anim.clearUpdateRanges(); this.anim.addUpdateRange(0, this.nA * 12); this.list.clearUpdateRanges(); this.list.addUpdateRange(0, Math.max(1, o)); this.bones.needsUpdate = this.anim.needsUpdate = this.list.needsUpdate = true; } this.args.clearUpdateRanges(); this.args.addUpdateRange(0, this.nSlots * 5); this.args.needsUpdate = true;
     if (this.frame % 600 === 0) for (const [k, p] of this.prev) if (p.f < this.frame - 60) this.prev.delete(k);
   }
   private skin(prev: boolean) {

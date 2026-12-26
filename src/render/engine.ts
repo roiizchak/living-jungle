@@ -8,6 +8,7 @@ import type { Painted } from '../workers/paint';
 import type { PlantOut } from '../workers/plants';
 import { CANOPY_N, NEAR, SHADOW_R, SHADOW_SIZE, U, canopyTex, shadowRT } from './core';
 import { GroundGfx, SLOTS } from './ground';
+import { frameBatch } from './batch';
 import { Post, ray } from './post';
 import { Stream } from './stream';
 import { VegGfx } from './veg';
@@ -35,12 +36,12 @@ export class Engine {
   private cascM = [0, 1, 2].map(() => new THREE.Matrix4()); private sunL = new THREE.Vector3();
   shift: [number, number] = [0, 0];
   gpuMs = 0; private timing = false; readonly gpuSamples: number[] = []; recordGpu = false;
-  private timer: any;
+  private timer: any; private batch: ReturnType<typeof frameBatch>;
   /** Called with (engine) before drawing, for animals and other movers. */
   readonly pre: ((e: Engine) => void)[] = [];
 
   constructor(readonly renderer: THREE.WebGPURenderer, readonly world: World, public W: number, public H: number, public scale = 0.67) {
-    this.pool = new Pool(world.seed); this.timer = new (THREE as any).GPUTimer(renderer);
+    this.pool = new Pool(world.seed); this.timer = new (THREE as any).GPUTimer(renderer); this.batch = frameBatch((renderer.backend as any).device);
   }
   async load(progress: (f: number, what: string) => void) {
     let n = 0; const jobs: Promise<any>[] = [], total = 16 + 9 + KINDS.length * VARIANTS * 4;
@@ -133,11 +134,14 @@ export class Engine {
     for (const p of this.pre) p(this);
 
     const time1 = !this.timing && this.recordGpu; if (time1) { this.timing = true; this.timer.begin(); }
+    if (!this.warming) this.batch.begin();
+    try {
     r.compute(this.veg.compute);
     for (let i = 0; i < 3; i++) if (draw[i]) { r.setRenderTarget(shadowRT[i]); r.render(this.shScene[i], this.sCam); }
     r.setRenderTarget(this.post.main); r.render(this.scene, C);
     this.post.copyForWater(); r.autoClear = false; r.setRenderTarget(this.post.main); r.render(this.wet, C); r.autoClear = true;
     this.post.finish(); r.setRenderTarget(null);
+    } finally { if (!this.warming) this.batch.end(); }
     if (time1) this.timer.end().then((q: any) => { this.timing = false; if (q) { this.gpuMs = q.delta; this.gpuSamples.push(q.delta); } }, () => (this.timing = false));
   }
   private slots: [number, number][] = [];

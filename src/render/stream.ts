@@ -9,6 +9,8 @@ import { USLOTS, type VegGfx } from './veg';
 
 export const RADIUS = 8; // chunks
 export interface Chunk { ci: number; cj: number; slot: number; under: number; lo: number; hi: number; wet: boolean; solids: Solid[]; spots: Spot[]; falls: Waterfall[] }
+/** Diagnosis only: what was uploaded lately. */
+const mark = (s: string) => { const m = (globalThis as any).J?.marks; if (m) { m.push([performance.now(), s]); if (m.length > 60) m.shift(); } };
 const key = (i: number, j: number) => i * 1048583 + j;
 
 /** Keeps the ring of chunks around the player loaded, a little work per frame. */
@@ -39,19 +41,19 @@ export class Stream {
         this.pool.run<ChunkData>('chunk', [a, b], () => this.dist(a, b)).then((d) => { this.done.push(d); }, (e) => { this.wait.delete(k); console.error(e); });
       }
     }
-    for (let n = 0; n < budget && this.done.length; n++) this.add(this.done.shift()!);
+    for (let n = 0; n < budget && this.done.length; n++) this.add((mark('chunk'), this.done.shift()!));
     // Undergrowth only close by.
     for (const [k, c] of this.chunks) {
       const d = this.dist(c.ci, c.cj);
       if (c.under >= 0 && d > 128) { this.veg.clearUnder(c.under); this.uFree.push(c.under); c.under = -1; }
       else if (c.under < 0 && d < 100 && !this.uWait.has(k)) { this.uWait.add(k); this.pool.run<Float32Array>('under', [c.ci, c.cj], () => this.dist(c.ci, c.cj) - 200).then((u) => this.uDone.push([k, u]), () => this.uWait.delete(k)); }
     }
-    for (let n = 0; n < budget && this.uDone.length; n++) { const [k, u] = this.uDone.shift()!, c = this.chunks.get(k); this.uWait.delete(k); if (!c || c.under >= 0 || !this.uFree.length) continue; c.under = this.uFree.pop()!; this.veg.setUnder(c.under, u); }
+    for (let n = 0; n < budget && this.uDone.length; n++) { const [k, u] = this.uDone.shift()!, c = this.chunks.get(k); this.uWait.delete(k); if (!c || c.under >= 0 || !this.uFree.length) continue; c.under = this.uFree.pop()!; this.veg.setUnder(c.under, u); mark('under'); }
     if (!this.farAt.busy && Math.hypot(x - this.farAt.x, z - this.farAt.z) > 130) {
       this.farAt.busy = true; const fx = Math.round(x / 64) * 64, fz = Math.round(z / 64) * 64;
-      this.pool.run('far', [fx, fz], 150).then((f) => { this.ground.setFar(f.cx, f.cz, f.data); this.farAt = { x: fx, z: fz, busy: false }; });
+      this.pool.run('far', [fx, fz], 150).then((f) => { mark('far'); this.ground.setFar(f.cx, f.cz, f.data); this.farAt = { x: fx, z: fz, busy: false }; });
     }
-    if (this.canopyDirty && --this.canopyDirty === 0) canopyTex.needsUpdate = true;
+    if (this.canopyDirty && --this.canopyDirty === 0) { canopyTex.needsUpdate = true; mark('canopy'); }
   }
   get farReady() { return this.farAt.x < 1e8; }
   private add(d: ChunkData) {

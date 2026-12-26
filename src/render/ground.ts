@@ -216,7 +216,7 @@ export class GroundGfx {
     }
     let o = 0;
     for (let i = 0; i < 25; i++) { A[i * 5 + 1] = lists[i].length; A[i * 5 + 4] = o; for (const s of lists[i]) L[o++] = s; }
-    this.slots.needsUpdate = this.list.needsUpdate = this.args.needsUpdate = true;
+    this.list.clearUpdateRanges(); this.list.addUpdateRange(0, Math.max(1, o)); this.slots.needsUpdate = this.list.needsUpdate = this.args.needsUpdate = true;
     this.farOff.value.set(this.farCenter.x - ox, this.farCenter.z - oz);
   }
 }

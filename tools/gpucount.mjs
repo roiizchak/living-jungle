@@ -1,0 +1,10 @@
+// Counts WebGPU objects made per frame, with the code that makes them. node tools/gpucount.mjs [url]
+import { chromium } from 'playwright';
+const [url = 'http://localhost:5180/?debug&seed=1&time=10&res=2560x1440&weather=clear'] = process.argv.slice(2);
+const b = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-size=1320,860'] }), p = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+await p.goto(url); await p.waitForFunction(() => window.J?.ready, null, { timeout: 90000 }); await p.waitForTimeout(4000);
+console.log(JSON.stringify(await p.evaluate(async () => {
+  const n = {}, src = {}; const wrap = (C, only) => { const P = C.prototype; for (const k of Object.getOwnPropertyNames(P)) { const d = Object.getOwnPropertyDescriptor(P, k); if (typeof d.value !== 'function' || k === 'constructor' || (only && !only.test(k))) continue; const f = d.value; P[k] = function (...a) { const id = C.name + '.' + k; n[id] = (n[id] ?? 0) + 1; if (/create|begin|finish|getCurrent|mapAsync/.test(k)) { const s = new Error().stack.split('\n').slice(2, 6).map((l) => l.trim().replace(/^at /, '').replace(/\(?http.*\/([^/?]+)[^:]*(:\d+):\d+\)?/, '$1$2')).join(' < '); const q = (src[id] ??= {}); q[s + ' ' + (a[0]?.label ?? '')] = (q[s + ' ' + (a[0]?.label ?? '')] ?? 0) + 1; } return f.apply(this, a); }; } };
+  for (const C of [GPUDevice, GPUTexture, GPUCommandEncoder, GPUQueue, GPUBuffer, GPUCanvasContext, GPURenderPassEncoder, GPUComputePassEncoder]) wrap(C);
+  const f0 = J.frames; await new Promise((r) => setTimeout(r, 4000)); const f = J.frames - f0; const o = {}; for (const k in n) o[k] = +(n[k] / f).toFixed(2); const s = {}; for (const k in src) s[k] = Object.entries(src[k]).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([a, b]) => (b / f).toFixed(2) + ' ' + a); return { frames: f, o, s };
+}), null, 1)); await b.close();
