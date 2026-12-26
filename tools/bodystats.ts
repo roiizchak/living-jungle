@@ -1,0 +1,2 @@
+import { DEFS } from '../src/bodies/species'; import { BV } from '../src/bodies/sdf';
+for (const [k, d] of Object.entries(DEFS)) { if (process.argv[2] && !process.argv[2].split(',').includes(k)) continue; const o: string[] = []; for (const l of [1, 1.9, 3.6]) { const t = performance.now(), m = d.build(false).mesh(l); o.push((m.data.length / BV) + 'v ' + Math.round(performance.now() - t) + 'ms' + (m.data.some(Number.isNaN) ? ' NAN' : '')); } console.log(k.padEnd(14), d.build(false).joints.length + 'j', o.join(' | ')); }

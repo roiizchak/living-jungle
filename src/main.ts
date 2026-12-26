@@ -17,6 +17,7 @@ const J: any = ((window as any).J = { ready: false, errors: [] });
   const eye = num('eye', 1.7); v.y = world.groundHeight(v.x, v.z) + eye;
   await e.settle(v.x, v.z); J.loadMs = performance.now() - t0;
   Object.assign(J, { e, v, sky, world, cpu: [] as number[], frames: 0, eye });
+  if (q.has('stage')) await (await import('./stage')).stage(e, v, J, q);
   let last = performance.now(), time = 0;
   const loop = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;

@@ -1,6 +1,6 @@
 # PROGRESS
 
-Current stage: **1 - prove the risky parts**
+Current stage: **2 - world** (stage 1 passed 2026-12-26)
 
 ## Design (decided 2026-12-26)
 
@@ -21,7 +21,7 @@ Current stage: **1 - prove the risky parts**
 **Animals.** SDF muscles on a skeleton -> surface nets in worker -> skinning weights from the primitives -> bones in one storage buffer -> instanced draw per species/LOD with fur shells. CPU gait + two-bone IK.
 
 ## Numbers
-(none yet)
+- 2026-12-26 stage 1, 2560x1440 at 0.67, start clearing with jaguar (14 fur shells): GPU p50 ~4.5 ms, p95 ~5.5 ms; CPU p50 ~2.4 ms.
 
 ## Known problems
 (none yet)

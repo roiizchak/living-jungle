@@ -2,6 +2,7 @@ import { World } from '../sim/world';
 import { buildChunk, buildFar, buildUnder } from './chunk';
 import { paintLeaf, paintMat } from './paint';
 import { buildPlant } from './plants';
+import { DEFS } from '../bodies/species';
 
 let world: World;
 const post = (result: any, tr: Transferable[]) => (self as any).postMessage({ result }, tr);
@@ -14,6 +15,7 @@ self.onmessage = (e: MessageEvent) => {
       case 'under': { const u = buildUnder(world, args[0], args[1]).slice(); return post(u, [u.buffer]); }
       case 'far': { const f = buildFar(world, args[0], args[1]); return post(f, [f.data.buffer]); }
       case 'leaf': case 'mat': { const p = type === 'leaf' ? paintLeaf(args) : paintMat(args); return post(p, [p.color.buffer, p.normal.buffer] as Transferable[]); }
+      case 'body': { const m = DEFS[args[0]].build(args[1]).mesh(args[2]); return post(m, [m.data.buffer, m.bones.buffer, m.weights.buffer, m.index.buffer] as Transferable[]); }
       case 'plant': { const p = buildPlant(args[0], args[1], args[2]); return post(p, [p.leafV.buffer, p.leafI.buffer, p.barkV.buffer, p.barkI.buffer] as Transferable[]); }
     }
     throw new Error('unknown job ' + type);
