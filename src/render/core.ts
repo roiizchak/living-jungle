@@ -82,8 +82,7 @@ export const canopyAt = Fn(([p]: any) => {
 }, { p: 'vec3', return: 'vec2' } as any);
 
 /** Sunlight reaching p: 1 = lit. n offsets the lookup to avoid acne; far falls back to canopy cover. */
-export const sunShadow = Fn(([p, n, far]: any) => {
-  const a = ign(screenCoordinate.xy).mul(6.2831853), r = vec2(T_cos(a), sin(a));
+export const sunShadow = Fn(([p, n, far]: any) => { const a = ign(screenCoordinate.xy).mul(6.2831853); const r = vec2(T_cos(a), sin(a));
   const res = float(1).toVar();
   const c0 = shadowCoord(0, p.add(n.mul(0.025))), c1 = shadowCoord(1, p.add(n.mul(0.07))), c2 = shadowCoord(2, p.add(n.mul(0.25)));
   const s0 = shadowTap(0, c0, r, 0.0011), s1 = shadowTap(1, c1, r, 0.0009), s2 = shadowTap(2, c2, r, 0.0012);
@@ -92,7 +91,14 @@ export const sunShadow = Fn(([p, n, far]: any) => {
   res.assign(mix(far, s2.mul(mix(far, 1, 0.75)), w2)); res.assign(mix(res, s1, w1)); res.assign(mix(res, s0, w0));
   return res;
 });
-import T, { cos as T_cos, outputStruct } from './tsl';
+/** The same per vertex: compare samplers do not exist there, so it reads single texels. */
+export const sunShadowV = Fn(([p, n, far]: any) => {
+  const res = float(0).toVar(), one = (i: number, c: any, dx: number, dy: number) => { const S = SHADOW_SIZE[i], q = ivec2(clamp(c.xy.mul(S), 1, S - 2)).add(ivec2(dx, dy)); return select(c.z.greaterThanEqual((texture(shadowRT[i].depthTexture as any) as any).load(q).x), float(1), float(0)); };
+  const e = (c: any) => max(c.x.sub(0.5).abs(), c.y.sub(0.5).abs()).mul(2), c0 = shadowCoord(0, p.add(n.mul(0.03))).toVar(), c1 = shadowCoord(1, p.add(n.mul(0.08))).toVar(), c2 = shadowCoord(2, p.add(n.mul(0.25))).toVar(), four = (i: number, c: any) => one(i, c, -1, 0).add(one(i, c, 1, 1)).add(one(i, c, 1, -1)).add(one(i, c, 0, 0)).mul(0.25);
+  If(e(c0).lessThan(0.96), () => { res.assign(four(0, c0)); }).ElseIf(e(c1).lessThan(0.97), () => { res.assign(four(1, c1)); }).ElseIf(e(c2).lessThan(0.97), () => { res.assign(four(2, c2).mul(mix(far, 1, 0.75))); }).Else(() => { res.assign(far); });
+  return res;
+});
+import T, { cos as T_cos, ivec2, outputStruct } from './tsl';
 const property = T.property;
 
 export const skyColor = Fn(([d]: any) => {

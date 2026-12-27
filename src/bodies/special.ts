@@ -167,34 +167,7 @@ SPECIAL.viper = {
     b.fine = [{ axis: 2, from: -0.02 * f, to: 9, k: 0.4 }]; b.paint = (p, n) => { const base = mix([0.33, 0.22, 0.125], [0.46, 0.38, 0.27], smooth(-0.2, -0.8, n[1])), hz = p[2] / s, hx = Math.abs(p[0]) / s; if (hz < 0.05) return base; const cheek = smooth(0.12, 0, Math.abs(hx - 0.42 - (1.1 - hz) * 0.42) - 0.1 * (1.3 - hz)) * smooth(1.2, 1.0, hz) * smooth(0.0, 0.2, hz); return mix(mix([0.56, 0.44, 0.29], [0.1, 0.055, 0.035], cheek), [0.12, 0.07, 0.045], smooth(0.05, 0.02, hx) * smooth(-0.2, 0.3, n[1])); }; return b;
   },
 };
-SPECIAL.cobra = {
-  pattern: 7, dark: [0.5, 0.42, 0.24], rough: 260, gait: {},
-  build(y) {
-    const f = y ? 0.4 : 1, L = 3.1 * f, b = snake(L, (t) => (t < 0.03 ? 0.021 : t > 0.6 ? lerp(0.033, 0.003, Math.pow((t - 0.6) / 0.4, 1.2)) : lerp(0.023, 0.034, sat((t - 0.03) / 0.25))) * f, 30, 1.05); b.voxel = 0.0115 * f; const s = 0.052 * f; b.j('head', 'hips', [0, 0.002 * f, 0.004 * f]); b.j('jaw', 'head', [0, -0.01 * f, 0.01 * f]); b.j('mouth', 'head', [0, 0, 0.09 * f]);
-    const H = (x: number, q: number, z: number): V3 => [x * s, q * s + 0.002 * f, z * s]; b.ell('head', H(0, 0.05, 0.6), [0.66 * s, 0.44 * s, 0.95 * s], [0, 0, 0], { k: 0.012 * f }); b.cone('head', H(0, 0.05, 0.9), H(0, -0.02, 1.75), 0.44 * s, 0.27 * s, { k: 0.012 * f, flat: 1.25 }); b.cone('jaw', H(0, -0.28, 0.5), H(0, -0.24, 1.65), 0.25 * s, 0.15 * s, { k: 0.006 * f, flat: 1.7 }); b.both((q, S) => { b.j('eye' + S, 'head', H(0.52 * q, 0.2, 1.12)); b.j('lid' + S, 'head', H(0.52 * q, 0.2, 1.12)); b.eye(S, [0.93 * q, 0.2, 0.3], 0.135 * s, [0.35, 0.2, 0.07], 0, [0.12, 0.1, 0.06], 1.5); });
-    b.fine = [{ axis: 2, from: -0.02 * f, to: 9, k: 0.4 }]; b.paint = (p, n) => { const u = -p[2] / L, band = u > 0.035 && u < 0.3 ? smooth(0.25, 0.55, Math.sin(u * 150)) * 0.8 : 0; return mix([0.085, 0.07, 0.036], mix([0.62, 0.5, 0.24], [0.07, 0.05, 0.03], band), smooth(-0.05, -0.45, n[1]) * smooth(0.45, 0.2, u)); }; return b;
-  },
-};
 
-// ------------------------------------------------------------------ frogs
-function frog(S: number, col: RGB, belly: RGB, spots: number, iris: RGB, slim: number, pads: number, dark: RGB, foot?: RGB): Def {
-  return { pattern: spots, dark, rough: 1, gait: {}, build() {
-    const b = new Body(); b.defMat = M.wet; b.furLen = 0; b.voxel = S * 0.045; b.meta.size = S * 1.5; b.meta.sh = S * 0.9; const k = S * 0.12, w = 0.34 * slim * S;
-    b.j('hips', null, [0, S * 0.36, -S * 0.12]); b.j('chest', 'hips', [0, S * 0.42, S * 0.12]); b.j('head', 'chest', [0, S * 0.5, S * 0.3]); b.j('jaw', 'head', [0, S * 0.42, S * 0.34]); b.j('mouth', 'head', [0, S * 0.45, S * 0.7]);
-    b.ell('hips', [0, S * 0.34, -S * 0.18], [w * 0.92, S * 0.23, S * 0.36], [-0.42, 0, 0], { k }); b.ell('chest', [0, S * 0.42, S * 0.12], [w * 1.02, S * 0.25, S * 0.33], [-0.35, 0, 0], { k }); b.ell('head', [0, S * 0.51, S * 0.42], [w * 0.95, S * 0.18, S * 0.3], [-0.1, 0, 0], { k }); b.ell('jaw', [0, S * 0.42, S * 0.4], [w * 0.88, S * 0.13, S * 0.27], [-0.1, 0, 0], { k: k * 0.5, col: belly });
-    b.both((q, Q) => {
-      const e: V3 = [w * 0.72 * q, S * 0.62, S * 0.42]; b.ell('head', e, [S * 0.12, S * 0.12, S * 0.13], [0, 0, 0], { k: k * 0.7 }); b.j('eye' + Q, 'head', add(e, [q * S * 0.045, S * 0.025, S * 0.01])); b.j('lid' + Q, 'head', b.at('eye' + Q)); (b.joints[b.joints.length - 1] as any).axis = norm([0.3, 0, -0.9 * q]); b.eye(Q, [0.86 * q, 0.22, 0.42], S * 0.098, iris, pads ? 0.8 : 0, col, 0.95);
-      const f0: V3 = [w * 0.55 * q, S * 0.27, -S * 0.36], kn: V3 = [w * 1.62 * q, S * 0.3, S * 0.05], an: V3 = [w * 1.15 * q, S * 0.06, -S * 0.36], pt: V3 = [w * 1.5 * q, S * 0.035, -S * 0.02], fc = foot ?? col; b.j('fem' + Q, 'hips', f0); b.j('tib' + Q, 'fem' + Q, kn); b.j('tar' + Q, 'tib' + Q, an); b.j('pto' + Q, 'tar' + Q, pt); b.cone('fem' + Q, f0, kn, S * 0.11, S * 0.07, { k: k * 0.6 }); b.cone('tib' + Q, kn, an, S * 0.072, S * 0.04, { k: k * 0.3 }); b.cone('tar' + Q, an, pt, S * 0.04, S * 0.038, { k: k * 0.2, col: fc });
-      const hu: V3 = [w * 0.82 * q, S * 0.33, S * 0.24], el: V3 = [w * 1.35 * q, S * 0.2, S * 0.16], wr: V3 = [w * 1.15 * q, S * 0.035, S * 0.42]; b.j('hum' + Q, 'chest', hu); b.j('rad' + Q, 'hum' + Q, el); b.j('toe' + Q, 'rad' + Q, wr); b.cone('hum' + Q, hu, el, S * 0.06, S * 0.042, { k: k * 0.5 }); b.cone('rad' + Q, el, wr, S * 0.044, S * 0.032, { k: k * 0.2 });
-      for (const [n, c, m, l] of [['toe' + Q, wr, 4, 0.17], ['pto' + Q, pt, 5, 0.27]] as [string, V3, number, number][]) for (let i = 0; i < m; i++) { const a = (i - (m - 1) / 2) * 0.42 + q * 0.35, t: V3 = [c[0] + Math.sin(a) * S * l, S * 0.022, c[2] + Math.cos(a) * S * l]; b.tube(n, [c, mixV(c, t, 0.6), t], [S * 0.026, S * 0.018, S * 0.014], fc, M.wet, 5); b.tube(n, [add(t, [0, -S * 0.008, -S * 0.02]), t, add(t, [0, 0, S * 0.022])], [S * 0.012, S * (0.018 + 0.02 * pads), S * 0.006], fc, M.wet, 6); }
-    });
-    b.paint = (_p, n) => mix(col, belly, smooth(-0.25, -0.65, n[1])); return b;
-  } };
-}
-SPECIAL.dartfrog = frog(0.042, [0.02, 0.16, 0.62], [0.02, 0.13, 0.5], 8, [0.02, 0.015, 0.012], 0.92, 0, [0.008, 0.01, 0.018], [0.015, 0.05, 0.25]);
-SPECIAL.dartfrog2 = frog(0.04, [0.82, 0.55, 0.02], [0.7, 0.48, 0.03], 9, [0.02, 0.015, 0.012], 0.92, 0, [0.012, 0.01, 0.01], [0.05, 0.04, 0.02]);
-SPECIAL.greenfrog = frog(0.062, [0.13, 0.42, 0.045], [0.75, 0.72, 0.55], 0, [0.62, 0.05, 0.02], 0.9, 1, [0, 0, 0], [0.72, 0.28, 0.04]);
-SPECIAL.brownfrog = frog(0.066, [0.27, 0.165, 0.08], [0.6, 0.52, 0.38], 10, [0.5, 0.33, 0.12], 1, 1, [0.09, 0.055, 0.03]);
 // ------------------------------------------------------------------ the player's hands
 SPECIAL.hands = { pattern: 0, dark: [0, 0, 0], gait: {}, build() {
   const b = new Body(); b.defMat = M.skin; b.furLen = 0; b.voxel = 0.0055; b.meta.size = 0.4; const skin: RGB = [0.34, 0.2, 0.135]; b.paint = (_p, n) => mix(skin, [0.46, 0.29, 0.22], smooth(0, 0.8, n[1])); b.j('hips', null, [0, 0, 0]);

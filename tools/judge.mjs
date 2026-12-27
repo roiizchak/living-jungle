@@ -3,7 +3,7 @@ import { chromium } from 'playwright'; import { mkdirSync, readFileSync } from '
 const C = JSON.parse(readFileSync(new URL('./judge.json', import.meta.url))), [which = 'all', url = 'http://localhost:5180/', extra = ''] = process.argv.slice(2), S = C.stage, V = C.views, P = C.page;
 const all = [...Object.keys(C.bodies), ...C.young.map((y) => y + '~')], list = which === 'all' ? all : which.split(','); mkdirSync('shots/judge', { recursive: true });
 const b = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-size=1320,860'] }), ctx = await b.newContext({ viewport: { width: P.width, height: P.height }, deviceScaleFactor: P.scale }), p = await ctx.newPage(), sheet = await (await b.newContext({ viewport: { width: 1600, height: 1200 } })).newPage();
-p.on('pageerror', (e) => console.log('PAGE', String(e).slice(0, 300)));
+p.on('console', (m) => { if (m.type() === 'error') console.log('ERR', m.text().slice(0, 900)); }); p.on('pageerror', (e) => console.log('PAGE', String(e).slice(0, 300)));
 const put = async (tiles, cols, w, h, path, size = 'cover') => { await sheet.setViewportSize({ width: cols * w, height: Math.ceil(tiles.length / cols) * h }); await sheet.setContent('<body style="margin:0;display:grid;grid-template-columns:repeat(' + cols + ',' + w + 'px)">' + tiles.map((t) => '<div style="width:' + w + 'px;height:' + h + 'px;background:url(data:image/jpeg;base64,' + t.toString('base64') + ') center/' + size + '"></div>').join('') + '</body>'); await sheet.waitForTimeout(150); await sheet.screenshot({ path, type: 'jpeg', quality: 92 }); };
 for (const key of list) {
   const young = key.endsWith('~'), id = key.replace('~', ''), o = C.bodies[id] ?? C.bodies[id.replace('Young', '')], k = o.k ?? 1;

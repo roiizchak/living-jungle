@@ -1,52 +1,22 @@
 import { Body, M, type RGB, type V3 } from './sdf';
 import { SPECIAL } from './special';
-import { catHead, longHead, quad } from './quads';
+import { CATS } from './cats';
+import { COLD } from './cold';
+import { HOOFED } from './hoofed';
+import { longHead, quad } from './quads';
 import { lerp, sat, smooth } from '../sim/rng';
 import type { GaitCfg } from '../anim/rig';
 
 export interface Def { build(young: boolean): Body; gait: GaitCfg; /** Coat pattern drawn by the shader. */ pattern: number; /** Pattern colour. */ dark: RGB; rough?: number }
 const mix = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 export const DEFS: Record<string, Def> = {};
-Object.assign(DEFS, SPECIAL);
+Object.assign(DEFS, SPECIAL, CATS, HOOFED, COLD);
 
-DEFS.jaguar = {
-  pattern: 1, dark: [0.022, 0.017, 0.012], gait: { spine: 1, tail: { up: 0.55, sway: 0.14, droop: 0.1 } },
-  build(y) {
-    const b = new Body(), f = y ? 0.5 : 1; b.voxel = 0.0165 * f; b.furLen = 0.013;
-    const h = quad(b, { sh: 0.7 * f, hh: 0.69 * f, len: 0.74 * f, chest: [0.158 * f, 0.2 * f], belly: [0.15 * f, 0.165 * f], rump: [0.135 * f, 0.165 * f], neck: { len: 0.25 * f, up: 0.2, r0: 0.128 * f, r1: 0.105 * f }, head: 1, bone: 0.037 * f * (y ? 1.12 : 1), thigh: 1.05, arm: 1.12, foot: 'paw', stance: 0.105 * f, tail: { n: 7, len: 0.58 * f, r: 0.031 * f, dir: [0, -0.75, -0.75] } });
-    const s = 0.164 * f * (y ? 1.22 : 1); catHead(b, [h[0], h[1] + 0.012, h[2] + 0.01], s, { iris: [0.62, 0.42, 0.08], nose: [0.36, 0.17, 0.15], lid: [0.05, 0.035, 0.03], ear: y ? 1.25 : 1, jowl: 1.1 });
-    b.fine = [{ axis: 2, from: h[2] - s * 0.4, to: h[2] + s * 1.6, k: 0.42 }, { axis: 1, from: 0, to: 0.07 * f, k: 0.55 }];
-    const tan: RGB = [0.52, 0.29, 0.095], pale: RGB = [0.72, 0.62, 0.47];
-    b.paint = (p, n, bone) => { let k = smooth(0.05, -0.65, n[1]) * smooth(0.62 * f, 0.36 * f, p[1]); const lx = Math.abs(p[0]); if (/^(rad|car|toe|tib|tar|pto|hum|fem)/.test(bone)) k = Math.max(k * 0.8, smooth(0.085 * f, 0.045 * f, lx) * 0.8); if (bone === 'jaw') k = 0.95; if (bone === 'head') k = Math.max(k, smooth(h[1] - 0.0 * s, h[1] - 0.16 * s, p[1]) * 0.95, 0.75 * smooth(0.1 * s, 0.0, Math.hypot(lx - 0.31 * s, (p[1] - h[1] - 0.44 * s) * 1.4, 0) - 0.05 * s) * (p[2] > h[2] + 0.5 * s ? 1 : 0)); return mix(mix(tan, [0.43, 0.215, 0.065], smooth(0.4, 0.95, n[1])), pale, k); };
-    b.coat = (p, n, bone) => (/^(head|ear)/.test(bone) ? lerp(0.75, 0.22, smooth(h[2] + 0.2 * s, h[2] + 0.9 * s, p[2])) : /^(car|toe|tar|pto)/.test(bone) ? 0.55 : 0.8 + 0.7 * smooth(0, -0.8, n[1]));
-    return b;
-  },
-};
 
 /** Belly and inner legs lighter than the back. */
 const under = (p: V3, n: V3, hi: number, lo: number) => smooth(0.05, -0.65, n[1]) * smooth(hi, lo, p[1]);
 const LEG = /^(rad|car|toe|tib|tar|pto)/;
 
-DEFS.leopard = {
-  pattern: 2, dark: [0.02, 0.016, 0.012], gait: { spine: 1, tail: { up: 0.7, sway: 0.16, droop: 0.1 } },
-  build(y) {
-    const b = new Body(), f = y ? 0.5 : 1; b.voxel = 0.0155 * f; b.furLen = 0.013;
-    const h = quad(b, { sh: 0.66 * f, hh: 0.67 * f, len: 0.74 * f, chest: [0.12 * f, 0.165 * f], belly: [0.112 * f, 0.13 * f], rump: [0.108 * f, 0.14 * f], neck: { len: 0.27 * f, up: 0.3, r0: 0.1 * f, r1: 0.082 * f }, head: 1, bone: 0.029 * f * (y ? 1.12 : 1), thigh: 0.92, arm: 0.92, foot: 'paw', stance: 0.085 * f, tail: { n: 8, len: 0.86 * f, r: 0.027 * f, dir: [0, -0.7, -0.75] } }), s = 0.127 * f * (y ? 1.24 : 1);
-    catHead(b, [h[0], h[1] + 0.012, h[2] + 0.01], s, { iris: [0.5, 0.45, 0.12], nose: [0.3, 0.14, 0.13], lid: [0.05, 0.035, 0.03], ear: 1.05, jowl: 0.92 }); b.fine = [{ axis: 2, from: h[2] - s * 0.4, to: h[2] + s * 1.6, k: 0.4 }, { axis: 1, from: 0, to: 0.06 * f, k: 0.55 }];
-    const tan: RGB = [0.56, 0.36, 0.155], pale: RGB = [0.74, 0.66, 0.53]; b.paint = (p, n, bone) => { let k = under(p, n, 0.58 * f, 0.34 * f); const lx = Math.abs(p[0]); if (LEG.test(bone)) k = Math.max(k * 0.8, smooth(0.07 * f, 0.035 * f, lx) * 0.8); if (bone === 'jaw') k = 0.95; if (bone === 'head') k = Math.max(k, smooth(h[1], h[1] - 0.16 * s, p[1]) * 0.95); return mix(tan, pale, k); };
-    b.coat = (p, _n, bone) => (/^(head|ear)/.test(bone) ? lerp(0.75, 0.22, smooth(h[2] + 0.2 * s, h[2] + 0.9 * s, p[2])) : 0.85); return b;
-  },
-};
-DEFS.tiger = {
-  pattern: 3, dark: [0.018, 0.014, 0.011], gait: { spine: 1, tail: { up: 0.75, sway: 0.13, droop: 0.05 } },
-  build(y) {
-    const b = new Body(), f = y ? 0.45 : 1; b.voxel = 0.021 * f; b.furLen = 0.02;
-    const h = quad(b, { sh: 0.95 * f, hh: 0.93 * f, len: 1.08 * f, chest: [0.185 * f, 0.255 * f], belly: [0.18 * f, 0.21 * f], rump: [0.165 * f, 0.215 * f], neck: { len: 0.33 * f, up: 0.26, r0: 0.17 * f, r1: 0.142 * f }, head: 1, bone: 0.046 * f * (y ? 1.12 : 1), thigh: 1, arm: 1.05, foot: 'paw', stance: 0.13 * f, tail: { n: 8, len: 0.98 * f, r: 0.038 * f, dir: [0, -0.72, -0.75] } }), s = 0.21 * f * (y ? 1.22 : 1);
-    catHead(b, [h[0], h[1] + 0.015, h[2] + 0.01], s, { iris: [0.66, 0.45, 0.1], nose: [0.55, 0.27, 0.23], lid: [0.03, 0.022, 0.02], ear: 1.08, jowl: 1.25 }); b.fine = [{ axis: 2, from: h[2] - s * 0.4, to: h[2] + s * 1.6, k: 0.42 }, { axis: 1, from: 0, to: 0.09 * f, k: 0.55 }];
-    const or: RGB = [0.62, 0.255, 0.052], wh: RGB = [0.83, 0.78, 0.69]; b.paint = (p, n, bone) => { let k = smooth(0.2, -0.45, n[1]) * smooth(0.66 * f, 0.42 * f, p[1]); const lx = Math.abs(p[0]); if (LEG.test(bone)) k = Math.max(k, smooth(0.12 * f, 0.075 * f, lx)); if (bone === 'jaw') k = 1; if (bone === 'head') { const u = (p[1] - h[1]) / s, w = (p[2] - h[2]) / s, x = lx / s; k = Math.max(k, smooth(0.0, -0.14, u) * smooth(0.0, 0.3, w), smooth(0.4, 0.62, x) * smooth(0.2, -0.05, u), smooth(0.19, 0.12, Math.hypot(x - 0.3, (u - 0.42) * 1.5)) * (w > 0.3 ? 1 : 0)); } return mix(or, wh, k); };
-    b.coat = (p, _n, bone) => { const w = (p[2] - h[2]) / s; return bone === 'head' ? lerp(1.25, 0.18, smooth(0.05, 0.75, w)) : /^ear/.test(bone) ? 0.35 : LEG.test(bone) ? 0.5 : 0.8; }; return b;
-  },
-};
 DEFS.capybara = {
   pattern: 0, dark: [0, 0, 0], gait: { spine: 0.7, bounce: 0.8, tail: { up: 0, sway: 0, droop: 0 } },
   build(y) {
@@ -69,19 +39,6 @@ DEFS.tapir = {
   },
 };
 DEFS.tapirYoung = { ...DEFS.tapir, pattern: 4 };
-DEFS.hog = {
-  pattern: 0, dark: [0.75, 0.6, 0.4], gait: { spine: 0.6, tail: { up: -0.2, sway: 0.3, droop: 0.3 } },
-  build(y) {
-    const b = new Body(), f = y ? 0.45 : 1; b.voxel = 0.0165 * f; b.furLen = 0.02;
-    const h = quad(b, { sh: 0.68 * f, hh: 0.64 * f, len: 0.66 * f, chest: [0.142 * f, 0.195 * f], belly: [0.155 * f, 0.18 * f], rump: [0.135 * f, 0.175 * f], neck: { len: 0.2 * f, up: 0.1, r0: 0.165 * f, r1: 0.14 * f }, head: 1, bone: 0.021 * f, thigh: 0.82, arm: 0.85, foot: 'hoof', stance: 0.088 * f, tail: { n: 4, len: 0.3 * f, r: 0.009 * f, dir: [0, -1, -0.25] }, elbow: 0.43 }), s = 0.2 * f * (y ? 1.15 : 1);
-    longHead(b, [0, h[1] - 0.005, h[2]], s, { skull: [0.42, 0.46, 0.6], muz: { y0: -0.03, y1: -0.3, z1: 1.1, r0: 0.35, r1: 0.15, flat: 0.95 }, jaw: 0.18, cheek: 0.25, ear: { at: [0.5, 0.55, -0.25], r: [0.16, 0.33, 0.045], rot: [-0.35, 0.8, -0.95], round: 0, col: [0.05, 0.035, 0.03], tip: [0.8, 0.76, 0.68] }, eye: { at: [0.33, 0.2, 0.3], dir: [0.86, 0.2, 0.42], r: 0.056, iris: [0.09, 0.045, 0.02], slit: 0, lid: [0.75, 0.7, 0.62] }, nose: 'disc', noseCol: [0.2, 0.12, 0.105] });
-    b.both((q, S) => { const H = (x: number, yy: number, z: number): V3 => [x * s * q, h[1] + yy * s, h[2] + z * s]; b.tube('ear' + S, [H(0.66, 0.8, -0.32), H(0.8, 0.86, -0.42), H(0.93, 0.76, -0.5)], [0.035 * s, 0.03 * s, 0.004 * s], [0.82, 0.78, 0.7], M.horn, 5); if (!y) b.tube('jaw', [H(0.16, -0.42, 0.95), H(0.25, -0.33, 1.02), H(0.28, -0.2, 0.98)], [0.032 * s, 0.028 * s, 0.004 * s], [0.86, 0.82, 0.7], M.horn, 6); for (let i = 0; i < 7; i++) b.tube('head', [H(0.4, -0.18 - 0.03 * i, 0.25 + 0.05 * i), H(0.62, -0.3 - 0.04 * i, 0.12 + 0.05 * i), H(0.72, -0.5 - 0.03 * i, 0.0 + 0.05 * i)], [0.013 * s, 0.01 * s, 0.002 * s], [0.85, 0.82, 0.76], M.horn, 3); });
-    b.tube('tail4', [b.at('tail4'), add3(b.at('tail4'), [0, -0.1 * f, 0]), add3(b.at('tail4'), [0, -0.19 * f, 0.0])], [0.01 * f, 0.018 * f, 0.002 * f], [0.05, 0.04, 0.035], M.horn, 5);
-    b.fine = [{ axis: 2, from: h[2], to: h[2] + s * 1.6, k: 0.45 }, { axis: 1, from: 0, to: 0.06 * f, k: 0.5 }]; const red: RGB = [0.56, 0.185, 0.045]; b.paint = (p, n, bone) => { const lx = Math.abs(p[0]); if (bone === 'head' || bone === 'jaw') { const u = (p[1] - h[1]) / s, w = (p[2] - h[2]) / s, x = lx / s; const ring = smooth(0.2, 0.13, Math.abs(Math.hypot(x - 0.33, u - 0.2, w - 0.3) - 0.2) * 1.6), dark = smooth(0.32, 0.6, w); return mix(mix(red, [0.05, 0.036, 0.03], dark), [0.8, 0.76, 0.68], Math.max(ring * 0.85, bone === 'jaw' && w < 0.5 ? 0.7 : 0)); } if (/^ear/.test(bone)) return [0.05, 0.035, 0.03]; if (LEG.test(bone)) return mix(red, [0.055, 0.035, 0.028], smooth(0.32 * f, 0.18 * f, p[1])); return mix(mix(red, [0.62, 0.3, 0.1], under(p, n, 0.4 * f, 0.25 * f)), [0.85, 0.8, 0.7], smooth(0.022 * f, 0.01 * f, lx) * smooth(0.55, 0.85, n[1]) * (y ? 0 : 1)); };
-    b.coat = (p, n, bone) => (/^(head|jaw|ear)/.test(bone) ? 0.35 : LEG.test(bone) ? 0.3 : Math.abs(p[0]) < 0.03 * f && n[1] > 0.6 ? 1.8 : 0.8); return b;
-  },
-};
-DEFS.hogYoung = { ...DEFS.hog, pattern: 4 };
 DEFS.deer = {
   pattern: 0, dark: [0, 0, 0], gait: { spine: 0.7, tail: { up: 0, sway: 0.15, droop: 0 } },
   build(y) {

@@ -5,13 +5,17 @@ import type { BodyMesh } from '../bodies/sdf';
 import { makeAnim, type Anim } from '../anim/make';
 import type { Pool } from '../workers/pool';
 import { SPECIES } from '../sim/species';
-import { angDiff, clamp, lerp } from '../sim/rng';
+import { angDiff, clamp, lerp, smooth } from '../sim/rng';
 import { CreatureGfx } from './creatures';
 import { U } from './core';
 import type { Engine } from './engine';
 
 /** Grid coarseness of the three detail levels. */
 const LOD = [1, 1.9, 3.6];
+/** Fewer, wider strands with distance; none beyond 30 body sizes. */
+export const strandShare = (d: number, size: number) => clamp(Math.pow((2.4 * size) / Math.max(d, 0.01), 1.5), 0, 1) * smooth(30 * size, 22 * size, d);
+/** Ribs and belly move with every breath, faster after a run. */
+export const breathOf = (home: string, sh: number, t: number, seed: number, v: number) => (home === 'snake' ? 0 : sh * 0.011 * (1 + Math.min(1, v / 6)) * Math.sin(t * (1.9 / Math.sqrt(Math.max(0.15, sh))) * (1 + Math.min(1.5, v / 5)) + seed * 20));
 interface Puppet { an: Anim; acc: number; skip: number; last: number; out: Float32Array | null; body: { x: number; y: number; z: number; yaw: number; speed: number } }
 export const bodyKey = (b: string, young: boolean, lod: number) => b + (young ? '~' : '') + lod;
 
@@ -32,8 +36,8 @@ export class AnimalView {
       const size = Math.max(0.4, sp.sh / 0.7), R = Math.max(sp.sh * 1.6, a.r * 2.4) + 0.6, vis = e.inView(x, y + sp.sh * 0.5, z, R); if (!vis && d > 22) continue;
       const base = a.body + (a.young ? '~' : ''), J = this.joints.get(base); if (!J) continue; let p = this.pup.get(a.id); if (!p || this.frame - p.last > 90) { p = { an: makeAnim(a.body, J, a.scale, a.seed), acc: 0, skip: 0, last: this.frame, out: null, body: { x, y, z, yaw, speed: a.v } }; this.pup.set(a.id, p); }
       p.last = this.frame; p.acc += dt; const every = !vis ? 6 : d < 26 * size ? 1 : d < 60 * size ? 2 : 4; if (p.out === null || ++p.skip >= every || shift[0] || shift[1]) { p.skip = 0; Object.assign(p.body, { x, y, z, yaw, speed: a.v }); const perch = a.tree && !a.air ? a.y : null, gf = perch !== null ? () => perch : (u: number, w: number) => sim.world.groundHeight(u, w); p.an.update(p.body, a.act, Math.min(p.acc, 0.1), gf, a.air); p.acc = 0; p.out = p.an.rig.finish(e.ox, 0, e.oz); }
-      const L = d < 8 * size ? 0 : d < 24 * size ? 1 : 2, key = bodyKey(a.body, a.young, L), D = DEFS[a.body], fur = d < 5 * size ? 14 : d < 11 * size ? 9 : d < 22 * size ? 5 : 0; if (!g.has(key)) continue;
-      g.draw(key, a.id, p.out, { pattern: D.pattern, dark: D.dark, seed: a.seed, scale: (a.young ? 0.5 : 1) * 1, wet: a.wet, blood: a.blood, furK: D.rough ?? 1, tint: 0.9 + 0.2 * a.seed }, vis ? fur : 0, d < 16 ? 2 : d < 60 ? 2 : 0); this.drawn++;
+      const L = d < 8 * size ? 0 : d < 24 * size ? 1 : 2, key = bodyKey(a.body, a.young, L), D = DEFS[a.body], share = d > 30 * size ? 0 : strandShare(d, size); if (!g.has(key)) continue;
+      g.draw(key, a.id, p.out, { pattern: D.pattern, dark: D.dark, seed: a.seed, scale: (a.young ? 0.5 : 1) * 1, wet: a.wet, blood: a.blood, furK: D.rough ?? 1, tint: 0.9 + 0.2 * a.seed, breath: breathOf(a.sp.home, sp.sh * a.scale, now, a.seed, a.v) }, vis ? share : 0, d < 16 ? 2 : d < 60 ? 2 : 0); this.drawn++;
     }
     bend.sort((a, b) => a[0] - b[0]); const B = U.bend.array as any[]; B[0].set(px - e.ox, sim.player.y, pz - e.oz, sim.player.mode === 'walk' ? 0.85 : 0.01); const nb = Math.min(11, bend.length); for (let i = 0; i < nb; i++) B[i + 1].set(bend[i][1] - e.ox, bend[i][2], bend[i][3] - e.oz, bend[i][4]); U.nBend.value = nb + 1;
     if (this.frame % 400 === 0) for (const [k, p] of this.pup) if (this.frame - p.last > 1200) this.pup.delete(k);
