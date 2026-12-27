@@ -27,6 +27,8 @@ There is no linter.
 - `perf.mjs [weather] [seconds] [res] [url]`: fixed route through all three regions; GPU and main-thread percentiles.
 - `play.mjs [url] [minutes]`: scripted session with real keys and mouse, PASS/FAIL per check.
 - `shot.mjs '{"shots":[{"name":"a","q":"debug&time=9"}]}'`: screenshots to `shots/` (git-ignored). Quoting is for Git Bash; for long configs use `"$(cat shots/cfg.json)"`. Look at the pictures after a visual change.
+- `judge.mjs [bodies|all]`, `scenes.mjs`: the fixed realism pictures (`shots/judge/`). Cameras, light and judge text are frozen in `tools/judge.json`.
+- `seen.mjs <region 0-2> <minutes>`: how often a walker really sees animals.
 - `trace.mjs` finds stutters, `writes.mjs` checks the one-submit rule (below), `sound.mjs` measures the mix.
 
 **World tools** (`tools/*.ts`) run without a browser: `npx vite-node tools/walk.ts 1 0 600` (seed, angle, seconds). `vite-node` is not a project dependency; npx fetches it.

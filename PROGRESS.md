@@ -1,6 +1,31 @@
 # PROGRESS
 
-Current stage: **9 - tuned and checked** (2026-12-26). All nine stages are built.
+Current stage: **build 2 (`JUNGLE_PROMPT_2.md`), before Part 1** (2026-12-27). The fixed test and the "before" values are done. No body, map or sound is changed yet. The first build (nine stages, 2026-12-26) is complete; its notes start at "Design".
+
+## Build 2: more real, more alive
+
+**Blocked (2026-12-27):** the auto mode check refused the search for real photos on Wikimedia Commons, two times. Without photos the judges cannot compare, so there are no scores yet. Next step: get Roi's OK, fetch photos into the git-ignored folder `refs/`, score the pictures in `shots/before`, then start Part 1.
+
+**The fixed test** (cameras, light, judge text: `tools/judge.json`; do not change them any more):
+- `node tools/judge.mjs all` (or `hog,cobra,tiger~`; `~` = young): per body `shots/judge/<body>-1.jpg` (side, front, three-quarter, moving) and `-2.jpg` (face at real pixel size). The clock runs in fixed steps (`?stage&fixed`, `J.fix = n`), so a picture repeats. Trees cast no shadow there (`open`), so light does not depend on the map.
+- `node tools/scenes.mjs`: `waterfall.jpg`, `cliff.jpg`. The place follows a rule (highest fall of seed 1 within 1500 m), not coordinates, because Part 2 changes the map. Wide rivers do not exist yet, so they have no "before".
+- Pictures of the old state are kept in `shots/before` (git-ignored). To make them again: check out this commit and run both tools.
+
+**How often I see animals** (`node tools/seen.mjs <region> 10`; walking a 200 m circle at 10:00, clear; "seen" is checked against the depth picture; big = monkey size or larger, or a large bird; a new meeting = a group not seen for 60 s). Before:
+
+| Region | Meetings in 10 min | Seconds per meeting | 30 s windows with a big animal | 10 s windows with a small sim animal | Awake near me |
+|---|---|---|---|---|---|
+| Amazon | 7 | 86 | 25 % | 0 % | 7.6 |
+| Congo | 5 | 120 | 30 % | 0 % | 10.8 |
+| Asia | 5 | 120 | 20 % | 2 % | 10.2 |
+
+Butterflies and fish are only decoration today and are not counted.
+
+**Known before the start:** 25 of the 30 falls within 1500 m are exactly 21 m high. What makes the bodies look like toys (own view): torso and head are blended balls without a real outline; eyes are balls with a ring; fur is a blurry shell with square noise; bare skin has a net of cracks; feathers are cells, not rows; hog tail and ear tufts float free.
+
+**Plan for the method:** outlines from cross-sections traced from photos, muscles on top; strands and feathers as real geometry from roots on the skin, fewer and wider with distance; eyes with cornea and sculpted lids; scale rows from body coordinates. Check `MAXD = 420` in `creatures.ts`: 12 slots per body, so about 35 bodies fit.
+
+## First build: stage
 
 Start: `npm start` (builds, serves on http://localhost:5180 and opens the browser).
 

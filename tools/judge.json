@@ -1,0 +1,102 @@
+{
+ "note": "The fixed realism test. Written before any body was changed. Do not change the place, light, cameras or the text for the judges.",
+ "page": {
+  "width": 1280,
+  "height": 720,
+  "scale": 2,
+  "res": "2560x1440"
+ },
+ "stage": {
+  "x": -355,
+  "z": -84.5,
+  "time": 11,
+  "yaw": -0.1,
+  "warm": 90,
+  "move": 150,
+  "settle": 40,
+  "flags": "open"
+ },
+ "views": {
+  "side": { "a": 90, "d": 1, "h": 0.75, "at": 0.55
+  },
+  "front": { "a": 8, "d": 1, "h": 0.75, "at": 0.55
+  },
+  "threeq": { "a": 45, "d": 1, "h": 0.95, "at": 0.55
+  },
+  "move": { "a": 70, "d": 1.05, "h": 0.75, "at": 0.55
+  },
+  "face": { "a": 28
+  }
+ },
+ "bodies": {
+  "jaguar": { "walk": 1.15, "face": 1.1, "photo": "jaguar, Panthera onca"
+  },
+  "spider": { "walk": 1.2, "face": 0.55, "photo": "black spider monkey, Ateles"
+  },
+  "capybara": { "walk": 0.9, "face": 1, "photo": "capybara, Hydrochoerus hydrochaeris"
+  },
+  "tapir": { "walk": 0.95, "face": 1.4, "photo": "South American tapir, Tapirus terrestris"
+  },
+  "macaw": { "act": "fly:1", "up": 1.2, "speed": 7, "face": 0.42, "photo": "scarlet macaw, Ara macao", "k": 0.65
+  },
+  "gorilla": { "walk": 0.95, "face": 1.3, "photo": "western lowland gorilla silverback"
+  },
+  "elephant": { "walk": 1.25, "face": 2, "photo": "African forest elephant, Loxodonta cyclotis"
+  },
+  "croc": { "walk": 0.55, "face": 1.3, "photo": "Nile crocodile, Crocodylus niloticus", "k": 1.5
+  },
+  "leopard": { "walk": 1.15, "face": 1, "photo": "African leopard, Panthera pardus"
+  },
+  "hog": { "walk": 1, "face": 1.2, "photo": "red river hog, Potamochoerus porcus"
+  },
+  "parrot": { "act": "fly:1", "up": 1.2, "speed": 7, "face": 0.34, "photo": "grey parrot, Psittacus erithacus", "k": 0.62
+  },
+  "viper": { "walk": 0.16, "face": 0.5, "photo": "Gaboon viper, Bitis gabonica", "k": 1.6
+  },
+  "tiger": { "walk": 1.25, "face": 1.4, "photo": "tiger, Panthera tigris"
+  },
+  "macaque": { "walk": 1, "face": 0.6, "photo": "long-tailed macaque, Macaca fascicularis"
+  },
+  "deer": { "walk": 1.05, "face": 1.5, "photo": "sambar deer stag, Rusa unicolor"
+  },
+  "bear": { "walk": 0.9, "face": 1, "photo": "sun bear, Helarctos malayanus"
+  },
+  "hornbill": { "act": "fly:1", "up": 1.2, "speed": 7, "face": 0.7, "photo": "great hornbill, Buceros bicornis", "k": 0.75
+  },
+  "cobra": { "act": "hood:1", "face": 0.7, "faceAct": "hood:1", "photo": "king cobra, Ophiophagus hannah", "k": 1.3, "mv": { "a": 55, "d": 2.5, "h": 3.4, "at": 2.6 }
+  },
+  "dartfrog": { "walk": 0, "face": 0.13, "photo": "blue poison dart frog, Dendrobates tinctorius azureus", "air": 1, "up": 0.05, "k": 0.8
+  },
+  "dartfrog2": { "walk": 0, "face": 0.13, "photo": "yellow-banded poison dart frog, Dendrobates leucomelas", "air": 1, "up": 0.05, "k": 0.8
+  },
+  "greenfrog": { "walk": 0, "face": 0.17, "photo": "red-eyed tree frog, Agalychnis callidryas", "air": 1, "up": 0.05, "k": 0.8
+  },
+  "brownfrog": { "walk": 0, "face": 0.17, "photo": "brown tree frog, Polypedates leucomystax", "air": 1, "up": 0.05, "k": 0.8
+  }
+ },
+ "young": [
+  "jaguar",
+  "spider",
+  "capybara",
+  "tapirYoung",
+  "gorilla",
+  "elephant",
+  "leopard",
+  "hogYoung",
+  "tiger",
+  "macaque",
+  "deer",
+  "bear"
+ ],
+ "judge": "You see pictures of one animal, made by a computer, and real photos of the same species. Give one score from 1 to 10 for how real the computer animal looks. 5 = the right species, but clearly a game animal. 8 = at first look it could be a frame from a nature film; you must search for the faults. 10 = you cannot tell it from the photo. Judge the animal only, not the ground or the plants. Then name the three worst faults, the worst first, in one short line each, with the body part.",
+ "scenes": {
+  "rule": "fall = the highest waterfall of seed 1 within 1500 m of the start (nearest one if equal). Cameras are given from its foot: down = metres downstream, across = metres to the side, up = metres above the ground or water there (top: above the lip). Looking at: down/across/up from the foot; upK = part of the drop. Cliff = the rock beside the same fall.",
+  "time": 11,
+  "seconds": 6,
+  "waterfall": { "pool": { "down": 15, "across": 2, "up": 1.7, "to": [ 0, 0, 0.45 ] }, "side": { "down": 10, "across": 7, "up": 1.7, "to": [ 0, 0, 0.4 ] }, "top": { "down": -2.5, "across": -3, "up": 2, "top": 1, "to": [ 2.5, 1, 0.7 ] }, "below": { "down": 3.5, "across": -1.5, "up": 1.2, "to": [ 0, 1, 0.8 ] }
+  },
+  "cliff": { "far": { "down": 14, "across": 16, "up": 1.7, "to": [ 0, 17, 0.4 ] }, "near": { "down": 12, "across": 10, "up": 1.7, "to": [ 0, 12, 0.3 ] }, "along": { "down": 15, "across": -5, "up": 1.7, "to": [ 0, -12, 0.4 ] }, "edge": { "down": 2.5, "across": 9, "up": 3, "top": 1, "to": [ 0, 17, 0.8 ] }
+  },
+  "judge": "You see four pictures of one place, made by a computer, and real photos of the same kind of place. Give one score from 1 to 10 for how real the %s looks. 5 = clearly a game. 8 = at first look it could be a frame from a nature film; you must search for the faults. 10 = you cannot tell it from the photo. Then name the three worst faults, the worst first, in one short line each."
+ }
+}

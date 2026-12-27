@@ -8,15 +8,15 @@ import { makeAnim } from './anim/make';
 export async function stage(e: Engine, v: View, J: any, q: URLSearchParams) {
   const g = new CreatureGfx(); e.scene.add(g.group); e.shScene[0].add(g.shadow[0]); e.shScene[1].add(g.shadow[1]);
   const n = q.get('stage')!, young = q.has('young'), D = DEFS[n], m = await e.pool.run('body', [n, young, +(q.get('lod') ?? 1)]); g.add(n, m);
-  const an = makeAnim(n, m, 1), act = newAct(), b = { x: +(q.get('ax') ?? v.x), y: 0, z: +(q.get('az') ?? v.z), yaw: 0, speed: +(q.get('speed') ?? 0) }; let turn = +(q.get('turn') ?? 0);
-  e.veg.density.value = +(q.get('grass') ?? 0); if (q.has('bare')) { e.veg.group.visible = false; for (const s of e.veg.shadow) s.visible = false; }
+  const an = makeAnim(n, m, 1), act = newAct(), b = { x: +(q.get('ax') ?? v.x), y: 0, z: +(q.get('az') ?? v.z), yaw: +(q.get('yaw') ?? 0), speed: +(q.get('speed') ?? 0) }; let turn = +(q.get('turn') ?? 0);
+  e.veg.density.value = +(q.get('grass') ?? 0); if (q.has('open')) for (const s of e.veg.shadow) s.visible = false; /* the same sun for every picture */ if (q.has('bare')) { e.veg.group.visible = false; for (const s of e.veg.shadow) s.visible = false; }
   const setAct = (s: string) => { for (const p of s.split(',').filter(Boolean)) { const [k, x] = p.split(':'); (act as any)[k] = k === 'look' ? x.split('/').map(Number) : +x; } }; setAct(q.get('act') ?? '');
   const S = m.meta.size, view = { a: 90, d: 2.6 * Math.max(0.02, m.meta.sh ?? S * 0.7) / 0.7 * 1.0, h: 0.75, at: 0.62, ...JSON.parse(q.get('cam') ?? '{}') };
   const gr = (x: number, z: number) => e.world.groundHeight(x, z); b.y = gr(b.x, b.z) + +(q.get('up') ?? 0);
-  Object.assign(J, { D0: view.d, an, act, body: b, view, setAct, setTurn: (t: number) => (turn = t), maxSlide: 0 });
+  Object.assign(J, { e, D0: view.d, an, act, body: b, view, setAct, setTurn: (t: number) => (turn = t), maxSlide: 0 });
   J.step = (dt: number) => {
     b.yaw += turn * dt; b.x += Math.sin(b.yaw) * b.speed * dt; b.z += Math.cos(b.yaw) * b.speed * dt; if (act.fly < 0.1 && act.swim < 0.1) b.y = gr(b.x, b.z);
-    an.update(b, act, dt, gr); J.maxSlide = Math.max(J.maxSlide, an.slide ?? 0);
+    an.update(b, act, dt, gr, J.air); J.maxSlide = Math.max(J.maxSlide, an.slide ?? 0);
     const hp = an.rig.pos('head'); if (J.headCam) { view.at = (hp[1] - b.y) / (m.meta.sh ?? 0.7) + 0.05; view.h = view.at + 0.05; }
     const sh = m.meta.sh ?? 0.7, ox = J.headCam ? hp[0] - b.x : 0, oz = J.headCam ? hp[2] - b.z : 0, a = b.yaw + (view.a * Math.PI) / 180, tx = b.x + ox, ty = b.y + sh * view.at, tz = b.z + oz; v.x = tx + Math.sin(a) * view.d; v.z = tz + Math.cos(a) * view.d; v.y = Math.max(ty + (view.h - view.at) * sh, gr(v.x, v.z) + 0.12); v.yaw = Math.atan2(v.x - tx, v.z - tz); v.pitch = Math.atan2(ty - v.y, view.d); v.fov = view.fov ?? 40;
   };
