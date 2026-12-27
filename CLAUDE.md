@@ -1,0 +1,76 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Living Jungle: a first-person, seeded, near-endless jungle in desktop Chrome, on three.js WebGPU. One user, one machine (Windows 11, RTX 4080, 2560x1440).
+
+- `JUNGLE_PROMPT.md` is the spec: fixed decisions, species list, budgets. Read the relevant section before you change behaviour.
+- `PROGRESS.md` holds the design, measured numbers, known weak points and "Findings that cost time". Read the findings before you touch rendering. Update it when a design decision or a measured number changes.
+- `TODO.md` holds open work.
+
+## Commands
+
+```
+npm start                 # build, serve on http://localhost:5180, open the browser
+npm run dev               # Vite dev server, also port 5180 (strictPort: only one at a time)
+npm run build             # tsc --noEmit, then vite build
+npm run typecheck         # covers src and tests, not tools
+npm test                  # all Vitest tests, about 70 s
+npx vitest run tests/sim.test.ts -t "swings on a vine"   # one test
+npx vitest run tests/anim.test.ts -t tiger               # movement check of one species
+```
+
+There is no linter.
+
+**Browser tools** (`node tools/<name>.mjs`) drive installed Chrome in a visible window through Playwright. They need a server that is already running. For performance numbers use the production build (`npm run build`, then `npm run preview`). `play.mjs` and `trace.mjs` default to port 5190, the others to 5180, so pass the URL.
+
+- `perf.mjs [weather] [seconds] [res] [url]`: fixed route through all three regions; GPU and main-thread percentiles.
+- `play.mjs [url] [minutes]`: scripted session with real keys and mouse, PASS/FAIL per check.
+- `shot.mjs '{"shots":[{"name":"a","q":"debug&time=9"}]}'`: screenshots to `shots/` (git-ignored). Quoting is for Git Bash; for long configs use `"$(cat shots/cfg.json)"`. Look at the pictures after a visual change.
+- `trace.mjs` finds stutters, `writes.mjs` checks the one-submit rule (below), `sound.mjs` measures the mix.
+
+**World tools** (`tools/*.ts`) run without a browser: `npx vite-node tools/walk.ts 1 0 600` (seed, angle, seconds). `vite-node` is not a project dependency; npx fetches it.
+
+**Debug addresses** never touch the real save (unless `usesave` is added):
+- `?debug&seed=1&x=..&z=..&yaw=..&time=9&weather=storm&spawn=jaguar:12:1&hunt` (spawn is `species:distance:count:young`). More: `res=2560x1440`, `scale`, `mute`, `menu`.
+- `?stage=tiger&speed=1&act=headDown:1` shows one animal (`src/stage.ts`).
+- `window.J` exposes the running game (`J.sim`, `J.e` engine, `J.place(x, z)`, `J.ready`, `J.errors`, `J.cpu`). The tools depend on it.
+
+## Hard rules from the spec
+
+- `three` is pinned to 0.188.0 and is the only runtime dependency. WebGPU only, no WebGL fallback. Online three.js docs can be ahead of this version: check names in `node_modules/three`.
+- Every mesh, texture, animation and sound is made by code here. No asset files, no network requests at runtime.
+- Animals never harm the player. Animals never appear or vanish in view.
+- Budget at 2560x1440: GPU p95 at most 7 ms, main thread p95 at most 5 ms, no frame above 25 ms after loading. Never remove a species, region or interaction to reach it.
+
+## Architecture
+
+**`src/sim` is the whole world without graphics.** No three.js or DOM imports, seeded random only (`rng.ts`, never `Math.random`), fixed 60 Hz tick. The tests run it directly. `main.ts` runs `Sim.tick` at the fixed rate and interpolates between ticks for drawing, so anything new that moves needs its previous state too. The sim tells sound and effects what happened through `sim.events`, which `main.ts` empties each tick.
+
+**The world is a pure function of (seed, x, z)** (`sim/world.ts`, `sim/flora.ts`), so any chunk can be computed alone, from any direction. Physics, feet and drawing all use `World.groundHeight`. On the main thread `world.points = true` makes queries outside loaded chunks compute single points; building a whole chunk there costs about 30 ms.
+
+**Chunk flow:** `render/stream.ts` asks the worker pool (`workers/pool.ts`, jobs dispatched in `workers/gen.worker.ts`) for 64 m chunks. It uploads them to ground and plant GPU slots, then hands solids and spots to the sim (`onAdd` → `sim.addChunk`). Anything stored per chunk must be released in `Stream.drop`. In tests, `sim.sync = true` replaces streaming.
+
+**Workers also build** plants, textures, animal bodies and sounds during loading. Each worker has its own `World` from the seed.
+
+**Animals pass through four layers:**
+1. `sim/species.ts` (`SPECIES`): numbers for behaviour, and `home`, which picks the behaviour code in `sim/fauna.ts`. Far groups are records; near animals think as individuals.
+2. `bodies/` (`DEFS`): distance-field shapes → skinned mesh, with gait and coat pattern.
+3. `anim/make.ts`: picks the animator from joint names in the skeleton (`wAR` → bird, `s1` → snake, `trunk1` → elephant).
+4. `render/animals.ts` poses and draws them; `audio/synth.ts` (`CALLS`) and `LOUD` in `audio/audio.ts` give the voice.
+
+A new species needs an entry in each. `tests/anim.test.ts` covers every `DEFS` entry by itself. Butterflies and fish are not species: they are GPU decoration in `render/extras.ts`.
+
+**Rendering** (`render/engine.ts` draws the frame, `render/post.ts` the effects):
+- World coordinates stay absolute in the sim. The GPU gets positions relative to a render origin (`e.ox`, `e.oz`) that moves in 256 m steps. On a move, `engine.shift` is non-zero and code that keeps origin-relative positions must correct them.
+- Opaque things go in `scene`, water and blended effects in `wet`, shadow casters in `shScene[0..2]`.
+- Per-frame movers register in `engine.pre`.
+- All passes go into one encoder and one submit (`render/batch.ts`). So never write the same buffer twice with different content in one frame; check with `tools/writes.mjs`.
+- Pipelines are built during loading (`Engine.warm`). New materials must be visible to it, or the first sight stutters.
+- Import TSL from `render/tsl.ts` (untyped on purpose). A TSL expression without `.toVar()` is evaluated where it is used, not where it is written.
+
+**Saving:** `sim/save.ts` `readSave` must accept any damaged text and keep the readable settings.
+
+## Reading the code
+
+Source lines are dense and long (up to about 1,460 characters). Pipe `grep` and `cat` through `cut -c1-300`, or the output floods.
