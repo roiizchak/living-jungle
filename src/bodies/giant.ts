@@ -1,0 +1,87 @@
+import { Body, M, add, cross, dot, mixV, norm, sub, type RGB, type Sec, type V3 } from './sdf';
+import { beast, headSpace, sight } from './beast';
+import { clamp, lerp, rng, smooth } from '../sim/rng';
+import type { Def } from './species';
+
+const mix = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+/** Smooth curve through points, t 0..1. */
+const curve = (p: number[][], t: number): number[] => { const n = p.length - 1, x = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(x)), u = x - i, g = (k: number) => p[clamp(k, 0, n)], u2 = u * u, u3 = u2 * u; return p[0].map((_, c) => 0.5 * (2 * g(i)[c] + (g(i + 1)[c] - g(i - 1)[c]) * u + (2 * g(i - 1)[c] - 5 * g(i)[c] + 4 * g(i + 1)[c] - g(i + 2)[c]) * u2 + (3 * g(i)[c] - g(i - 1)[c] - 3 * g(i + 1)[c] + g(i + 2)[c]) * u3)); };
+export const GIANT: Record<string, Def> = {};
+
+/** Pillar foot: a cushion that spreads under the weight, flat sole, nails at the front edge. */
+function pillar(b: Body, bone: string, r: number, nails: number) {
+  const t = b.at(bone), y = t[1]; b.cone(bone, [t[0], y * 1.7, t[2] - r * 0.08], [t[0], y * 0.62, t[2] + r * 0.05], r * 0.98, r * 1.1, { k: r * 0.3 }); b.ell(bone, [t[0], y * 0.5, t[2] + r * 0.12], [r * 1.12, y * 0.62, r * 1.24], [0, 0, 0], { k: r * 0.15 });
+  for (let i = 0; i < nails; i++) { const a = (i - (nails - 1) / 2) * (2.1 / nails), e: V3 = [t[0] + Math.sin(a) * r * 1.08, y * 0.42, t[2] + r * 0.1 + Math.cos(a) * r * 1.2]; b.ell(bone, add(e, [0, y * 0.12, 0]), [r * 0.27, y * 0.46, r * 0.14], [-0.25, a, 0], { k: r * 0.05 }); b.ell(bone, add(e, [Math.sin(a) * r * 0.05, 0, Math.cos(a) * r * 0.05]), [r * 0.215, y * 0.36, r * 0.13], [-0.25, a, 0], { k: r * 0.012, mat: M.horn, col: [0.34, 0.28, 0.21] }); }
+  b.ell(bone, [t[0], -y * 1.0, t[2]], [r * 5, y * 1.0, r * 5], [0, 0, 0], { cut: true, k: r * 0.1 });
+}
+
+/** Forest elephant ear: a thin sheet that grows from a slanting root on the head. Soft ribs run out from the root, the free edge is wavy, the top rim folds over. pts = [backwards, up] in shoulder heights. */
+function earSheet(b: Body, S: 'R' | 'L', q: number, root: [V3, V3], pts: number[][], k: number, out: V3, col: (r: number, t: number, front: boolean, rib: number) => RGB, seed: number) {
+  const bone = b.id('ear' + S), A = 40, B = 64, bk = norm(out), n = norm(cross([0, 1, 0], bk)), nn: V3 = n[0] * q < 0 ? [-n[0], -n[1], -n[2]] : n, rr = rng(seed), ph = [rr() * 6, rr() * 6, rr() * 6], O = root[0];
+  const at = (i: number, j: number): V3 => {
+    const r = i / A, t = j / B, e = curve(pts, t), rt = mixV(root[0], root[1], smooth(0, 1, t) * 0.5 + t * 0.5), E = add(add(O, bk, e[0] * k), [0, 1, 0], e[1] * k), p = mixV(rt, E, r), rib = Math.sin(t * 34 + ph[0] + Math.sin(t * 9 + ph[1]) * 1.4);
+    // hollow behind the root, then the sheet swings back; ripples grow towards the edge; the top rim rolls inwards
+    const d = 0.05 * Math.sin(Math.PI * Math.pow(r, 0.7)) + 0.0032 * rib * smooth(0.15, 0.55, r) * smooth(1.05, 0.8, r) + 0.014 * r * r * r * Math.sin(t * 21 + ph[2]) + 0.006 * r * r * r * Math.sin(t * 47 + ph[1]) - 0.05 * smooth(0.78, 1, r) * smooth(0.42, 0.1, t) + 0.03 * r * r * smooth(0.6, 1, t);
+    return add(p, nn, d * k);
+  };
+  for (const side of [1, -1]) {
+    const s0 = b.ex.length, P: V3[] = []; for (let i = 0; i <= A; i++) for (let j = 0; j <= B; j++) { const r = i / A; P.push(add(at(i, j), nn, side < 0 ? -(0.012 * (1 - r) + 0.0045) * k * Math.sqrt(Math.max(0, 1 - Math.pow(r, 12))) : 0)); }
+    const g = (i: number, j: number) => P[clamp(i, 0, A) * (B + 1) + clamp(j, 0, B)];
+    for (let i = 0; i <= A; i++) for (let j = 0; j <= B; j++) { const r = i / A, t = j / B; let m = norm(cross(sub(g(i + 1, j), g(i - 1, j)), sub(g(i, j + 1), g(i, j - 1)))); if (!Number.isFinite(m[0]) || Math.hypot(...m) < 0.5) m = nn; if (dot(m, nn) * side < 0) m = [-m[0], -m[1], -m[2]];
+      const rib = Math.sin(t * 34 + ph[0] + Math.sin(t * 9 + ph[1]) * 1.4); b.vert(g(i, j), m, col(r, t, side > 0, rib), M.skin, bone, 0, lerp(0.5, 1, smooth(0, 0.25, r)), bk, [-0.75, 0, 0, 0.8]); }
+    for (let i = 0; i < A; i++) for (let j = 0; j < B; j++) { const a = s0 + i * (B + 1) + j; b.exI.push(a, a + 1, a + B + 1, a + 1, a + B + 2, a + B + 1); }
+  }
+}
+
+/** African forest elephant. All numbers are read off side and front photos, in shoulder heights. */
+function elephant(y: boolean): Body {
+  const b = new Body(), f = y ? 0.46 : 1, S = 2.35 * f; b.defMat = M.skin; b.voxel = 0.036 * f; b.furLen = 0;
+  if (!y) beast(b, { sh: S, zf: 0.42, zr: -0.35, hh: 1.0, caps: [0.05, 0.05], k: 0.06,
+    trunk: [['hips', -0.475, 0.84, 0.52, 0.1], ['hips', -0.42, 0.94, 0.45, 0.165], ['hips', -0.3, 1.02, 0.41, 0.21], ['spine', -0.13, 1.035, 0.375, 0.24], ['spine', 0.04, 1.02, 0.36, 0.25], ['chest', 0.2, 1.005, 0.4, 0.23], ['chest', 0.36, 1.0, 0.45, 0.2], ['neck1', 0.46, 0.985, 0.5, 0.17], ['neck2', 0.55, 0.985, 0.56, 0.15]], neck: [0.8, 0.44], head: [0.8, 0.56],
+    fore: [0.165, 0.1, 0.083, 0.07, 0.06, 0.064], hind: [0.17, 0.095, 0.078, 0.063, 0.066], stance: 0.13, hstance: 0.125, fy: [0.45, 0.13, 0.035], hy: [0.42, 0.13, 0.035], fz: [0.05, -0.035, -0.015, 0.0], hz: [0.05, -0.035, -0.005],
+    tail: { n: 5, y: 0.82, z: -0.5, len: 0.52, r0: 0.021, r1: 0.0085, dir: [0, -1, -0.12] } });
+  else beast(b, { sh: S, zf: 0.29, zr: -0.27, hh: 1.0, caps: [0.05, 0.05], k: 0.065,
+    trunk: [['hips', -0.36, 0.84, 0.56, 0.1], ['hips', -0.3, 0.96, 0.48, 0.17], ['hips', -0.2, 1.02, 0.45, 0.205], ['spine', -0.08, 1.025, 0.43, 0.22], ['spine', 0.06, 1.0, 0.44, 0.22], ['chest', 0.18, 0.975, 0.47, 0.205], ['chest', 0.3, 0.97, 0.5, 0.18], ['neck1', 0.38, 0.965, 0.53, 0.155], ['neck2', 0.46, 0.965, 0.58, 0.14]], neck: [0.8, 0.36], head: [0.8, 0.46],
+    fore: [0.165, 0.11, 0.092, 0.078, 0.066, 0.07], hind: [0.18, 0.105, 0.088, 0.07, 0.072], stance: 0.125, hstance: 0.12, fy: [0.43, 0.13, 0.038], hy: [0.4, 0.13, 0.038], fz: [0.04, -0.035, -0.015, 0.0], hz: [0.055, -0.04, -0.005],
+    tail: { n: 5, y: 0.86, z: -0.38, len: 0.4, r0: 0.018, r1: 0.008, dir: [0, -1, -0.12] } });
+  b.both((_q, N) => { pillar(b, 'toe' + N, (y ? 0.071 : 0.067) * S, 5); pillar(b, 'pto' + N, (y ? 0.069 : 0.063) * S, 4); });
+  // ---- head: v and z from the head joint ----
+  const hj = b.at('head'), hs = headSpace([0, hj[1], hj[2]], S, 0), { H, R, T, D } = hs, k = 0.03 * S, grey: RGB = [0.215, 0.18, 0.15], tan: RGB = [0.34, 0.27, 0.19], dark: RGB = [0.1, 0.083, 0.072], pink: RGB = [0.3, 0.17, 0.14];
+  const sk: number[][] = y ? [[-0.05, 0.155, -0.2, 0.135], [0.02, 0.165, -0.21, 0.145], [0.1, 0.15, -0.21, 0.148], [0.17, 0.11, -0.2, 0.135], [0.23, 0.05, -0.18, 0.115], [0.27, -0.01, -0.16, 0.095]] : [[-0.07, 0.17, -0.22, 0.14], [0.03, 0.182, -0.23, 0.15], [0.13, 0.16, -0.23, 0.152], [0.22, 0.12, -0.22, 0.138], [0.3, 0.06, -0.19, 0.118], [0.35, 0.005, -0.16, 0.1]];
+  b.loft(0, sk.map(([z, t, bt, w]) => hs.sec(z, t, bt, w, 2.4)), 0.04 * S, 0.03 * S, { k: k * 1.6 });
+  // ---- trunk: hangs from the brow; bones sit at equal steps along the middle line ----
+  const N = 10, mid = y ? [[0.215, 0.02], [0.262, -0.08], [0.292, -0.18], [0.312, -0.28], [0.34, -0.37], [0.375, -0.45], [0.42, -0.52]] : [[0.3, 0.02], [0.36, -0.08], [0.415, -0.18], [0.45, -0.28], [0.472, -0.39], [0.485, -0.5], [0.492, -0.6], [0.495, -0.7]];
+  const fine = Array.from({ length: 401 }, (_, i) => curve(mid, i / 400)), len = fine.map((_, i) => (i ? Math.hypot(fine[i][0] - fine[i - 1][0], fine[i][1] - fine[i - 1][1]) : 0)); for (let i = 1; i < 401; i++) len[i] += len[i - 1]; const s0 = y ? 0.09 : 0.11, on = (s: number) => { let i = 0; while (i < 399 && len[i + 1] < s) i++; const t = clamp((s - len[i]) / (len[i + 1] - len[i]), 0, 1); return [lerp(fine[i][0], fine[i + 1][0], t), lerp(fine[i][1], fine[i + 1][1], t)]; }, step = (len[400] - s0) / N;
+  b.j('jaw', 'head', H(0, -0.14, y ? 0.08 : 0.12)); b.j('mouth', 'head', H(0, -0.2, y ? 0.2 : 0.32)); let prev = 'head'; for (let i = 0; i < N; i++) { const p = on(s0 + step * i); b.j('trunk' + (i + 1), prev, H(0, p[1], p[0])); prev = 'trunk' + (i + 1); } b.meta.trunkSeg = step * S;
+  const rad = (t: number) => (y ? curve([[0.1, 0.075], [0.082, 0.07], [0.06, 0.055], [0.048, 0.044], [0.038, 0.036], [0.031, 0.03], [0.026, 0.026]], t) : curve([[0.1, 0.088], [0.088, 0.08], [0.066, 0.062], [0.054, 0.05], [0.044, 0.042], [0.036, 0.035], [0.029, 0.03], [0.022, 0.025]], t));
+  const secs: Sec[] = []; for (let i = 0; i <= 16; i++) { const s = (len[400] * i) / 16, p = on(s), c = H(0, p[1], p[0]), [dep, wid] = rad(s / len[400]), j = Math.floor((s - s0) / step + 0.001) + 1; secs.push({ bone: s < s0 ? 'head' : 'trunk' + clamp(j, 1, N), p: [c[1], c[2]], w: wid * S, t: dep * S, b: dep * S * 0.92, n: 2.25 }); }
+  b.loft(y ? -1.25 : -1.4, secs, 0.03 * S, 0.006 * S, { k: k * 1.3 });
+  { const e = on(len[400]), tip = 'trunk' + N, dn = y ? 0.6 : 0.1; b.ell(tip, H(0, e[1] - 0.004, e[0] + 0.018), [0.011 * S, 0.012 * S, 0.008 * S], [-dn, 0, 0], { k: 0.01 * S }); b.ell(tip, H(0, e[1] - 0.002, e[0] - 0.017), [0.014 * S, 0.008 * S, 0.007 * S], [-dn, 0, 0], { k: 0.01 * S }); b.both((q) => b.ell(tip, H(0.0085 * q, e[1] - 0.006, e[0]), [0.006 * S, 0.016 * S, 0.0085 * S], [-dn, 0, 0], { cut: true, k: 0.004 * S, col: [0.05, 0.03, 0.03] })); }
+  // ---- lower jaw with its pointed lip ----
+  b.loft(-0.25, (y ? [[0.04, -0.13, -0.245, 0.08], [0.11, -0.16, -0.275, 0.062], [0.17, -0.2, -0.295, 0.04], [0.205, -0.235, -0.305, 0.022]] : [[0.1, -0.13, -0.25, 0.085], [0.18, -0.16, -0.265, 0.066], [0.25, -0.185, -0.262, 0.045], [0.3, -0.21, -0.258, 0.026]]).map(([z, t, bt, w]) => hs.sec(z, t, bt, w, 2.2, 'jaw')), 0.04 * S, 0.02 * S, { k: 0.018 * S });
+  const E: V3 = y ? [0.13, -0.135, 0.205] : [0.125, -0.115, 0.29], tu = y ? 0 : 1;
+  b.both((q, Q) => {
+    // brow ridge, cheek bone, hollow of the temple, the sheath of the tusk
+    b.ell('head', H((E[0] - 0.012) * q, E[1] + 0.05, E[2] + 0.004), R(0.022, 0.018, 0.045), T(0.35, q * 0.35, 0), { k: k * 0.9 }); b.ell('head', H((E[0] - 0.012) * q, E[1] - 0.05, E[2] - 0.045), R(0.03, 0.028, 0.06), T(0.25, q * 0.2, 0), { k: k * 0.9 }); b.ell('head', H(0.175 * q, 0.04, E[2] - 0.07), R(0.04, 0.06, 0.045), T(-0.3, 0, 0), { cut: true, k: 0.06 * S });
+    b.cone('head', H(0.066 * q, E[1] + 0.02, E[2] + 0.055), H((y ? 0.062 : 0.08) * q, y ? -0.215 : -0.205, y ? 0.235 : 0.355), 0.045 * S, (y ? 0.026 : 0.031) * S, { k: k * 0.8 }); b.ell('head', H(0.085 * q, -0.13, y ? 0.06 : 0.1), R(0.06, 0.1, 0.095), T(), { k: k * 1.3 });
+    if (tu) b.tube('head', [H(0.08 * q, -0.2, 0.352), H(0.086 * q, -0.27, 0.378), H(0.09 * q, -0.36, 0.408), H(0.09 * q, -0.45, 0.44), H(0.084 * q, -0.535, 0.478)], [0.0145 * S, 0.0142 * S, 0.012 * S, 0.0082 * S, 0.0018 * S], (t) => mix([0.4, 0.29, 0.17], [0.66, 0.57, 0.42], smooth(0, 0.3, t)), M.horn, 14);
+    // ear and the thick ridge it grows from
+    const r0 = H((y ? 0.125 : 0.125) * q, y ? 0.13 : 0.17, y ? 0.045 : 0.0), r1 = H((y ? 0.135 : 0.138) * q, y ? -0.15 : -0.17, y ? 0.09 : 0.12); b.cone('head', add(r0, [0, -0.02 * S, 0]), add(r1, [0, 0.03 * S, 0]), 0.026 * S, 0.018 * S, { k: 0.04 * S });
+    b.j('ear' + Q, 'head', mixV(r0, r1, 0.5)); const w = y ? 0.92 : 1, pts = [[0.0, 0.0], [0.06, 0.03], [0.14, 0.035], [0.225, 0.0], [0.285, -0.075], [0.305, -0.17], [0.285, -0.26], [0.225, -0.335], [0.14, -0.385], [0.04, -0.425], [-0.05, -0.45], [-0.105, -0.445], [-0.125, -0.4], [-0.12, -0.345]].map(([a, u]) => [a * w, u * w * (y ? 0.92 : 1)]);
+    earSheet(b, Q, q, [r0, r1], pts, S, [0.5 * q, 0, -0.87], (r, t, front, rib) => { const e = smooth(0.8, 1, r); let c = mix(front ? mix(grey, tan, 0.35) : grey, pink, front ? 0.22 * r : 0.05); c = mix(c, dark, 0.18 * smooth(0.4, 1, -rib) * smooth(0.1, 0.5, r)); void t; return mix(c, pink, 0.25 * e); }, 5 + (q > 0 ? 1 : 2));
+  });
+  sight(b, H(E[0], E[1], E[2]), D(0.94, 0.04, 0.34), (y ? 0.0125 : 0.0088) * S, { iris: [0.17, 0.09, 0.035], lid: mix(grey, dark, 0.5), open: [0.42, 0.42], irisR: 0.8, tilt: -0.12, deep: 0.5, wide: 1.2 });
+  b.fine = [{ axis: 2, from: hj[2] + (y ? 0.1 : 0.16) * S, to: 9, k: 0.42 }, { axis: 1, from: 0, to: 0.07 * S, k: 0.55 }];
+  const r = rng(31);
+  // lashes, chin and trunk bristles, tail tuft; a calf is fuzzy all over
+  b.both((q, Q) => { const e = b.at('eye' + Q), er = (y ? 0.0125 : 0.0088) * S; for (let i = 0; i < 46; i++) { const u = (i / 45) * 2 - 1; b.strand('lid' + Q, add(e, [q * er * (0.95 - 0.3 * Math.abs(u)), er * (0.5 - 0.25 * u * u), er * 1.0 * u + er * 0.2]), [q, -0.45 - 0.2 * r(), u * 0.5 + 0.2], er * (2.2 + r()), 0.0009 * (0.6 + 0.4 * f), [0.03, 0.022, 0.02], 0.2, 0.1); }
+    for (let i = 0; i < 260; i++) { const t = b.at('tail5'), u = r(); b.strand('tail5', add(t, [q * 0.01 * f, -u * 0.2 * f, (r() - 0.5) * 0.02 * f]), [q * (0.12 + 0.1 * r()), -1, (r() - 0.5) * 0.3], (0.2 + 0.22 * r()) * f, 0.0022 * (0.5 + 0.5 * f), [0.025, 0.02, 0.018], 0.1, 0.1); } });
+  for (let i = 0; i < 260; i++) { const u = r(), a = (r() - 0.5) * 2.6; const p = H(Math.sin(a) * 0.04, (y ? -0.27 : -0.24) - 0.01 * u, (y ? 0.1 : 0.16) + 0.1 * u); b.strand('jaw', p, [Math.sin(a) * 0.6, -1, 0.2 * r()], (0.04 + 0.05 * r()) * f, 0.0011 * (0.6 + 0.4 * f), dark, 0.6, 0.3); }
+  const fuzz = y ? 1500 : 500; for (let i = 0; i < fuzz; i++) { const z = lerp(y ? -0.34 : -0.4, y ? 0.68 : 0.8, r()) * S, x = (r() - 0.5) * 0.2 * S, p = b.hit([x, 1.25 * S, z], [0, -1, 0], S); if (p[1] < 0.7 * S) continue; const hz = z / S - hj[2] / S; b.strand(hz > -0.03 ? 'head' : z > 0.36 * S ? 'neck1' : z > 0.12 * S ? 'chest' : z > -0.2 * S ? 'spine' : 'hips', p, [(r() - 0.5) * 0.8, 0.5, -0.8], (y ? 0.035 : 0.045) * (0.6 + 0.8 * r()), 0.0009, y ? [0.13, 0.07, 0.04] : dark, 0.75, 0.4 * (r() - 0.5)); }
+  const trunkY = hj[1] - 0.12 * S;
+  b.paint = (p, n, bone) => { const u = p[1] / S, m = Math.sin(p[0] * 5.1 / f + 1) * Math.sin(p[1] * 4.3 / f) * Math.sin(p[2] * 3.7 / f + 2); let c = mix(grey, tan, clamp(0.3 + 0.45 * smooth(0.1, 0.95, n[1]) + 0.35 * m, 0, 1)); c = mix(c, dark, 0.55 * smooth(0.22, 0.02, u)); if (/^trunk/.test(bone)) c = mix(c, dark, 0.6 * smooth(trunkY, trunkY - 0.35 * S, p[1])); if (bone === 'jaw') c = mix(c, pink, 0.25); if (/^(spine|hips)/.test(bone)) c = mix(c, dark, 0.2 * smooth(-0.3, -0.9, n[1])); return y ? mix(c, dark, 0.35) : c; };
+  /** Rings (trunk), long folds (flank, neck), breathing, size of the skin grain. */
+  b.mark = (p, _n, bone) => { const v = p[1] / S; if (/^trunk/.test(bone)) return [1, 0, 0, f]; if (/^(head|jaw|lid|eye)/.test(bone)) { const [, h, z] = hs.rel(p); return [bone === 'head' ? smooth(y ? 0.13 : 0.2, y ? 0.26 : 0.36, z) * smooth(0.06, -0.06, h) : 0, 0.25, 0, f]; } if (/^(rad|car|toe|tib|tar|pto|hum|fem)/.test(bone)) return [0.4 * smooth(0.5, 0.3, v), 0.5 * smooth(0.35, 0.55, v), 0, f]; return [0, /^(neck|chest|spine|hips)/.test(bone) ? lerp(0.35, 1, smooth(0.95, 0.6, v)) : 0, /^(spine|chest|hips)/.test(bone) ? 1 : 0, f]; };
+  return b;
+}
+GIANT.elephant = { pattern: 0, dark: [0, 0, 0], rough: 80, gait: { walkOnly: true, bounce: 0.35, spine: 0, stride: 0.95, tail: { up: 0, sway: 0.16, droop: 0 } }, build: elephant };

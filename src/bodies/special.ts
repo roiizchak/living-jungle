@@ -5,31 +5,6 @@ import type { Def } from './species';
 const mix = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 export const SPECIAL: Record<string, Def> = {};
 
-// ------------------------------------------------------------------ elephant
-SPECIAL.elephant = {
-  pattern: 0, dark: [0, 0, 0], rough: 80, gait: { walkOnly: true, bounce: 0.35, spine: 0, stride: 0.95, tail: { up: 0, sway: 0.16, droop: 0 } },
-  build(y) {
-    const b = new Body(), f = y ? 0.46 : 1; b.defMat = M.skin; b.voxel = 0.052 * f; b.furLen = 0;
-    const h = quad(b, { sh: 2.35 * f, hh: 2.28 * f, len: 1.5 * f, chest: [0.5 * f, 0.62 * f], belly: [0.58 * f, 0.66 * f], rump: [0.5 * f, 0.62 * f], neck: { len: 0.42 * f, up: 0.32, r0: 0.5 * f, r1: 0.45 * f }, head: 1, bone: 0.145 * f, thigh: 0.95, arm: 0.98, foot: 'pillar', stance: 0.33 * f, tail: { n: 5, len: 0.95 * f, r: 0.042 * f, dir: [0, -1, -0.18] }, elbow: 0.5, k: 0.05 });
-    const s = 0.44 * f * (y ? 1.1 : 1), o: V3 = [h[0], h[1] + 0.02 * f, h[2] + 0.08 * f], H = (x: number, q: number, z: number): V3 => [o[0] + x * s, o[1] + q * s, o[2] + z * s], k = 0.2 * s;
-    b.j('jaw', 'head', H(0, -0.45, 0.25)); b.j('mouth', 'head', H(0, -0.72, 0.8));
-    b.ell('head', H(0, 0.3, 0.02), [0.8 * s, 0.82 * s, 0.72 * s], [0, 0, 0], { k }); b.cone('head', H(0, 0.28, 0.35), H(0, -0.32, 0.95), 0.56 * s, 0.34 * s, { k, flat: 1.05 }); b.cone('jaw', H(0, -0.5, 0.2), H(0, -0.86, 0.78), 0.33 * s, 0.13 * s, { k: k * 0.8 });
-    b.both((q) => { b.ell('head', H(0.45 * q, -0.2, 0.3), [0.32 * s, 0.46 * s, 0.42 * s], [0, 0, 0], { k }); b.cone('head', H(0.3 * q, -0.2, 0.75), H(0.36 * q, -0.62, 0.98), 0.17 * s, 0.13 * s, { k }); });
-    let p = H(0, -0.38, 1.02), prev = 'head'; const N = 9, L = 0.235 * f * (y ? 0.9 : 1);
-    for (let i = 1; i <= N; i++) { b.j('trunk' + i, prev, p); prev = 'trunk' + i; const a = lerp(0.42, 0.02, sat(i / 3)), nx: V3 = [0, p[1] - Math.cos(a) * L, p[2] + Math.sin(a) * L], r = (t: number) => lerp(0.33, 0.115, Math.pow(t, 0.7)) * s; b.cone(prev, p, nx, r((i - 1) / N), r(i / N), { k: i === 1 ? k : 0.02 * f }); p = nx; }
-    b.ell(prev, add(p, [0, -0.01 * f, 0.035 * f]), [0.03 * f, 0.035 * f, 0.022 * f], [0, 0, 0], { k: 0.02 * f }); b.ell(prev, add(p, [0, -0.03 * f, 0]), [0.024 * f, 0.05 * f, 0.02 * f], [0, 0, 0], { cut: true, k: 0.01 * f, col: [0.05, 0.03, 0.03] }); b.meta.trunkSeg = L;
-    const gr: RGB = [0.155, 0.132, 0.112];
-    b.both((q, S) => {
-      b.j('ear' + S, 'head', H(0.72 * q, 0.42, -0.08)); b.ear('ear' + S, H(0.66 * q, 0.08, -0.02), [0.5 * q, -0.24, -0.86], [0.86 * q, 0.1, 0.5], 1.02 * f * (y ? 1.05 : 1), 0.56 * f, mix(gr, [0.12, 0.1, 0.085], 0.5), mix(gr, [0.24, 0.17, 0.15], 0.4), 0.92, 0.13);
-      if (!y) b.tube('head', [H(0.35 * q, -0.5, 0.9), H(0.38 * q, -1.05, 1.06), H(0.4 * q, -1.7, 1.2), H(0.38 * q, -2.35, 1.38)], [0.062 * f, 0.058 * f, 0.046 * f, 0.012 * f], (t) => mix([0.62, 0.52, 0.38], [0.78, 0.7, 0.55], t), M.horn, 10);
-      for (const n of ['toe' + S, 'pto' + S]) { const c = b.at(n), B = 0.145 * f; b.cone(n, add(c, [0, 0.1 * f, 0]), [c[0], 0.085 * f, c[2] + 0.02 * f], B * 1.12, B * 1.2, { k: 0.05 * f }); for (let i = -2; i <= 2; i++) { const a = i * 0.5; b.ell(n, [c[0] + Math.sin(a) * B * 1.24, 0.05 * f, c[2] + 0.02 * f + Math.cos(a) * B * 1.24], [0.034 * f, 0.036 * f, 0.022 * f], [0, a, 0], { k: 0.004, mat: M.horn, col: [0.3, 0.25, 0.2] }); } b.ell(n, [c[0], -0.09 * f, c[2]], [0.4 * f, 0.09 * f, 0.4 * f], [0, 0, 0], { cut: true, k: 0.02 * f }); }
-    });
-    for (let i = 0; i < 9; i++) { const a = i * 0.7, t = b.at('tail5'); b.tube('tail5', [add(t, [0, -0.12 * f, 0]), add(t, [Math.sin(a) * 0.035 * f, -0.26 * f, Math.cos(a) * 0.02 * f]), add(t, [Math.sin(a) * 0.05 * f, -0.42 * f, 0])], [0.006 * f, 0.005 * f, 0.001], [0.03, 0.025, 0.022], M.horn, 3); }
-    b.fine = [{ axis: 2, from: h[2] + 0.2 * f, to: 9, k: 0.55 }, { axis: 1, from: 0, to: 0.14 * f, k: 0.6 }]; b.paint = (q, n) => mix(gr, [0.21, 0.165, 0.125], 0.5 * smooth(0.9 * f, 0.1 * f, q[1]) + 0.25 * smooth(0.2, 0.9, n[1]));
-    eyes(b, H(0.63, 0.02, 0.5), [0.9, 0.05, 0.42], 0.052 * s, [0.22, 0.12, 0.05], 0, mix(gr, [0.08, 0.065, 0.055], 0.5), 0.42, 1.2); return b;
-  },
-};
-
 // ------------------------------------------------------------------ primates
 interface Prim { hip: number; sho: number; len: number; arm: [number, number]; leg: [number, number]; chest: V3; belly: V3; rump: V3; ra: number; rl: number; sw: number; hw: number; head: number; neck: number; tail: number; tailR: number; hand: number; foot: number }
 function hand(b: Body, bone: string, t: V3, s: number, L: number, w: number, thumb: boolean, col: RGB, knuckle: boolean, S: string) {
