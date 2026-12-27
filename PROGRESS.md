@@ -48,7 +48,24 @@ Butterflies and fish are only decoration today and are not counted.
 
 **Known before the start:** 25 of the 30 falls within 1500 m are exactly 21 m high. What makes the bodies look like toys (own view): torso and head are blended balls without a real outline; eyes are balls with a ring; fur is a blurry shell with square noise; bare skin has a net of cracks; feathers are cells, not rows; hog tail and ear tufts float free.
 
-**Plan for the method:** outlines from cross-sections traced from photos, muscles on top; strands and feathers as real geometry from roots on the skin, fewer and wider with distance; eyes with cornea and sculpted lids; scale rows from body coordinates. Check `MAXD = 420` in `creatures.ts`: 12 slots per body, so about 35 bodies fit.
+**The body method** (proved on the cats, hog, cobra and frogs; `src/bodies/`):
+- `Body.loft(angle, sections, cap0, cap1)` in `sdf.ts`: one smooth body through cross-sections [bone, place, top, bottom, half width, squareness]. Trunk, neck, head and lower jaw are lofts; muscles are ellipsoids on top. `headSpace(origin, headLength, pitch)` in `beast.ts` gives head coordinates (x right, v up, z forward, in head lengths) with `H` (point), `R` (size), `T` (turn), `D` (direction), `sec` (loft section), `rel` (world -> head).
+- `beast()` builds joints and flesh of four-legged animals from sections in shoulder heights; `paw`, `hoof` make feet; `sight()` sinks the eyeball under the real skin and builds almond lids. Joint names choose the animator: never rename them.
+- Coat: `paint` = colour at a point (as in a photo; the shader darkens all by `LIGHT`), `coat` = hair length factor, `comb` = lay of the hair, `thick` = density, `mark` = [pattern kind, pattern strength, breathing, detail scale], `hair = {n, w, lift, curl}` = strands (up to 130000 per body), `strand()` = single long hairs (manes, tufts, whiskers), `plume` = feather length (then the coat is feathers). Patterns, scales, frog skin, eyes: `render/creatures.ts`.
+- Mouths: let jaw and head overlap and paint the lip line. A real gap thinner than two voxels tears the mesh. Details need `fine` grid ranges.
+- Cost: a 120000-strand animal filling the screen costs 0.15 ms GPU more than a bald one. Load time 14 s (before 9 s).
+- Work order for one body: compare the outline with `tools/compare.mjs` first (length, head size, leg thickness, posture), then the face, then the coat. The judges name outline and posture first.
+
+**Judge rounds** (three fresh judges; wrapper text in `tools/judge.json`):
+
+| Body | Before | R1 | R2 | R3 | R4 | R5 | R6 |
+|---|---|---|---|---|---|---|---|
+| jaguar | 4 | 4 | 5 | | | | |
+| hog | 3 | 4 | 4 | | | | |
+| cobra | 4 | 5 | 5 | | | | |
+| greenfrog | 3 | 4 | 4 | | | | |
+
+(R1 = before commit 56a05b1, R2 = commit 56a05b1.)
 
 ## First build (2026-12-26)
 

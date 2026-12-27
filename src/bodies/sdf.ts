@@ -37,7 +37,7 @@ export class Body {
   /** Lay of the coat at a rest-pose point; null = from the skeleton. */
   comb: (p: V3, n: V3, bone: string) => V3 | null = () => null;
   /** Pattern kind 0..1, pattern strength, breathing 0..1, detail scale. */
-  mark: (p: V3, n: V3, bone: string) => [number, number, number, number] = () => [1, 1, 0, 1];
+  mark: (p: V3, n: V3, bone: string) => [number, number, number, number] = () => [1, 1, 0, this.defMat === M.wet ? 0.1 : 1];
   /** Strands: density factor at a point (0 = bald). */
   thick: (p: V3, n: V3, bone: string) => number = () => 1;
   hair: Hair | null = null; /** Feather length at a point, 0 = none; the coat is then feathers. */ plume: ((p: V3, n: V3, bone: string) => number) | null = null; roots: Root[] = [];
@@ -117,7 +117,7 @@ export class Body {
   /** One flat feather or fin: a pointed strip, visible from both sides. */
   blade(bone: string, root: V3, dir: V3, side: V3, len: number, w: number, col: (t: number, s: number) => RGB, curve = 0, segs = 4, mat: number = M.feather, taper = 0.75) {
     const b = this.id(bone), d = norm(dir), sd = norm(sub(side, [d[0] * dot(side, d), d[1] * dot(side, d), d[2] * dot(side, d)])), n = norm(cross(sd, d)), s0 = this.ex.length;
-    for (let k = 0; k <= segs; k++) { const t = k / segs, wd = w * (t < taper ? lerp(0.62, 1, Math.min(1, t * 3)) : Math.sqrt(Math.max(0, 1 - ((t - taper) / (1 - taper)) ** 2))); for (const s of [-1, 0, 1]) this.vert(add(add(add(root, d, len * t), sd, s * wd * 0.5), n, curve * len * t * t + (s ? 0 : w * 0.07)), norm(add(n, sd, s * 0.35)), col(t, s), mat, b, 0, lerp(0.75, 1, t)); }
+    for (let k = 0; k <= segs; k++) { const t = k / segs, wd = w * (t < taper ? lerp(0.62, 1, Math.min(1, t * 3)) : Math.sqrt(Math.max(0, 1 - ((t - taper) / (1 - taper)) ** 2))); for (const s of [-1, 0, 1]) this.vert(add(add(add(root, d, len * t), sd, s * wd * 0.5), n, curve * len * t * t + (s ? 0 : w * 0.07)), norm(add(n, sd, s * 0.35)), col(t, s), mat, b, 0, lerp(0.75, 1, t), d, [t, s, w / len, 1]); }
     for (let k = 0; k < segs; k++) for (const o of [0, 1]) { const a = s0 + k * 3 + o; this.exI.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }
   }
   /** Cupped ear: base point, axis to the tip, direction it opens to; half width w. round 1 = disc, 0 = pointed. Furred outside, short hair or skin inside. */

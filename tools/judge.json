@@ -161,5 +161,12 @@
   ],
   "buffalo": [ 4, 5, 6, 0
   ]
+ },
+ "wrapper": {
+  "model": "sonnet, three fresh general-purpose agents per batch, at most 12 bodies per batch",
+  "before": "You are a strict wildlife photo editor. Look at pictures only. Read no other files and change nothing except the one result file named at the end.",
+  "after": "For each item below, open ALL its image files with the Read tool (computer pictures and real photos), then judge. Do not guess without opening them.",
+  "files": "shots/judge/<body>-1.jpg, -2.jpg beside refs/sheets/<body>.jpg; young bodies: say that the photos show adults",
+  "answer": "[{\"id\":\"...\",\"score\":n,\"faults\":[\"worst\",\"second\",\"third\"]}] ; the median of the three counts"
  }
 }

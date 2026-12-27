@@ -26,7 +26,7 @@ export class AnimalView {
   /** Builds every body in the workers. */
   async load(pool: Pool, progress: (f: number) => void) {
     const list = new Map<string, [string, boolean]>(); for (const s of SPECIES) if (s.id !== 'frog') { list.set(bodyKey(s.body, false, 9), [s.body, false]); if (s.kids) list.set(bodyKey(s.young, true, 9), [s.young, true]); } for (const f of ['dartfrog', 'dartfrog2', 'greenfrog', 'brownfrog', 'hands']) if (DEFS[f]) list.set(f + '9', [f, false]);
-    let n = 0; const all = [...list.values()], total = all.length * 3; await Promise.all(all.flatMap(([b, y]) => LOD.map((l, i) => pool.run<BodyMesh>('body', [b, y, l], i === 0 ? 40 : 30).then((m) => { this.gfx.add(bodyKey(b, y, i), m); this.joints.set(b + (y ? '~' : ''), m); progress(++n / total); }))));
+    let n = 0; const all = [...list.values()], total = all.length * 3; await Promise.all(all.flatMap(([b, y]) => LOD.map((l, i) => pool.run<BodyMesh>('body', [b, y, l], i === 0 ? 40 : 30).then((m) => { this.gfx.add(bodyKey(b, y, i), m); this.joints.set(b + (y ? '~' : ''), { joints: m.joints, meta: m.meta }); progress(++n / total); }))));
   }
   update(sim: Sim, alpha: number, dt: number, px: number, py: number, pz: number, shift: [number, number]) {
     this.frame++; const e = this.e, g = this.gfx, F = sim.fauna; g.begin(shift[0], shift[1]); this.drawn = 0; const now = F.time + alpha, bend: [number, number, number, number, number][] = [];
