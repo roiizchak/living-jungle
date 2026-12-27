@@ -1,10 +1,35 @@
 # PROGRESS
 
-Current stage: **build 2 (`JUNGLE_PROMPT_2.md`), before Part 1** (2026-12-27). The fixed test and the "before" values are done. No body, map or sound is changed yet. The first build (nine stages, 2026-12-26) is complete; its notes start at "Design".
+Current stage: **build 2 (`JUNGLE_PROMPT_2.md`), before Part 1** (2026-12-27). The fixed test and the "before" values and scores are done. The first build (nine stages, 2026-12-26) is complete; its notes start at "Design".
 
 ## Build 2: more real, more alive
 
-**Blocked (2026-12-27):** the auto mode check refused the search for real photos on Wikimedia Commons, two times. Without photos the judges cannot compare, so there are no scores yet. Next step: get Roi's OK, fetch photos into the git-ignored folder `refs/`, score the pictures in `shots/before`, then start Part 1.
+**Real photos:** `node tools/refs.mjs name="search words"` gets them from Wikimedia Commons into `refs/photos` (Roi allowed this on 2026-12-27; git-ignored, with credits). The four chosen photos per species are listed in `tools/judge.json`; `refs/sheets/<name>.jpg` shows them side by side.
+
+**Scores** (median of three fresh judges, 1-10). Before = the state of 2026-12-26:
+
+| Body | Before | Now | | Body | Before | Now |
+|---|---|---|---|---|---|---|
+| jaguar | 4 | | | dartfrog | 3 | |
+| spider | 4 | | | dartfrog2 | 3 | |
+| capybara | 5 | | | greenfrog | 3 | |
+| tapir | 5 | | | brownfrog | 3 | |
+| macaw | 3 | | | jaguar~ | 4 | |
+| gorilla | 5 | | | spider~ | 5 | |
+| elephant | 3 | | | capybara~ | 4 | |
+| croc | 4 | | | tapirYoung~ | 4 | |
+| leopard | 4 | | | gorilla~ | 5 | |
+| hog | 3 | | | elephant~ | 3 | |
+| parrot | 3 | | | leopard~ | 3 | |
+| viper | 3 | | | hogYoung~ | 2 | |
+| tiger | 4 | | | tiger~ | 3 | |
+| macaque | 4 | | | macaque~ | 3 | |
+| deer | 5 | | | deer~ | 4 | |
+| bear | 4 | | | bear~ | 5 | |
+| hornbill | 3 | | | waterfall | 5 | |
+| cobra | 4 | | |  |  | |
+
+(`~` = young.) Cliffs are scored as soon as their photos are here. Faults that nearly every judge named: eyes stuck on the head, cracked-tile skin, flat polygon ears, sausage torso on stick legs, felt instead of hair, wings and feathers as cards.
 
 **The fixed test** (cameras, light, judge text: `tools/judge.json`; do not change them any more):
 - `node tools/judge.mjs all` (or `hog,cobra,tiger~`; `~` = young): per body `shots/judge/<body>-1.jpg` (side, front, three-quarter, moving) and `-2.jpg` (face at real pixel size). The clock runs in fixed steps (`?stage&fixed`, `J.fix = n`), so a picture repeats. Trees cast no shadow there (`open`), so light does not depend on the map.
@@ -25,7 +50,7 @@ Butterflies and fish are only decoration today and are not counted.
 
 **Plan for the method:** outlines from cross-sections traced from photos, muscles on top; strands and feathers as real geometry from roots on the skin, fewer and wider with distance; eyes with cornea and sculpted lids; scale rows from body coordinates. Check `MAXD = 420` in `creatures.ts`: 12 slots per body, so about 35 bodies fit.
 
-## First build: stage
+## First build (2026-12-26)
 
 Start: `npm start` (builds, serves on http://localhost:5180 and opens the browser).
 

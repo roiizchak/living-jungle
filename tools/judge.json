@@ -98,5 +98,68 @@
   "cliff": { "far": { "down": 14, "across": 16, "up": 1.7, "to": [ 0, 17, 0.4 ] }, "near": { "down": 12, "across": 10, "up": 1.7, "to": [ 0, 12, 0.3 ] }, "along": { "down": 15, "across": -5, "up": 1.7, "to": [ 0, -12, 0.4 ] }, "edge": { "down": 2.5, "across": 9, "up": 3, "top": 1, "to": [ 0, 17, 0.8 ] }
   },
   "judge": "You see four pictures of one place, made by a computer, and real photos of the same kind of place. Give one score from 1 to 10 for how real the %s looks. 5 = clearly a game. 8 = at first look it could be a frame from a nature film; you must search for the faults. 10 = you cannot tell it from the photo. Then name the three worst faults, the worst first, in one short line each."
+ },
+ "photos": {
+  "note": "refs/photos/<name>/<n>.jpg used in refs/sheets/<name>.jpg",
+  "jaguar": [ 4, 1, 6, 5
+  ],
+  "spider": [ 2, 0, 4, 8
+  ],
+  "tapir": [ 3, 5, 6, 1
+  ],
+  "macaw": [ 5, 1, 8, 9
+  ],
+  "croc": [ 3, 2, 8, 9
+  ],
+  "leopard": [ 6, 7, 8, 5
+  ],
+  "hog": [ 0, 3, 8, 6
+  ],
+  "parrot": [ 9, 3, 8, 7
+  ],
+  "viper": [ 2, 4, 7, 6
+  ],
+  "tiger": [ 4, 8, 6, 9
+  ],
+  "macaque": [ 5, 1, 3, 0
+  ],
+  "deer": [ 7, 0, 3, 8
+  ],
+  "bear": [ 4, 3, 8, 1
+  ],
+  "cobra": [ 9, 1, 3, 2
+  ],
+  "dartfrog2": [ 0, 1, 7, 2
+  ],
+  "greenfrog": [ 0, 6, 8, 5
+  ],
+  "brownfrog": [ 2, 5, 6, 4
+  ],
+  "capybara": [ 5, 0, 4, 8
+  ],
+  "gorilla": [ 4, 2, 6, 1
+  ],
+  "elephant": [ 0, 5, 6, 8
+  ],
+  "hornbill": [ 0, 1, 7, 9
+  ],
+  "dartfrog": [ 0, 1, 4, 8
+  ],
+  "waterfall": [ 1, 8, 5, 9
+  ],
+  "dolphin": [ 3, 4, 7, 9
+  ],
+  "otter": [ 0, 3, 6, 8
+  ],
+  "hippo": [ 3, 2, 7, 6
+  ],
+  "sloth": [ 1, 0, 5, 4
+  ],
+  "chimp": [ 4, 1, 7, 6
+  ],
+  "orang": [ 3, 6, 0, 5
+  ],
+  "buffalo": [ 4, 5, 6, 0
+  ]
  }
 }
