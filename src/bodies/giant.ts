@@ -17,18 +17,19 @@ function pillar(b: Body, bone: string, r: number, nails: number) {
 
 /** Forest elephant ear: a thin sheet that grows from a slanting root on the head. Soft ribs run out from the root, the free edge is wavy, the top rim folds over. pts = [backwards, up] in shoulder heights. */
 function earSheet(b: Body, S: 'R' | 'L', q: number, root: [V3, V3], pts: number[][], k: number, out: V3, col: (r: number, t: number, front: boolean, rib: number) => RGB, seed: number) {
-  const bone = b.id('ear' + S), A = 40, B = 64, bk = norm(out), n = norm(cross([0, 1, 0], bk)), nn: V3 = n[0] * q < 0 ? [-n[0], -n[1], -n[2]] : n, rr = rng(seed), ph = [rr() * 6, rr() * 6, rr() * 6], O = root[0];
+  const bone = b.id('ear' + S), A = 36, B = 144, bk = norm(out), n = norm(cross([0, 1, 0], bk)), nn: V3 = n[0] * q < 0 ? [-n[0], -n[1], -n[2]] : n, rr = rng(seed), ph = [rr() * 6, rr() * 6, rr() * 6], O = root[0];
+  const ribs = (r: number, t: number) => 0.55 * Math.sin(t * 58 + ph[0] + Math.sin(t * 11 + ph[1]) * 2 + Math.sin(r * 4 + ph[2])) + 0.45 * Math.sin(t * 121 + ph[1] + Math.sin(t * 17 + ph[0]) * 2.2 + r * 2.5);
   const at = (i: number, j: number): V3 => {
-    const r = i / A, t = j / B, e = curve(pts, t), rt = mixV(root[0], root[1], smooth(0, 1, t) * 0.5 + t * 0.5), E = add(add(O, bk, e[0] * k), [0, 1, 0], e[1] * k), p = mixV(rt, E, r), rib = Math.sin(t * 34 + ph[0] + Math.sin(t * 9 + ph[1]) * 1.4);
+    const r = i / A, t = j / B, e = curve(pts, t), rt = mixV(root[0], root[1], smooth(0, 1, t) * 0.5 + t * 0.5), E = add(add(O, bk, e[0] * k), [0, 1, 0], e[1] * k), p = mixV(rt, E, r), rib = ribs(r, t);
     // hollow behind the root, then the sheet swings back; ripples grow towards the edge; the top rim rolls inwards
-    const d = 0.05 * Math.sin(Math.PI * Math.pow(r, 0.7)) * lerp(0.35, 1, smooth(0.1, 0.5, t)) + 0.0055 * rib * smooth(0.15, 0.55, r) * smooth(1.05, 0.8, r) + 0.019 * r * r * r * Math.sin(t * 21 + ph[2]) + 0.006 * r * r * r * Math.sin(t * 47 + ph[1]) - 0.05 * smooth(0.78, 1, r) * smooth(0.42, 0.1, t) + 0.03 * r * r * smooth(0.6, 1, t);
+    const d = 0.05 * Math.sin(Math.PI * Math.pow(r, 0.7)) * lerp(0.35, 1, smooth(0.1, 0.5, t)) + 0.0042 * rib * smooth(0.15, 0.55, r) * smooth(1.05, 0.8, r) + 0.028 * r * r * r * Math.sin(t * 21 + ph[2]) + 0.012 * r * r * r * Math.sin(t * 47 + ph[1]) - 0.05 * smooth(0.78, 1, r) * smooth(0.42, 0.1, t) + 0.03 * r * r * smooth(0.6, 1, t);
     return add(p, nn, d * k);
   };
   for (const side of [1, -1]) {
     const s0 = b.ex.length, P: V3[] = []; for (let i = 0; i <= A; i++) for (let j = 0; j <= B; j++) { const r = i / A; P.push(add(at(i, j), nn, side < 0 ? -(0.012 * (1 - r) + 0.0045) * k * Math.sqrt(Math.max(0, 1 - Math.pow(r, 12))) : 0)); }
     const g = (i: number, j: number) => P[clamp(i, 0, A) * (B + 1) + clamp(j, 0, B)];
     for (let i = 0; i <= A; i++) for (let j = 0; j <= B; j++) { const r = i / A, t = j / B; let m = norm(cross(sub(g(i + 1, j), g(i - 1, j)), sub(g(i, j + 1), g(i, j - 1)))); if (!Number.isFinite(m[0]) || Math.hypot(...m) < 0.5) m = nn; if (dot(m, nn) * side < 0) m = [-m[0], -m[1], -m[2]];
-      const rib = Math.sin(t * 34 + ph[0] + Math.sin(t * 9 + ph[1]) * 1.4); b.vert(g(i, j), m, col(r, t, side > 0, rib), M.skin, bone, 0, lerp(0.5, 1, smooth(0, 0.25, r)), bk, [-0.72, 0, 0, 0.8]); }
+      const rib = ribs(r, t); b.vert(g(i, j), m, col(r, t, side > 0, rib), M.skin, bone, 0, lerp(0.5, 1, smooth(0, 0.25, r)), bk, [-0.72, 0, 0, 0.8]); }
     for (let i = 0; i < A; i++) for (let j = 0; j < B; j++) { const a = s0 + i * (B + 1) + j; b.exI.push(a, a + 1, a + B + 1, a + 1, a + B + 2, a + B + 1); }
   }
 }
@@ -68,7 +69,7 @@ function elephant(y: boolean): Body {
     // ear and the thick ridge it grows from
     const r0 = H((y ? 0.125 : 0.125) * q, y ? 0.13 : 0.17, y ? 0.045 : 0.0), r1 = H((y ? 0.135 : 0.138) * q, y ? -0.15 : -0.17, y ? 0.09 : 0.12); b.cone('head', add(r0, [0, -0.02 * S, 0]), add(r1, [0, 0.03 * S, 0]), 0.026 * S, 0.018 * S, { k: 0.04 * S });
     b.j('ear' + Q, 'head', mixV(r0, r1, 0.5)); const w = y ? 0.95 : 1.08, pts = [[0.0, 0.0], [0.06, 0.03], [0.14, 0.035], [0.225, 0.0], [0.285, -0.075], [0.305, -0.17], [0.285, -0.26], [0.225, -0.335], [0.14, -0.385], [0.04, -0.425], [-0.05, -0.45], [-0.105, -0.445], [-0.125, -0.4], [-0.12, -0.345]].map(([a, u]) => [a * w, u * w * (y ? 0.92 : 0.98)]);
-    earSheet(b, Q, q, [r0, r1], pts, S, [0.62 * q, 0, -0.78], (r, t, front, rib) => { const e = smooth(0.8, 1, r); let c = mix(front ? mix(grey, tan, 0.35) : grey, pink, front ? 0.22 * r : 0.05); c = mix(c, dark, 0.35 * smooth(0.4, 1, -rib) * smooth(0.1, 0.5, r)); void t; return mix(c, pink, 0.25 * e); }, 5 + (q > 0 ? 1 : 2));
+    earSheet(b, Q, q, [r0, r1], pts, S, [0.74 * q, 0, -0.67], (r, t, front, rib) => { const e = smooth(0.8, 1, r); let c = mix(front ? mix(grey, tan, 0.35) : grey, pink, front ? 0.22 * r : 0.05); c = mix(c, dark, 0.5 * smooth(0.0, 0.8, -rib) * smooth(0.1, 0.5, r)); void t; return mix(c, pink, 0.25 * e); }, 5 + (q > 0 ? 1 : 2));
   });
   sight(b, H(E[0], E[1], E[2]), D(0.88, 0.02, 0.47), (y ? 0.0135 : 0.0095) * S, { iris: [0.1, 0.055, 0.025], lid: mix(grey, dark, 0.5), open: [0.42, 0.42], irisR: 0.8, tilt: -0.12, deep: 0.35, wide: 1.2 });
   b.fine = [{ axis: 2, from: hj[2] + (y ? 0.1 : 0.16) * S, to: 9, k: 0.42 }, { axis: 1, from: 0, to: 0.07 * S, k: 0.55 }];

@@ -11,6 +11,15 @@ const grain = (p: V3) => { const s = Math.sin(p[0] * 9127.1 + p[1] * 3111.7 + p[
 /** Distance to the nearest eye in eye radii. */
 const eyeDist = (b: Body, p: V3) => Math.min(9, ...b.eyes.map((e) => Math.hypot(p[0] - e.pos[0], p[1] - e.pos[1], p[2] - e.pos[2]) / e.r));
 export const FURRY: Record<string, Def> = {};
+/** Bare skin laid over the body as its own fine sheet, so its edge is a clean curve and not a row of grid cells. c = middle, d = outwards, rx / ry = half sizes, edge = outline at an angle, col = colour at (right, up) in half sizes. */
+function leather(b: Body, bone: string, c: V3, d: V3, rx: number, ry: number, mat: number, edge: (a: number) => number, col: (u: number, v: number) => RGB, scale = 0.4) {
+  const K = 26, N = 56, s0 = b.ex.length, id = b.id(bone), z = norm3(d), y0 = norm3([0 - z[0] * z[1], 1 - z[1] * z[1], 0 - z[2] * z[1]]), e = 0.0008, R = Math.max(rx, ry);
+  for (let k = 0; k <= K; k++) for (let i = 0; i <= N; i++) {
+    const a = (i / N) * 6.28318, t = k / K, u = Math.cos(a) * edge(a) * t, v = Math.sin(a) * edge(a) * t, q: V3 = [c[0] + (y0[1] * z[2] - y0[2] * z[1]) * u * rx + y0[0] * v * ry + z[0] * R * 1.6, c[1] + (y0[2] * z[0] - y0[0] * z[2]) * u * rx + y0[1] * v * ry + z[1] * R * 1.6, c[2] + (y0[0] * z[1] - y0[1] * z[0]) * u * rx + y0[2] * v * ry + z[2] * R * 1.6];
+    const p = b.hit(q, [-z[0], -z[1], -z[2]], R * 4), g = (x: V3) => b.dist(add(p, x, e)) - b.dist(add(p, x, -e)), n = norm3([g([1, 0, 0]), g([0, 1, 0]), g([0, 0, 1])]); b.vert(add(p, n, 0.0009 * (1 - 2.2 * smooth(0.86, 1, t))), n, col(u, v), mat, id, 0, 1, [0, -1, 0], [0, 0, 0, scale]);
+  }
+  for (let k = 0; k < K; k++) for (let i = 0; i < N; i++) { const a = s0 + k * (N + 1) + i; b.exI.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); }
+}
 
 /** Bear foot, flat on the ground: heel pad, five toes in an arc, long hooked claws. turn = how far it points inwards. */
 function bearFoot(b: Body, bone: string, r: number, q: number, o: { claw: number; heel: number; turn: number }) {
@@ -41,21 +50,22 @@ function bear(y: boolean): Body {
     b.ell('head', H(0.25 * q, -0.07, 0.16), R(0.18, 0.25, 0.25), T(), { k }); b.ell('head', H(0.27 * q, 0.03, 0.4), R(0.1, 0.09, 0.17), T(0.1, q * -0.5, 0), { k }); b.ell('head', H(0.15 * q, 0.225, 0.5), R(0.1, 0.035, 0.1), T(0.6, q * 0.3, q * -0.25), { k: k * 1.4 }); b.ell('head', H(0.075 * q, -0.09, Z(0.79)), R(0.085, 0.085, 0.15), T(0.05, q * 0.1, 0), { k: k * 0.7 });
     b.j('ear' + N, 'head', H(0.33 * q, 0.2, 0.03)); b.ell('ear' + N, H(0.345 * q, 0.19, 0.02), R(0.09, 0.085, 0.07), T(0, 0, q * -0.6), { k: k * 1.2 });
     b.ear('ear' + N, H(0.335 * q, 0.175, 0.02), [0.8 * q, 0.6, -0.16], [0.45 * q, -0.05, 0.88], (y ? 0.24 : 0.185) * L, (y ? 0.125 : 0.1) * L, black, mix(brown, [0.1, 0.065, 0.05], 0.4), 1, 0.6, undefined, { fur: 0.007 * f, bend: 0.05 });
-    for (let i = 0; i < 260; i++) { const u = r() * 2 - 1, v = r(); b.strand('ear' + N, H((0.345 + 0.07 * u + 0.08 * v) * q, 0.21 + 0.1 * v - 0.05 * u, 0.055), [(0.72 - 0.5 * u) * q, 0.68 + 0.5 * u, 0.3], (0.03 + 0.03 * r()) * L, 0.0006 * f, black, 0.35, 0.3 * u); }
+    for (let i = 0; i < 260; i++) { const u = r() * 2 - 1, v = r(); b.strand('ear' + N, H((0.345 + 0.07 * u + 0.08 * v) * q, 0.19 + 0.04 * v - 0.05 * u, 0.055), [(0.72 - 0.5 * u) * q, 0.4 + 0.5 * u, 0.3], (0.03 + 0.03 * r()) * L, 0.0006 * f, black, 0.35, 0.3 * u); }
     for (let i = 0; i < 16; i++) { const row = i % 3, u = Math.floor(i / 3) / 5; b.strand('head', H((0.13 + 0.04 * (1 - u)) * q, -0.07 - row * 0.035, Z(0.9 - u * 0.2)), [0.9 * q, -0.25 - row * 0.12, 0.1 - u * 0.5], (0.12 + 0.1 * r()) * L, 0.00045, [0.5, 0.42, 0.33], 0.2, 0.15); }
-    b.tube('head', [H(0.075 * q, -0.1, Z(0.84)), H(0.077 * q, -0.17, Z(0.85)), H(0.073 * q, -0.21, Z(0.835))], [0.024 * L, 0.019 * L, 0.004 * L], [0.78, 0.72, 0.58], M.horn, 8);
+    b.tube('head', [H(0.075 * q, -0.1, Z(0.84)), H(0.077 * q, -0.15, Z(0.85)), H(0.073 * q, -0.18, Z(0.835))], [0.024 * L, 0.019 * L, 0.004 * L], [0.78, 0.72, 0.58], M.horn, 8);
   });
   // nose leather: wide and blunt, with a groove down to the lip
-  b.ell('head', H(0, 0.066, Z(0.935)), R(0.07, 0.03, 0.045), T(0.35, 0, 0), { k: 0.014 * L, mat: M.wet, col: [0.066, 0.047, 0.043], fur: 0 }); b.ell('head', H(0, 0.018, Z(0.962)), R(0.066, 0.05, 0.034), T(0.05, 0, 0), { k: 0.014 * L, mat: M.wet, col: [0.066, 0.047, 0.043], fur: 0 }); b.cone('head', H(0, -0.045, Z(1.0)), H(0, -0.15, Z(0.985)), 0.006 * L, 0.008 * L, { cut: true, k: 0.012 * L, col: [0.06, 0.04, 0.035] }); b.both((q) => { b.ell('head', H(0.031 * q, 0.012, Z(0.995)), R(0.018, 0.021, 0.03), T(0, q * 0.4, q * 0.5), { cut: true, k: 0.012 * L, col: [0.012, 0.008, 0.008] }); b.ell('head', H(0.058 * q, 0.004, Z(0.975)), R(0.022, 0.007, 0.03), T(0, q * 0.8, q * 0.5), { cut: true, k: 0.008 * L, col: [0.016, 0.01, 0.01] }); });
+  b.ell('head', H(0, 0.066, Z(0.935)), R(0.07, 0.03, 0.045), T(0.35, 0, 0), { k: 0.014 * L, fur: 0 }); b.ell('head', H(0, 0.018, Z(0.962)), R(0.066, 0.05, 0.034), T(0.05, 0, 0), { k: 0.014 * L, fur: 0 }); b.cone('head', H(0, -0.045, Z(1.0)), H(0, -0.15, Z(0.985)), 0.006 * L, 0.008 * L, { cut: true, k: 0.012 * L, col: [0.06, 0.04, 0.035] }); b.both((q) => { b.ell('head', H(0.031 * q, 0.012, Z(0.995)), R(0.018, 0.021, 0.03), T(0, q * 0.4, q * 0.5), { cut: true, k: 0.012 * L, col: [0.012, 0.008, 0.008] }); b.ell('head', H(0.058 * q, 0.004, Z(0.975)), R(0.022, 0.007, 0.03), T(0, q * 0.8, q * 0.5), { cut: true, k: 0.008 * L, col: [0.016, 0.01, 0.01] }); });
+  leather(b, 'head', H(0, 0.03, Z(0.97)), D(0, 0.3, 1), 0.084 * L, 0.075 * L, M.wet, (a) => 1 - 0.16 * Math.max(0, -Math.sin(a)) - 0.08 * Math.cos(4 * a), (u, v) => mix(mix([0.06, 0.042, 0.038], [0.13, 0.085, 0.078], smooth(0.35, -0.25, v)), [0.012, 0.008, 0.008], Math.max(smooth(1, 0.55, Math.hypot((Math.abs(u) - 0.37) / 0.22, (v + 0.12) / 0.26)), 0.8 * smooth(0.05, 0.02, Math.abs(u)) * smooth(-0.1, -0.35, v))));
   b.ell('head', H(0, -0.172, Z(0.74)), R(0.22, 0.006, 0.27), T(-0.02, 0, 0), { cut: true, k: 0.012 * L, col: [0.03, 0.018, 0.018] });
-  sight(b, H(0.155, 0.135, Z(0.6)), D(0.5, 0.14, 0.86), 0.037 * L * (y ? 1.2 : 1), { iris: [0.05, 0.026, 0.013], lid: [0.018, 0.013, 0.011], open: [0.5, 0.46], irisR: 0.88, tilt: 0.16, wide: 1.2, deep: 0.95 });
+  sight(b, H(0.155, 0.135, Z(0.6)), D(0.5, 0.14, 0.86), 0.037 * L * (y ? 1.2 : 1), { iris: [0.036, 0.019, 0.011], lid: [0.035, 0.023, 0.017], open: [0.46, 0.44], irisR: 0.95, tilt: 0.16, wide: 1.2, deep: 1.15, socket: 0.95 });
   b.fine = [{ axis: 2, from: b.at('head')[2] + 0.35 * L, to: 9, k: 0.28 }, { axis: 2, from: H(0, 0, Z(0.86))[2], to: 9, k: 0.2 }, { axis: 0, from: -0.2 * L, to: 0.2 * L, k: 0.4 }, { axis: 1, from: 0, to: 0.12 * S, k: 0.5 }, { axis: 1, from: b.at('head')[1] - 0.35 * L, to: b.at('head')[1] + 0.35 * L, k: 0.6 }];
   /** 1 on the pale muzzle, which runs up between the eyes. */
   const muzzle = (p: V3) => { const [x, u, z0] = hs.rel(p), z = z0 > 0.55 ? 0.55 + (z0 - 0.55) / ms : z0; return smooth(0.55, 0.66, z + 0.07 * smooth(0.14, 0.02, x) - 0.35 * smooth(0.13, 0.24, x) - 0.3 * smooth(0.13, 0.26, u)); };
   b.paint = (p, n, bone) => {
     const g = grain(p);
     if (HEAD.test(bone)) {
-      const m = muzzle(p), [x, u, z] = hs.rel(p); let c = mix(black, brown, 0.35 + 0.65 * smooth(0.2, 0.5, z)); c = mix(c, rust, 0.85 * smooth(0.05, 0.4, m) * smooth(-0.1, 0.05, u)); c = mix(c, mix(tan, pale, smooth(0.65, 0.9, z)), smooth(0.35, 0.8, m)); c = mix(c, [c[0] * 0.7, c[1] * 0.66, c[2] * 0.62], g * 0.6); c = mix(c, [0.05, 0.034, 0.028], 0.85 * smooth(0.115, 0.075, Math.hypot(x, (u - 0.03) * 1.1, (z - 0.97) * 0.6)));
+      const m = muzzle(p) + (g - 0.5) * 0.28, [x, u, z] = hs.rel(p); let c = mix(black, brown, 0.35 + 0.65 * smooth(0.2, 0.5, z)); c = mix(c, rust, 0.85 * smooth(0.05, 0.4, m) * smooth(-0.1, 0.05, u)); c = mix(c, mix(tan, pale, smooth(0.65, 0.9, z)), smooth(0.35, 0.8, m)); c = mix(c, [c[0] * 0.7, c[1] * 0.66, c[2] * 0.62], g * 0.6); c = mix(c, [0.05, 0.034, 0.028], 0.85 * smooth(0.115, 0.075, Math.hypot(x, (u - 0.03) * 1.1, (z - 0.97) * 0.6)));
       c = mix(c, [0.035, 0.024, 0.02], smooth(1.75, 1.2, eyeDist(b, p))); return mix(c, [0.04, 0.026, 0.024], 0.8 * smooth(0.016, 0.006, Math.abs(u + 0.172 - (Z(z) - 0.74) * 0.02)) * smooth(0.5, 0.62, z) * (x < 0.3 ? 1 : 0));
     }
     const x = Math.abs(p[0]) / S, u = p[1] / S, z = p[2] / S, c = mix(black, brown, 0.35 * g + (LEGS.test(bone) ? 0.35 * smooth(0.25, 0.05, u) : 0));
@@ -85,16 +95,16 @@ function capybara(y: boolean): Body {
     trunk: [['hips', -0.66, 0.8, 0.5, 0.12], ['hips', -0.56, 0.95, 0.43, 0.2], ['hips', -0.4, 1.05, 0.395, 0.25], ['spine', -0.18, 1.095, 0.36, 0.28], ['spine', 0.08, 1.075, 0.345, 0.285], ['chest', 0.3, 1.02, 0.35, 0.26], ['chest', 0.48, 0.985, 0.4, 0.225], ['neck1', 0.64, 0.97, 0.48, 0.195], ['neck2', 0.78, 0.985, 0.56, 0.175], ['head', 0.9, 1.0, 0.62, 0.16]], neck: [0.76, 0.6], head: [0.84, 0.86],
     fore: [0.2, 0.13, 0.085 * leg, 0.068 * leg, 0.052 * leg, 0.055 * leg], hind: [0.19, 0.125, 0.09 * leg, 0.056 * leg, 0.058 * leg], stance: 0.155, hstance: 0.16, fy: [0.36, 0.125, 0.045], hy: [0.4, 0.22, 0.045], fz: [0.07, -0.045, -0.01, 0.02], hz: [0.13, -0.11, -0.03],
     tail: { n: 1, y: 0.66, z: -0.7, len: 0.02, r0: 0.012, r1: 0.01, dir: [0, -0.5, -1] } });
-  const red: RGB = [0.185, 0.075, 0.034], dkb: RGB = [0.065, 0.034, 0.02], hay: RGB = [0.33, 0.2, 0.1], slate: RGB = [0.085, 0.07, 0.062], ash: RGB = [0.3, 0.23, 0.16];
+  const red: RGB = y ? [0.175, 0.095, 0.05] : [0.18, 0.076, 0.035], dkb: RGB = [0.065, 0.034, 0.02], hay: RGB = [0.33, 0.2, 0.1], slate: RGB = [0.085, 0.07, 0.062], ash: RGB = [0.3, 0.23, 0.16];
   b.both((q, N) => { webFoot(b, 'toe' + N, 0.075 * S * leg, q, 4, 1.15, slate); webFoot(b, 'pto' + N, 0.075 * S * leg, q, 3, 1.5, slate); });
   const L = 0.52 * S * (y ? 1.14 : 1), ms = y ? 0.84 : 1, Z = (z: number) => (z > 0.5 ? 0.5 + (z - 0.5) * ms : z), hs = headSpace([0, b.at('head')[1], b.at('head')[2] + 0.02 * S], L, 0.12), { H, R, T, D } = hs, k = 0.07 * L, sec = (z: number, t: number, bt: number, w: number, n = 2.6, bone = 'head') => hs.sec(Z(z), t, bt, w, n, bone);
-  b.loft(-0.12, [sec(-0.08, 0.27, -0.33, 0.25), sec(0.1, 0.31, -0.32, 0.285), sec(0.3, 0.325, -0.3, 0.28), sec(0.5, 0.315, -0.285, 0.245), sec(0.66, 0.295, -0.28, 0.215, 2.7), sec(0.8, 0.26, -0.275, 0.2, 2.8), sec(0.9, 0.21, -0.265, 0.185, 2.8), sec(0.955, 0.155, -0.24, 0.165, 2.6)], 0.1 * L, 0.055 * L, { k: k * 1.5 });
+  b.loft(-0.12, [sec(-0.08, 0.27, -0.33, 0.25), sec(0.1, 0.31, -0.32, 0.285), sec(0.3, 0.325, -0.35, 0.28), sec(0.5, 0.315, -0.355, 0.245), sec(0.66, 0.295, -0.34, 0.215, 2.7), sec(0.8, 0.26, -0.305, 0.2, 2.8), sec(0.9, 0.21, -0.27, 0.185, 2.8), sec(0.955, 0.155, -0.24, 0.165, 2.6)], 0.1 * L, 0.055 * L, { k: k * 1.5 });
   b.j('jaw', 'head', H(0, -0.12, 0.15)); b.j('mouth', 'head', H(0, -0.26, Z(0.93)));
-  b.loft(-0.12, [sec(0.06, -0.1, -0.4, 0.22, 2.3, 'jaw'), sec(0.3, -0.12, -0.41, 0.2, 2.3, 'jaw'), sec(0.55, -0.14, -0.4, 0.165, 2.4, 'jaw'), sec(0.74, -0.16, -0.38, 0.13, 2.4, 'jaw'), sec(0.86, -0.18, -0.35, 0.095, 2.3, 'jaw')], 0.1 * L, 0.05 * L, { k: 0.018 * L });
+  b.loft(-0.12, [sec(0.06, -0.1, -0.4, 0.22, 2.3, 'jaw'), sec(0.3, -0.12, -0.41, 0.2, 2.3, 'jaw'), sec(0.55, -0.14, -0.4, 0.165, 2.4, 'jaw'), sec(0.74, -0.16, -0.38, 0.13, 2.4, 'jaw'), sec(0.86, -0.18, -0.35, 0.095, 2.3, 'jaw')], 0.1 * L, 0.05 * L, { k: 0.03 * L });
   const r = rng(23);
   b.both((q, N) => {
     // chewing muscle, brow ridge, swollen upper lip
-    b.ell('head', H(0.17 * q, -0.1, 0.25), R(0.13, 0.23, 0.24), T(), { k: k * 1.3 }); b.ell('head', H(0.185 * q, 0.27, 0.45), R(0.06, 0.05, 0.13), T(0.05, q * 0.1, 0), { k: k * 0.9 }); b.ell('head', H(0.085 * q, -0.1, Z(0.86)), R(0.105, 0.14, 0.12), T(0.1, q * 0.1, 0), { k: k * 0.8 });
+    b.ell('head', H(0.17 * q, -0.1, 0.25), R(0.13, 0.23, 0.24), T(), { k: k * 1.3 }); b.ell('head', H(0.185 * q, 0.27, 0.45), R(0.06, 0.042, 0.13), T(0.05, q * 0.1, 0), { k: k * 1.4 }); b.ell('head', H(0.085 * q, -0.1, Z(0.86)), R(0.105, 0.14, 0.12), T(0.1, q * 0.1, 0), { k: k * 0.8 });
     const e0 = H(0.2 * q, 0.28, 0.1); b.j('ear' + N, 'head', e0); b.ell('ear' + N, H(0.2 * q, 0.275, 0.09), R(0.07, 0.06, 0.07), T(), { k });
     b.ear('ear' + N, H(0.2 * q, 0.27, 0.09), [0.4 * q, 0.9, -0.22], [0.75 * q, -0.1, 0.62], (y ? 0.23 : 0.2) * L, (y ? 0.115 : 0.1) * L, mix(dkb, slate, 0.4), mix(slate, [0.16, 0.1, 0.075], 0.6), 0.9, 0.75, undefined, { fur: 0.004 * f, bend: 0.25 });
     for (let i = 0; i < 90; i++) { const u = r() * 2 - 1, v = r(); b.strand('ear' + N, H((0.2 + 0.05 * u + 0.03 * v) * q, 0.29 + 0.07 * v, 0.09 + 0.05 * u), [(0.5 + 0.3 * u) * q, 0.8, 0.3 * u], (0.02 + 0.03 * r()) * L, 0.0006 * f, mix(dkb, hay, r() * 0.8), 0.3, 0.2 * u); }
@@ -104,10 +114,11 @@ function capybara(y: boolean): Body {
     b.ell('head', H(0.06 * q, -0.283, Z(0.89)), R(0.085, 0.005, 0.1), T(0.02, q * -0.2, q * 0.15), { cut: true, k: 0.01 * L, col: [0.03, 0.018, 0.016] });
   });
   b.cone('head', H(0, 0.02, Z(1.022)), H(0, -0.29, Z(0.985)), 0.005 * L, 0.012 * L, { cut: true, k: 0.018 * L, col: [0.05, 0.036, 0.03] });
-  sight(b, H(0.23, 0.2, 0.47), D(0.93, 0.22, 0.32), 0.056 * L * (y ? 1.22 : 1), { deep: 0.8, iris: [0.028, 0.015, 0.009], lid: [0.03, 0.022, 0.018], open: [0.34, 0.4], irisR: 0.96, tilt: 0.24, wide: 1.3, socket: 0.95 });
+  leather(b, 'head', H(0, 0.06, Z(0.97)), D(0, 0.35, 1), 0.128 * L, 0.088 * L, M.skin, (a) => 1 + 0.1 * Math.cos(2 * a) - 0.12 * Math.max(0, -Math.sin(a)) + 0.02 * Math.sin(9 * a), (u, v) => mix(mix(slate, [0.04, 0.033, 0.03], 0.75), [0.01, 0.007, 0.007], smooth(1, 0.5, Math.hypot((Math.abs(u) - 0.6 + (v - 0.1) * 0.25) / 0.15, (v - 0.1) / 0.4))));
+  sight(b, H(0.23, 0.2, 0.47), D(0.93, 0.22, 0.32), 0.056 * L * (y ? 1.22 : 1), { deep: 1.0, iris: [0.028, 0.015, 0.009], lid: [0.05, 0.032, 0.022], open: [0.36, 0.42], irisR: 0.96, tilt: 0.24, wide: 1.3, socket: 0.95 });
   b.fine = [{ axis: 2, from: b.at('head')[2] + 0.3 * L, to: 9, k: 0.33 }, { axis: 0, from: -0.25 * L, to: 0.25 * L, k: 0.55 }, { axis: 1, from: 0, to: 0.08 * S, k: 0.42 }];
   /** 1 on the nearly naked dark skin round the nostrils and on top of the snout. */
-  const bare = (p: V3) => { const [x, u, z0] = hs.rel(p), z = z0 > 0.5 ? 0.5 + (z0 - 0.5) / ms : z0; return Math.max(smooth(0.86, 0.97, z) * smooth(-0.06, 0.03, u), y ? 0 : 0.9 * smooth(1.05, 0.55, Math.hypot(x / 0.085, (z - 0.74) / 0.15)) * (u > 0.15 ? 1 : 0)); };
+  const bare = (p: V3) => { const [x, u, z0] = hs.rel(p), z = z0 > 0.5 ? 0.5 + (z0 - 0.5) / ms : z0; return Math.max(smooth(0.84, 0.95, z) * smooth(-0.09, 0.02, u), y ? 0 : 0.9 * smooth(1.05, 0.55, Math.hypot(x / 0.085, (z - 0.74) / 0.15)) * (u > 0.15 ? 1 : 0)); };
   b.paint = (p, n, bone) => {
     const g = grain(p), u = p[1] / S;
     if (HEAD.test(bone)) { const [x, v, z] = hs.rel(p); let c = mix(mix(red, hay, 0.45), dkb, 0.55 * g); c = mix(c, mix(ash, slate, g * 0.7), 0.75 * smooth(0.55, 0.9, z)); c = mix(c, slate, bare(p)); c = mix(c, mix(ash, [0.5, 0.42, 0.32], g), 0.6 * smooth(-0.18, -0.26, v) * smooth(0.6, 0.8, z)); const e = eyeDist(b, p); c = mix(c, hay, 0.65 * smooth(3.4, 2, e) * smooth(1.2, 1.6, e)); void x; return mix(c, [0.03, 0.022, 0.018], smooth(1.45, 1.15, e)); }
@@ -116,6 +127,6 @@ function capybara(y: boolean): Body {
   b.mark = (_p, _n, bone) => [0, 0, /^(spine|chest|hips)/.test(bone) ? 1 : 0, 0.6];
   b.coat = (p, n, bone) => { if (HEAD.test(bone)) { const [, , z] = hs.rel(p); return lerp(lerp(0.65, 0.17, smooth(0.1, 0.6, z)), 0.03, bare(p)); } const u = p[1] / S; return LEGS.test(bone) ? lerp(0.12, 0.6, smooth(0.15, 0.36, u)) : 0.95 + 0.35 * smooth(-0.6, -0.4, -Math.abs(p[2] / S)) * smooth(0.2, 0.8, n[1]) + 0.3 * smooth(0.2, -0.7, n[1]); };
   b.comb = (p, n, bone) => { if (LEGS.test(bone) || /^ear/.test(bone)) return null; if (HEAD.test(bone)) { const [x, u, z] = hs.rel(p); return norm3([Math.sign(p[0]) * 0.35 * Math.min(1, x * 10), z > 0.7 ? -0.3 : 0.1 - 0.5 * smooth(0.1, -0.2, u), -1]); } const g: V3 = [0, -0.35 - 0.75 * smooth(0.9, 0.1, Math.abs(n[1])) * smooth(1.0, 0.5, p[1] / S), -1], d = g[0] * n[0] + g[1] * n[1] + g[2] * n[2]; return norm3([g[0] - n[0] * d, g[1] - n[1] * d, g[2] - n[2] * d]); };
-  b.thick = (_p, _n, bone) => (HEAD.test(bone) ? 2 : LEGS.test(bone) ? 1.3 : 1); b.hair = { n: y ? 80000 : 90000, w: 0.0015 * (0.5 + 0.5 * f), lift: 0.17, curl: 0.12, fine: 0.4 }; void sat; void add; return b;
+  b.thick = (_p, _n, bone) => (HEAD.test(bone) ? 2 : LEGS.test(bone) ? 1.3 : 1); b.hair = { n: y ? 110000 : 126000, w: 0.00118 * (0.5 + 0.5 * f), lift: 0.17, curl: 0.12, fine: 0.4 }; void sat; void add; return b;
 }
 FURRY.capybara = { pattern: 0, dark: [0, 0, 0], gait: { spine: 0.7, bounce: 0.8, tail: { up: 0, sway: 0, droop: 0 } }, build: capybara };
