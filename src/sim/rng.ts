@@ -95,3 +95,4 @@ export class Noise2 {
     return n * 99.2;
   }
 }
+export const damp = (a: number, b: number, k: number, dt: number) => lerp(a, b, 1 - Math.exp(-k * dt));

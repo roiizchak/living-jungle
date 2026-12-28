@@ -1,11 +1,12 @@
 /** What each species is like. Sizes in metres, speeds in m/s, times in seconds. */
-export type Home = 'ground' | 'tree' | 'bird' | 'croc' | 'snake' | 'frog';
+export type Home = 'ground' | 'tree' | 'bird' | 'croc' | 'snake' | 'frog' | 'swim' | 'otter' | 'hippo' | 'turtle' | 'ape' | 'sloth' | 'wader' | 'lizard';
 export type Temper = 'shy' | 'curious' | 'bold' | 'territorial';
 export interface Sp {
   id: string; name: string; body: string; young: string; reg: [number, number, number]; home: Home; sh: number; r: number; walk: number; run: number; stamina: number;
   group: [number, number]; kids: number; /** Chance of a group per 160 m cell. */ dens: number; /** Where they like to live: distance to water. */ shore: number;
   graze: number; fruit: number; temper: Temper; flee: number; sight: number; hear: number; hits: number; /** Preferred hours: day, dusk, night activity. */ act: [number, number, number];
   prey?: string[]; scav?: string[]; swims?: boolean; wallow?: boolean; fears?: string[]; gap: number; view: number; patterns?: number;
+  /** Water animals: least depth at their home; seconds between breaths; height of the eyes above the origin when floating; eats fish. */ deep?: number; breath?: number; eyes?: number; fisher?: boolean;
 }
 const S = (id: string, name: string, o: Partial<Sp>): Sp => { const s = { id, name, body: id, young: id, reg: [0, 0, 0], home: 'ground', sh: 0.7, r: 0.35, walk: 1.1, run: 9, stamina: 8, group: [1, 1], kids: 0, dens: 0.3, shore: 40, graze: 0, fruit: 0, temper: 'shy', flee: 14, sight: 45, hear: 1, hits: 3, act: [1, 1, 0.4], gap: 30, view: 0, ...o } as Sp; s.view ||= Math.min(200, 88 + s.sh * 46); return s; };
 export const SPECIES: Sp[] = [
@@ -28,5 +29,25 @@ export const SPECIES: Sp[] = [
   S('hornbill', 'great hornbill', { reg: [0, 0, 1], home: 'bird', sh: 0.55, r: 0.2, run: 11, walk: 0.4, group: [1, 3], dens: 0.6, fruit: 1, flee: 9, temper: 'shy', hits: 1, act: [1, 0.8, 0], gap: 18, view: 170 }),
   S('cobra', 'king cobra', { reg: [0, 0, 1], home: 'snake', sh: 0.2, r: 0.35, run: 2.6, walk: 0.35, dens: 0.4, temper: 'territorial', flee: 2.4, sight: 14, hits: 2, act: [1, 1, 0.3], prey: ['frog'], gap: 40, view: 80 }),
   S('frog', 'frog', { reg: [1, 1, 1], body: 'greenfrog', young: 'greenfrog', home: 'frog', sh: 0.06, r: 0.05, run: 2.2, walk: 1.4, group: [2, 5], dens: 1.7, shore: 3, temper: 'shy', flee: 1.3, sight: 3, hits: 1, act: [0.6, 1, 1], fears: ['viper', 'cobra'], gap: 7, view: 34 }),
+  // ---- water
+  S('dolphin', 'Amazon river dolphin', { reg: [1, 0, 0], home: 'swim', sh: 0.42, r: 0.42, walk: 1.4, run: 6.5, stamina: 9, group: [2, 4], kids: 0.6, dens: 0.5, shore: -11, temper: 'curious', flee: 2.2, sight: 26, hits: 8, act: [1, 1, 0.6], deep: 1.9, breath: 28, fisher: true, swims: true, gap: 18, view: 130 }),
+  S('otter', 'giant otter', { reg: [1, 0, 0], home: 'otter', sh: 0.32, r: 0.24, walk: 1, run: 4.6, stamina: 9, group: [3, 6], kids: 0.8, dens: 0.5, shore: -4, temper: 'curious', flee: 5, sight: 45, hits: 3, act: [1, 0.8, 0.05], deep: 0.9, eyes: 0.12, fisher: true, fears: ['jaguar'], swims: true, gap: 9, view: 110 }),
+  S('arapaima', 'arapaima', { reg: [1, 0, 0], home: 'swim', sh: 0.36, r: 0.36, walk: 0.55, run: 5, stamina: 3, group: [1, 2], dens: 0.8, shore: -8, flee: 3, sight: 12, hits: 5, act: [1, 1, 0.7], deep: 1.6, breath: 70, fisher: true, swims: true, gap: 400, view: 60 }),
+  S('podocnemis', 'yellow-spotted river turtle', { reg: [1, 0, 0], home: 'turtle', sh: 0.17, r: 0.2, walk: 0.14, run: 1.1, group: [2, 5], kids: 0.4, dens: 0.9, shore: -4, flee: 7, sight: 30, hits: 3, act: [1, 0.8, 0.1], deep: 0.9, swims: true, gap: 300, view: 70 }),
+  S('hippo', 'hippopotamus', { reg: [0, 1, 0], home: 'hippo', sh: 1.42, r: 0.95, walk: 0.85, run: 6.5, group: [3, 6], kids: 0.6, dens: 0.6, shore: -5, graze: 1, temper: 'territorial', flee: 10, sight: 40, hits: 99, act: [0.4, 1, 1], deep: 1.1, eyes: 1.36, swims: true, gap: 26 }),
+  S('tigerfish', 'goliath tigerfish', { reg: [0, 1, 0], home: 'swim', sh: 0.3, r: 0.26, walk: 0.8, run: 8, stamina: 3, group: [1, 3], dens: 0.8, shore: -8, temper: 'bold', flee: 2.4, sight: 12, hits: 3, act: [1, 1, 0.6], deep: 1.6, fisher: true, swims: true, gap: 500, view: 55 }),
+  S('softshell', 'African softshell turtle', { reg: [0, 1, 0], home: 'turtle', sh: 0.2, r: 0.36, walk: 0.16, run: 1.5, group: [1, 2], kids: 0.3, dens: 0.8, shore: -4, flee: 9, sight: 32, hits: 4, act: [1, 0.8, 0.2], deep: 0.9, swims: true, gap: 300, view: 75 }),
+  S('otter2', 'smooth-coated otter', { reg: [0, 0, 1], home: 'otter', sh: 0.27, r: 0.2, walk: 1, run: 4.4, stamina: 9, group: [4, 7], kids: 0.8, dens: 0.5, shore: -4, temper: 'curious', flee: 7, sight: 45, hits: 3, act: [1, 0.9, 0.1], deep: 0.8, eyes: 0.1, fisher: true, fears: ['tiger'], swims: true, gap: 8, view: 100 }),
+  S('carp', 'giant carp', { reg: [0, 0, 1], home: 'swim', sh: 0.34, r: 0.26, walk: 0.4, run: 4, stamina: 3, group: [3, 6], dens: 0.9, shore: -7, graze: 1, flee: 3, sight: 10, hits: 3, act: [1, 1, 0.6], deep: 1.2, swims: true, gap: 500, view: 50 }),
+  S('terrapin', 'river terrapin', { reg: [0, 0, 1], home: 'turtle', sh: 0.24, r: 0.27, walk: 0.14, run: 1.1, group: [1, 4], kids: 0.4, dens: 0.9, shore: -4, flee: 7, sight: 30, hits: 4, act: [1, 0.8, 0.1], deep: 0.9, swims: true, gap: 300, view: 70 }),
+  // ---- land and trees
+  S('sloth', 'brown-throated sloth', { reg: [1, 0, 0], home: 'sloth', sh: 0.35, r: 0.22, walk: 0.07, run: 0.16, group: [1, 1], kids: 0.4, dens: 0.6, temper: 'bold', flee: 2, sight: 12, hits: 2, act: [0.6, 0.6, 0.5], gap: 150, view: 90 }),
+  S('toucan', 'toco toucan', { reg: [1, 0, 0], home: 'bird', sh: 0.42, r: 0.14, run: 10, walk: 0.4, group: [2, 4], dens: 0.7, fruit: 1, temper: 'curious', flee: 7, hits: 1, act: [1, 0.8, 0], gap: 15, view: 160 }),
+  S('okapi', 'okapi', { reg: [0, 1, 0], sh: 1.5, r: 0.48, run: 12, walk: 1, stamina: 11, group: [1, 2], kids: 0.4, dens: 0.4, shore: 30, graze: 1, fruit: 0.4, temper: 'shy', flee: 24, sight: 75, hear: 1.4, hits: 5, act: [1, 0.9, 0.3], fears: ['leopard'], gap: 120 }),
+  S('chimp', 'chimpanzee', { reg: [0, 1, 0], home: 'ape', sh: 0.72, r: 0.36, run: 8, walk: 1.1, group: [5, 8], kids: 0.7, dens: 0.4, shore: 40, graze: 0.3, fruit: 1, temper: 'curious', flee: 8, hits: 5, act: [1, 0.7, 0.05], gap: 20, view: 135 }),
+  S('orang', 'orangutan', { reg: [0, 0, 1], home: 'ape', sh: 0.75, r: 0.42, run: 3.4, walk: 0.7, group: [1, 1], kids: 0.6, dens: 0.55, shore: 40, graze: 0.2, fruit: 1, temper: 'curious', flee: 7, hits: 6, act: [1, 0.6, 0.05], gap: 90, view: 140 }),
+  S('buffalo', 'water buffalo', { reg: [0, 0, 1], sh: 1.68, r: 0.85, run: 10, walk: 0.95, group: [4, 7], kids: 0.7, dens: 0.4, shore: 8, graze: 1, temper: 'territorial', flee: 8, hits: 99, act: [0.8, 1, 0.5], wallow: true, swims: true, fears: ['tiger'], gap: 40 }),
+  S('heron', 'heron', { reg: [1, 1, 1], home: 'wader', sh: 0.85, r: 0.14, walk: 0.4, run: 9, group: [1, 2], dens: 0.75, shore: -3, flee: 13, sight: 45, hits: 1, act: [1, 1, 0.1], deep: 0.5, gap: 70, view: 150 }),
+  S('lizard', 'lizard', { reg: [1, 1, 1], home: 'lizard', sh: 0.05, r: 0.06, walk: 0.7, run: 3.6, group: [1, 3], dens: 1.8, shore: 14, flee: 3.6, sight: 8, hits: 1, act: [1, 0.4, 0], gap: 999, view: 38 }),
 ];
 export const spOf = (id: string) => SPECIES.find((s) => s.id === id)!;

@@ -62,8 +62,19 @@ Butterflies and fish are only decoration today and are not counted.
 |---|---|---|---|---|---|---|---|
 | jaguar | 4 | 4 | 5 | | | | |
 | hog | 3 | 4 | 4 | | | | |
-| cobra | 4 | 5 | 5 | | | | |
-| greenfrog | 3 | 4 | 4 | | | | |
+| cobra | 4 | 5 | 5 | 6 | | | |
+| greenfrog | 3 | 4 | 4 | 5 | | | |
+| brownfrog | 3 | 5 | | | | | |
+| dartfrog | 3 | 5 | | | | | |
+| dartfrog2 | 3 | 5 | | | | | |
+| viper | 3 | 6 | | | | | |
+| croc | 4 | 6 | | | | | |
+| bear / young | 4 / 5 | 5 / 4 | | | | | |
+| capybara / young | 5 / 4 | 6 / 5 | | | | | |
+| elephant / young | 3 / 3 | 5 / 5 | | | | | |
+| waterfall | 5 | | | | | | |
+| cliff | 4 | | | | | | |
+| wide river | (none) | 5 | | | | | |
 
 (R1 = before commit 56a05b1, R2 = commit 56a05b1.)
 
