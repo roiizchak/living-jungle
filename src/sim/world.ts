@@ -1,4 +1,5 @@
 import { Noise2, clamp, hash, hash01, lerp, sat, smooth } from './rng';
+import { buildRock, steepOf, type Rock, type Steep } from './rock';
 
 export const CHUNK = 64;
 export const REGIONS = ['amazon', 'congo', 'asia'] as const;
@@ -317,7 +318,14 @@ export class World {
   }
   setHeights(ci: number, cj: number, a: Float32Array) { this.hc.set(ci * 1048583 + cj, a); }
   /** Forget a chunk that was unloaded; without this the store grows with every chunk ever visited. */
-  dropHeights(ci: number, cj: number) { this.hc.delete(ci * 1048583 + cj); }
+  dropHeights(ci: number, cj: number) { this.hc.delete(ci * 1048583 + cj); this.rocks.delete(ci * 1048583 + cj); }
+  private steeps = new Map<number, Steep | null>();
+  /** Where steep ground is, for chunks being built (workers and tests). */
+  steep(ci: number, cj: number): Steep | null { const k = ci * 1048583 + cj; let s = this.steeps.get(k); if (s === undefined) { if (this.steeps.size > 40) this.steeps.clear(); s = steepOf(this, ci, cj); this.steeps.set(k, s); } return s; }
+  private rocks = new Map<number, Rock | null>();
+  /** Detailed rock of a chunk, if it has any and it is loaded. Without streaming (tests, tools) it is built here. */
+  rock(ci: number, cj: number): Rock | null { const k = ci * 1048583 + cj; let r = this.rocks.get(k); if (r === undefined) { if (this.points) return null; if (this.rocks.size > 60) this.rocks.clear(); r = buildRock(this, ci, cj); this.rocks.set(k, r); } return r; }
+  setRock(ci: number, cj: number, r: Rock | null) { this.rocks.set(ci * 1048583 + cj, r); }
   get heldChunks() { return this.hc.size; }
 
   /** Set on the main thread: outside the loaded chunks compute single points, because a whole chunk of heights takes ~30 ms. */

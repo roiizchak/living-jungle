@@ -1,13 +1,14 @@
 import { CHUNK, World, newGround, type Waterfall } from '../sim/world';
 import { treesOf, undergrowthOf } from '../sim/flora';
 import { sat, smooth } from '../sim/rng';
+import { buildRock } from '../sim/rock';
 
 const sn = (v: number) => Math.round(Math.max(-1, Math.min(1, v)) * 32767) & 0xffff;
 const un = (v: number) => Math.round(sat(v) * 255);
 
 /** One 64 m chunk, ready for the GPU. ground: height, normal, weights, water height (4 words per vertex). flow: shore + flow. */
 export function buildChunk(w: World, ci: number, cj: number) {
-  const N = 65, X0 = ci * CHUNK, Z0 = cj * CHUNK, H = w.heights(ci, cj), g = newGround(), W = [0, 0, 0];
+  const N = 65, X0 = ci * CHUNK, Z0 = cj * CHUNK, H = w.heights(ci, cj), g = newGround(), W = [0, 0, 0], rock = buildRock(w, ci, cj);
   const f = new Float32Array(N * N * 4), u = new Uint32Array(f.buffer), flow = new Uint32Array(N * N);
   let wet = false, lo = 1e9, hi = -1e9;
   // Heights one step outside, for border normals that match the neighbours.
@@ -18,12 +19,12 @@ export function buildChunk(w: World, ci: number, cj: number) {
     w.sample(x, z, g);
     if (i % 8 === 0 || i === 0) w.regions(x, z, W);
     const p1 = w.patch(x, z, 11, 8), p2 = w.patch(x, z, 27, 9), fo = w.forest(x, z);
-    const near = smooth(5, 0, g.shore), rock = Math.max(g.rock * smooth(-0.3, 0.3, p1 + g.rock), smooth(0.82, 0.66, ny));
-    const gravel = Math.max(smooth(0.35, -0.5, g.shore), smooth(2.2, 0.2, g.shore) * smooth(0.05, 0.4, p1)) * (1 - rock);
-    const soil = sat(near * 0.9 + smooth(0.25, 0.7, p2) * 0.8 + W[1] * 0.15) * (1 - rock) * (1 - gravel);
-    const moss = sat((smooth(0, 0.5, -p1 + p2 * 0.4) * 0.75 + (1 - fo) * 0.35 + near * 0.3)) * (1 - gravel) * (1 - rock * 0.55);
-    f[k * 4] = h; u[k * 4 + 1] = (sn(-dx * l) | (sn(-dz * l) << 16)) >>> 0;
-    u[k * 4 + 2] = (un(soil) | (un(moss) << 8) | (un(gravel) << 16) | (un(rock) << 24)) >>> 0;
+    const near = smooth(5, 0, g.shore), stone = Math.max(g.rock * smooth(-0.3, 0.3, p1 + g.rock), smooth(0.82, 0.66, ny));
+    const gravel = Math.max(smooth(0.35, -0.5, g.shore), smooth(2.2, 0.2, g.shore) * smooth(0.05, 0.4, p1)) * (1 - stone);
+    const soil = sat(near * 0.9 + smooth(0.25, 0.7, p2) * 0.8 + W[1] * 0.15) * (1 - stone) * (1 - gravel);
+    const moss = sat((smooth(0, 0.5, -p1 + p2 * 0.4) * 0.75 + (1 - fo) * 0.35 + near * 0.3)) * (1 - gravel) * (1 - stone * 0.55);
+    f[k * 4] = rock ? rock.low[k] : h; u[k * 4 + 1] = (sn(-dx * l) | (sn(-dz * l) << 16)) >>> 0;
+    u[k * 4 + 2] = (un(soil) | (un(moss) << 8) | (un(gravel) << 16) | (un(stone) << 24)) >>> 0;
     f[k * 4 + 3] = g.water < -1e8 ? h - 50 : g.water;
     // Flow in 1/40 m/s, shore in 1/8 m up to 15 m.
     flow[k] = (((Math.round(g.fx * 40) + 128) & 255) | (((Math.round(g.fz * 40) + 128) & 255) << 8) | ((Math.round(Math.max(-15, Math.min(15, g.shore)) * 8) + 128) << 16) | ((un(W[1]) & 252) << 24)) >>> 0;
@@ -34,7 +35,7 @@ export function buildChunk(w: World, ci: number, cj: number) {
   const wl = (i: number, j: number) => f[(Math.min(64, Math.max(0, j)) * N + Math.min(64, Math.max(0, i))) * 4 + 3];
   if (wet) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, a = wl(i, j); if (a < f[k * 4]) continue; const drop = (l: number[][]) => l.some(([p, q]) => { const v = wl(i + p, j + q); return v > a - 40 && v < a - 1.2; }); flow[k] = (flow[k] | ((drop([[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]]) ? 3 : drop([[2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, -1], [2, -1], [-2, 1], [1, -2], [-1, 2]]) ? 1 : 0) << 24)) >>> 0; }
   const fl = treesOf(w, ci, cj);
-  return { ci, cj, heights: H.slice(), ground: f, flow, wet, lo, hi, trees: fl.trees, solids: fl.solids, spots: fl.spots, canopy: fl.canopy, falls: w.waterfalls(X0 + 32, Z0 + 32, 46).filter((q) => Math.floor(q.x / CHUNK) === ci && Math.floor(q.z / CHUNK) === cj).map((q) => fallSheet(w, q)) };
+  return { ci, cj, rock, heights: H.slice(), ground: f, flow, wet, lo, hi, trees: fl.trees, solids: fl.solids, spots: fl.spots, canopy: fl.canopy, falls: w.waterfalls(X0 + 32, Z0 + 32, 46).filter((q) => Math.floor(q.x / CHUNK) === ci && Math.floor(q.z / CHUNK) === cj).map((q) => fallSheet(w, q)) };
 }
 /** The falling water as a grid that follows the real lip and drops freely. Per point: x, y, z from the lip centre, metres across, seconds of fall, distance to the side edge. */
 export const FALL_C = 40, FALL_R = 30;

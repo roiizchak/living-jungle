@@ -1,0 +1,85 @@
+import * as THREE from 'three/webgpu';
+import { BED, jointDir, type Rock } from '../sim/rock';
+import type { World } from '../sim/world';
+import { MAT } from '../workers/paint';
+import { U, canopyAt, ign, motion, mrt, noiseTex, shade } from './core';
+import { Fn, attribute, dFdx, dFdy, dot, float, floor, int, max, min, mix, normalize, pow, saturate, screenCoordinate, select, smoothstep, sqrt, texture, uint, uniform, varying, vec2, vec3, vec4 } from './tsl';
+
+/** Same numbers as h2, line and cell in sim/rock.ts, so the fine cracks drawn here run along the real joints. */
+const h2 = Fn(([a, b]: any) => { const h = uint(a).mul(uint(0x9e3779b1)).bitXor(uint(b).mul(uint(0x85ebca6b))).toVar(); h.assign(h.bitXor(h.shiftRight(15)).mul(uint(0xc2b2ae35))); h.assign(h.bitXor(h.shiftRight(13)).mul(uint(0x27d4eb2f))); return float(h.bitXor(h.shiftRight(16))).div(4294967296); }, { a: 'int', b: 'int', return: 'float' } as any);
+/** x = cell index, y = metres to the lower border, z = to the upper border. */
+const cell = Fn(([v, salt, size]: any) => { const i0 = floor(v.div(size)), l0 = i0.add(h2(int(i0), salt).mul(0.68)).mul(size), i = select(v.lessThan(l0), i0.sub(1), i0).toVar(), a = i.add(h2(int(i), salt).mul(0.68)).mul(size), b = i.add(1).add(h2(int(i).add(1), salt).mul(0.68)).mul(size); return vec3(i, v.sub(a), b.sub(v)); }, { v: 'float', salt: 'int', size: 'float', return: 'vec3' } as any);
+
+interface Entry { ci: number; cj: number; lo: number; hi: number; geo: THREE.BufferGeometry[]; main: THREE.Mesh[]; shadow: THREE.Mesh[][] }
+/** Draws the detailed rock of the loaded chunks: one mesh per chunk and level, all with one material. */
+export class RockGfx {
+  readonly group = new THREE.Group(); readonly shadow = [0, 1, 2].map(() => new THREE.Group());
+  private all = new Set<Entry>(); private mat: THREE.Material; private shMat: THREE.Material[];
+  /** Direction of the first joint set in the ground plane. */
+  private dir = uniform(new THREE.Vector2(1, 0));
+  private off = uniform(new THREE.Vector3()).onObjectUpdate(({ object }: any, self: any) => self.value.copy(object.position));
+  constructor(private tex: any, private texN: any, w: World) {
+    this.dir.value.set(...jointDir(w));
+    this.mat = this.material(); this.shMat = [0, 1, 2].map((i) => { const m = new THREE.NodeMaterial(); m.side = THREE.DoubleSide; m.name = 'rockShadow' + i; m.vertexNode = U.sh[i].mul(vec4(attribute('position', 'vec3').add(this.off), 1)); m.fragmentNode = vec4(0); return m; });
+    // One hidden triangle, so the pipelines are built during loading.
+    const e = this.add(0, 0, 0, 0, { pos: new Float32Array(9), joint: new Float32Array(9), info: new Uint8Array(24), index: new Uint32Array([0, 1, 2, 0, 1, 2]), fine: 3 }); this.all.delete(e);
+  }
+  add(ci: number, cj: number, lo: number, hi: number, m: Rock['mesh']): Entry {
+    const at = { position: new THREE.BufferAttribute(m.pos, 3), joint: new THREE.BufferAttribute(m.joint, 3) }, ib = new THREE.InterleavedBuffer(m.info, 8), index = new THREE.BufferAttribute(m.index, 1);
+    const geo = [[0, m.fine], [m.fine, m.index.length - m.fine]].map(([s, n]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', at.position); g.setAttribute('joint', at.joint); g.setAttribute('nrm', new THREE.InterleavedBufferAttribute(ib, 4, 0, true)); g.setAttribute('info', new THREE.InterleavedBufferAttribute(ib, 4, 4, true)); g.setIndex(index); g.setDrawRange(s, n); return g; });
+    const mesh = (g: THREE.BufferGeometry, mt: THREE.Material, to: THREE.Group) => { const o = new THREE.Mesh(g, mt); o.frustumCulled = false; o.matrixAutoUpdate = false; o.visible = false; to.add(o); return o; };
+    const e: Entry = { ci, cj, lo, hi, geo, main: geo.map((g) => mesh(g, this.mat, this.group)), shadow: this.shMat.map((s, i) => geo.map((g) => mesh(g, s, this.shadow[i]))) }; this.all.add(e); return e;
+  }
+  drop(e: Entry) { this.all.delete(e); this.group.remove(...e.main); e.shadow.forEach((s, i) => this.shadow[i].remove(...s)); for (const g of e.geo) g.dispose(); }
+  /** Per frame: place, level and visibility. view 0 = eye, 1..3 = shadow cascades. */
+  update(ox: number, oz: number, cx: number, cz: number, visible: (v: number, x: number, z: number, lo: number, hi: number) => boolean) {
+    for (const e of this.all) {
+      const x = e.ci * 64 - ox, z = e.cj * 64 - oz, d = Math.hypot(Math.max(Math.abs(x + 32 - cx) - 32, 0), Math.max(Math.abs(z + 32 - cz) - 32, 0)), l = d < 75 ? 0 : 1;
+      e.main.forEach((o, i) => { o.visible = i === l && visible(0, x + 32, z + 32, e.lo, e.hi); o.position.set(x, 0, z); }); e.shadow.forEach((s, v) => s.forEach((o, i) => { o.visible = i === (v === 2 ? 1 : l) && visible(v + 1, x + 32, z + 32, e.lo, e.hi); o.position.set(x, 0, z); }));
+    }
+  }
+
+  private material() {
+    const m = new THREE.NodeMaterial(); m.name = 'rock';
+    const p = attribute('position', 'vec3').add(this.off); m.vertexNode = U.jvp.mul(vec4(p, 1));
+    const P = varying(p), Nv = varying(attribute('nrm', 'vec4').mul(2).sub(1)), J = varying(attribute('joint', 'vec3')), I = varying(attribute('info', 'vec4')), now = varying(U.vp.mul(vec4(p, 1))), prev = varying(U.pvp.mul(vec4(p, 1))), vis = varying(canopyAt(p));
+    m.fragmentNode = mrt(() => {
+      const nf = normalize(dFdx(P).cross(dFdy(P))), n0 = normalize(normalize(Nv.xyz).add(nf.mul(1.1))).toVar(), aoV = Nv.w.mul(0.5).add(0.5), wet0 = I.x, top = I.y, q3 = vec3(P.x.add(U.org.x), P.y, P.z.add(U.org.y)), px = max(dFdx(P).length(), dFdy(P).length());
+      // One projection axis per pixel, chosen by chance near the borders; the temporal filter blends them.
+      const w3 = pow(n0.abs(), vec3(5)), rn = ign(screenCoordinate.xy.add(31)).mul(w3.x.add(w3.y).add(w3.z)), ax = rn.lessThan(w3.x), ay = rn.greaterThan(w3.x.add(w3.z));
+      const pick = (v: any) => select(ax, v.zy, select(ay, v.xz, v.xy)), uv = pick(q3).toVar(), gx = pick(dFdx(P)).toVar(), gy = pick(dFdy(P)).toVar();
+      const tx = (l: number, s: number) => texture(this.tex, uv.div(s)).depth(int(l)).grad(gx.div(s), gy.div(s)), tn = (l: number, s: number) => texture(this.texN, uv.div(s)).depth(int(l)).grad(gx.div(s), gy.div(s));
+      const c1 = tx(MAT.rock, 2.7), c2 = tx(MAT.rock, 0.83), d1 = tn(MAT.rock, 2.7), d2 = tn(MAT.rock, 0.83), hx = select(ax, q3.z, q3.x), nA = texture(noiseTex, uv.div(7.3)), nB = texture(noiseTex, uv.div(1.9)), nC = texture(noiseTex, q3.xz.div(41).add(q3.y.div(67)));
+      // Joints: the same cells as the shape, with a little wobble.
+      const wob = nB.rgb.sub(0.5).mul(0.11), a = J.x.add(wob.x), b = J.y.add(wob.y), s = J.z.add(wob.z), S = cell(s, int(11), float(BED)).toVar(), k = int(S.x), size = float(0.95).add(h2(k, int(17)).mul(h2(k, int(18))).mul(1.9)).add(h2(k, int(19)).mul(0.35)), A = cell(a, k.mul(7).add(21), size).toVar(), B = cell(b, k.mul(7).add(22), size).toVar();
+      const flat = (n: any) => sqrt(max(float(1).sub(n.mul(n)), 0.02)), dA = min(A.y, A.z).div(flat(dot(n0, vec3(this.dir.x, 0, this.dir.y)))), dB = min(B.y, B.z).div(flat(dot(n0, vec3(this.dir.y.negate(), 0, this.dir.x)))), dS = min(S.y, S.z).div(flat(n0.y));
+      const id = h2(int(A.x).mul(31).add(k), int(B.x).mul(17).add(3)).toVar(), bedT = h2(k, int(31)), w = mix(0.008, 0.035, nA.b), line = (d: any, o: any) => smoothstep(w.add(px.mul(0.8)), w.mul(0.2), d).mul(o).mul(saturate(w.mul(2.2).div(px))), open = smoothstep(0.4, 0.62, nA.a.mul(0.6).add(nC.a.mul(0.4)));
+      const crack = max(max(line(dA, open), line(dB, open)), line(dS, smoothstep(0.35, 0.6, nB.a.mul(0.4).add(nA.r.mul(0.6))))).toVar(), rim = smoothstep(0.16, 0.0, min(min(dA, dB), dS)).mul(open);
+      const hgt = c1.a.mul(0.55).add(c2.a.mul(0.45));
+      // Colour: beds, single blocks, big pale and dark areas.
+      const warm = mix(vec3(1.12, 1.0, 0.84), vec3(0.9, 0.99, 1.06), smoothstep(0.25, 0.75, bedT.mul(0.6).add(nC.g.mul(0.4))));
+      const alb = c1.rgb.mul(c2.rgb.mul(2.6).add(0.4)).mul(warm).mul(mix(0.78, 1.3, bedT)).mul(mix(0.82, 1.2, id)).mul(mix(0.7, 1.35, nC.r)).mul(1.35).toVar();
+      const slope = n0.y, wall = smoothstep(0.75, 0.35, slope.abs());
+      // Lichen, rust, dark runs of water.
+      alb.assign(mix(alb, vec3(0.36, 0.37, 0.3), smoothstep(0.66, 0.8, nB.a.mul(0.55).add(nA.g.mul(0.45))).mul(0.55).mul(wet0.oneMinus())));
+      alb.assign(mix(alb, alb.mul(vec3(1.7, 1.0, 0.5)), smoothstep(0.6, 0.85, nA.r.mul(0.6).add(nC.b.mul(0.4))).mul(0.6)));
+      const run = texture(noiseTex, vec2(hx.div(4.2), q3.y.div(70))).r.mul(0.6).add(texture(noiseTex, vec2(hx.div(1.1), q3.y.div(23))).g.mul(0.4)), streak = smoothstep(0.5, 0.68, run.add(wet0.mul(0.16)).add(nC.a.sub(0.5).mul(0.25))).mul(wall).toVar();
+      alb.mulAssign(mix(vec3(1), vec3(0.3, 0.31, 0.28), streak.mul(0.85)));
+      // Green film where water stays, moss on tops, in cracks and near the falls.
+      const low = smoothstep(1.4, 0.1, I.z.mul(12.75).sub(5)), algae = saturate(smoothstep(0.45, 0.75, nA.g.mul(0.5).add(nB.r.mul(0.25)).add(wet0.mul(0.42)).add(aoV.oneMinus().mul(0.2))).mul(0.8).add(low.mul(0.5)));
+      alb.assign(mix(alb, mix(vec3(0.05, 0.062, 0.022), vec3(0.085, 0.11, 0.03), nB.g).mul(mix(0.6, 1.3, hgt)), algae.mul(mix(0.35, 0.75, wet0))));
+      const mossy = smoothstep(0.56, 0.78, slope.mul(0.5).add(nA.a.mul(0.26)).add(nB.b.mul(0.2)).add(hgt.mul(0.12)).add(wet0.mul(0.12)).add(rim.mul(slope).mul(0.1)).add(nC.b.sub(0.5).mul(0.3))).toVar(), mo = tx(MAT.moss, 1.25);
+      alb.assign(mix(alb, mo.rgb.mul(mix(0.85, 1.5, nA.b)), mossy));
+      // Leaf litter lies on the flat top where the wall ends.
+      const soil = smoothstep(0.35, 0.75, top.mul(0.8).add(nA.b.mul(0.5)).sub(0.2).mul(smoothstep(0.7, 0.92, slope))).toVar(), li = tx(MAT.litter, 2); alb.assign(mix(alb, li.rgb, soil));
+      alb.mulAssign(mix(1, 0.16, crack.mul(soil.oneMinus()).mul(mossy.mul(0.5).oneMinus())));
+      // Fine relief along the chosen axis.
+      const nm = d1.xy.sub(0.5).mul(1.5).add(d2.xy.sub(0.5).mul(1.1)).mul(mix(1, 0.35, mossy)).add(tn(MAT.moss, 1.25).xy.sub(0.5).mul(mossy)), bend = select(ax, vec3(0, nm.y, nm.x), select(ay, vec3(nm.x, 0, nm.y), vec3(nm.x, nm.y, 0)));
+      const edge = (d: any, lo: any, hi: any, v: any) => v.mul(smoothstep(0.09, 0.0, d)).mul(select(lo.lessThan(hi), -1, 1)).mul(0.55).mul(open), n = normalize(n0.add(bend).add(edge(dA, A.y, A.z, vec3(this.dir.x, 0, this.dir.y))).add(edge(dB, B.y, B.z, vec3(this.dir.y.negate(), 0, this.dir.x))).add(edge(dS, S.y, S.z, vec3(0, 1, 0))));
+      const wet = saturate(max(max(U.wet.mul(mix(0.35, 1, vis.x)), wet0.mul(mix(0.55, 1, streak))), low)).toVar(); alb.mulAssign(mix(1, 0.5, wet.mul(0.9)));
+      const rough = mix(mix(d1.z, 0.95, max(mossy, soil)), mix(0.34, 0.75, mossy), wet), ao = aoV.mul(mix(d1.w, 1, 0.3)).mul(mix(1, 0.35, crack));
+      return [shade({ alb, n, p: P, rough, ao, vis, f0: float(0.035) }), vec4(motion(now, prev), 0, 0), vec4(n.mul(0.5).add(0.5), rough)];
+    });
+    return m;
+  }
+}
