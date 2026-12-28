@@ -255,18 +255,28 @@ export function paintMat(layer: number): Painted {
     for (let i = 0; i < N; i++) { const peb = c.id[i] > 0.86 ? smooth(0.42, 0.2, c.d[i]) : 0; H[i] = 0.5 + 0.28 * big[i] + 0.16 * fine[i] + peb * 0.3; set(i, [lerp(0.115, 0.17, peb), lerp(0.076, 0.14, peb), lerp(0.046, 0.11, peb)], 0.85 + 0.3 * big[i] + 0.3 * fine[i]); R[i] = 0.88; }
     bump = 5;
   } else if (layer === MAT.moss) {
-    const c = cells(5, 110), c2 = cells(6, 34);
-    for (let i = 0; i < N; i++) { const t = 1 - c.d[i], q = smooth(0, 0.5, c2.e[i]); H[i] = 0.35 * big[i] + 0.4 * t + 0.35 * q + 0.12 * fine[i]; const f = 0.45 + 0.5 * t + 0.3 * fine[i] * t + 0.12 * q; set(i, [lerp(0.075, 0.13, c2.id[i]), lerp(0.115, 0.15, c2.id[i]), 0.035], f); R[i] = 0.95; }
-    bump = 4;
+    // Cushions of three sizes, each a dome of small tufts; dark between them, dry yellow tips here and there.
+    const c = cells(5, 120), c2 = cells(6, 38), c3 = cells(8, 13), dry = tile(17, 5, 4, 0.6);
+    for (let i = 0; i < N; i++) { const t = 1 - c.d[i], dome = (d: number) => Math.sqrt(Math.max(0, 1 - d * d)), q = dome(Math.min(1, c2.d[i] * 1.25)), p = dome(Math.min(1, c3.d[i] * 1.15 + 0.12 * fine[i])); H[i] = 0.14 * big[i] + 0.4 * p + 0.2 * q + 0.06 * t + 0.12 * fine[i]; const y = smooth(0.05, 0.4, dry[i]) * t, f = (0.32 + 0.4 * p + 0.3 * q) * (0.72 + 0.3 * t + 0.3 * fine[i]); set(i, [lerp(0.078, 0.15, y), lerp(0.122, 0.155, y), 0.033], f * 1.15); R[i] = 0.95; }
+    bump = 13;
   } else if (layer === MAT.rock) {
-    // Uneven beds, split by broken joints; no cell pattern.
-    const s = tile(9, 5, 7, 0.62), li = tile(12, 6, 5, 0.65), wx = tile(13, 4, 5, 0.55), wy = tile(14, 7, 5, 0.6);
+    // Broken limestone: tilted fracture faces in three sizes, steps where they meet, solution pits, thin calcite veins, lichen spots with an edge.
+    const s = tile(9, 5, 7, 0.62), wx = tile(13, 5, 5, 0.5), wy = tile(14, 5, 5, 0.5), li = tile(12, 6, 5, 0.65), rough = tile(15, 3, 4, 0.5), r2 = rng(77);
+    const F = [[6, 0.34, 26], [17, 0.17, 13], [47, 0.075, 6]].map(([p, amp, w]) => { const n = p * p, P = Array.from({ length: n }, () => [r2(), r2(), r2() - 0.5, r2() - 0.5, r2(), r2()]); return { p, amp, w, P }; });
+    const pit = cells(16, 58), spot = cells(18, 21), dots = cells(19, 90);
     for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) {
-      const i = y * TEX + x, v = (y / TEX) * 5 + (wx[i] - 0.5) * 1.1, b = v - Math.floor(v), step = smooth(0, 0.12, b) * (1 - 0.55 * b), bed = (hash(9, ((Math.floor(v) % 5) + 5) % 5) >>> 0) / 4294967296, l = smooth(0.52, 0.7, li[i]);
-      H[i] = 0.3 + 0.42 * s[i] + 0.09 * step * (0.4 + bed) + 0.14 * fine[i] + 0.2 * wy[i]; const f = (0.62 + 0.45 * s[i] + 0.22 * fine[i] + 0.12 * step + 0.12 * (bed - 0.5)) * (0.75 + 0.5 * wy[i]);
-      set(i, [lerp(0.2, 0.26, l), lerp(0.18, 0.265, l), lerp(0.155, 0.205, l)], f); R[i] = 0.78 + 0.12 * l;
+      const i = y * TEX + x; let h = 0, tone = 0, gap = 0; const worn = smooth(-0.25, 0.3, rough[i]);
+      for (let f = 0; f < 3; f++) {
+        const { p, amp, w, P } = F[f], u = ((x + wx[i] * w) / TEX) * p, v = ((y + wy[i] * w) / TEX) * p * 1.0, cu = Math.floor(u), cv0 = Math.floor(v); let a = 9, b = 9, ka = 0, du = 0, dv = 0, kb = 0, eu = 0, ev = 0, up = -9, ku = 0;
+        for (let q = -1; q < 2; q++) for (let o = -1; o < 2; o++) { const ii = (cu + o + p * 2) % p, jj = (cv0 + q + p * 2) % p, c = P[jj * p + ii], ex = cu + o + c[0] - u, ey = (cv0 + q + c[1] - v) * 1.7, l = Math.abs(ex) + Math.abs(ey) * 0.55 + Math.max(Math.abs(ex), Math.abs(ey)); if (l < a) { b = a; kb = ka; eu = du; ev = dv; a = l; ka = jj * p + ii; du = ex; dv = ey; } else if (l < b) { b = l; kb = jj * p + ii; eu = ex; ev = ey; } if (f) { const z = 0.4 * c[4] + c[2] * ex * 1.1 + c[3] * ey * 0.8 - 0.62 * l; if (z > up) { up = z; ku = jj * p + ii; } } }
+        const c = P[ka], k = f ? 1 - 0.6 * worn : 1; const o = P[kb], h0 = 0.5 * c[4] + c[2] * du * 1.9 + c[3] * dv * 1.3; h += amp * k * (f ? 1.7 * up + 0.5 : lerp(h0, 0.5 * o[4] + o[2] * eu * 1.9 + o[3] * ev * 1.3, 0.5 * smooth(0.1, 0, b - a))); tone += (P[f ? ku : ka][5] - 0.5) * [0.16, 0.2, 0.12][f] * k; const e = b - a; if (!f && c[4] > 0.7) gap = smooth(0.05, 0, e) * smooth(-0.35, 0.15, s[i]);
+      }
+      const pt = pit.id[i] > 0.6 ? smooth(0.5, 0.05, pit.d[i] + 0.25 * fine[i] + 0.5 * (pit.id[i] - 0.6)) * worn * smooth(0, 0.35, li[i]) : 0, ld = spot.d[i] + 0.22 * fine[i] + 0.25 * s[i] + 0.5 * (1 - spot.id[i]), l0 = smooth(0.42, 0.36, ld) * smooth(-0.1, 0.1, big[i]), ring = l0 * smooth(0.2, 0.36, ld), dk = dots.id[i] > 0.8 ? smooth(0.4, 0.3, dots.d[i] + 0.2 * fine[i]) * smooth(0.05, 0.3, li[i]) : 0, vein = smooth(0.012, 0.003, Math.abs(wx[i] - 0.12 + 0.02 * fine[i])) * smooth(0.0, 0.2, big[i]);
+      H[i] = 0.25 + h + 0.09 * s[i] + 0.02 * fine[i] - 0.1 * gap - 0.05 * pt + 0.006 * l0;
+      const f = (0.86 + tone + 0.2 * s[i] + 0.13 * fine[i]) * (1 - 0.6 * gap) * (1 - 0.35 * pt) * (1 - 0.55 * dk) * (1 + 0.5 * vein), w = 0.6 * l0;
+      set(i, [lerp(0.225, 0.3, w), lerp(0.212, 0.31, w), lerp(0.182, 0.25, w)], f * (1 + 0.2 * ring)); R[i] = 0.72 + 0.16 * l0 + 0.08 * worn;
     }
-    bump = 9;
+    bump = 34;
   } else if (layer === MAT.gravel) {
     const c = cells(21, 17), c2 = cells(22, 46);
     for (let i = 0; i < N; i++) { const a = smooth(0.66, 0.3, c.d[i] - 0.12 * (fine[i] - 0.5)) * smooth(0, 0.1, c.e[i]), b = smooth(0.62, 0.28, c2.d[i]) * smooth(0, 0.12, c2.e[i]), big1 = c.id[i] > 0.35; H[i] = big1 ? 0.3 + a * 0.6 : 0.25 * b; const id = big1 ? c.id[i] : c2.id[i], f = (big1 ? 0.35 + 0.65 * a : 0.3 + 0.55 * b) * (0.75 + 0.45 * ((id * 7) % 1) + 0.15 * fine[i]); set(i, [0.25, 0.215 + 0.03 * id, 0.165 + 0.04 * ((id * 3) % 1)], f); R[i] = 0.6; }

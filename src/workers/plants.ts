@@ -182,10 +182,10 @@ function build(kind: number, variant: number, lod: number): PlantLod {
     }
     case 'rock': {
       const N = [12, 7, 4, 2][lod], sx = 0.8 + 0.5 * r(), sz = 0.8 + 0.5 * r(), sy = K.k ? 0.34 : 0.72, o1 = r() * 50, o2 = r() * 50;
-      const cut: [V3, number][] = Array.from({ length: 7 }, () => [nrm([r() - 0.5, (r() - 0.35) * 0.9, r() - 0.5]), 0.72 + 0.2 * r()]);
+      const cut: [V3, number][] = Array.from({ length: 13 }, () => [nrm([r() - 0.5, (r() - 0.35) * 0.9, r() - 0.5]), 0.66 + 0.24 * r()]); // broken faces
       const pos = (d: V3): V3 => {
         let q = 1 + 0.12 * Math.sin(d[0] * 3 + o1) * Math.sin(d[2] * 3.3 + o2) + 0.05 * Math.sin(d[1] * 9 + o1) * Math.sin(d[0] * 8);
-        for (const [n, h] of cut) { const dt = d[0] * n[0] + d[1] * n[1] + d[2] * n[2]; if (dt * q > h) q = lerp(q, h / dt, 0.86); }
+        for (const [n, h] of cut) { const dt = d[0] * n[0] + d[1] * n[1] + d[2] * n[2]; if (dt * q > h) q = lerp(q, h / dt, 0.96); }
         return [d[0] * q * K.r * sx, d[1] * q * K.r * sy + K.r * sy * 0.35, d[2] * q * K.r * sz];
       };
       for (let f = 0; f < 6; f++) {
@@ -194,7 +194,7 @@ function build(kind: number, variant: number, lod: number): PlantLod {
           const u = Math.tan(((i / N) * 2 - 1) * 0.7854), v = Math.tan(((j / N) * 2 - 1) * 0.7854), q = ([[1, v, -u], [-1, v, u], [u, 1, -v], [u, -1, v], [u, v, 1], [-u, v, -1]] as V3[])[f], d = nrm(q);
           const t1 = nrm(crs(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), t2 = crs(d, t1), e = 0.09, p = pos(d), n = nrm(crs(sub(pos(nrm(add(d, t2, e))), pos(nrm(add(d, t2, -e)))), sub(pos(nrm(add(d, t1, e))), pos(nrm(add(d, t1, -e))))));
           const s = n[0] * d[0] + n[1] * d[1] + n[2] * d[2] < 0 ? -1 : 1;
-          bark.vert(p, [n[0] * s, n[1] * s, n[2] * s], 0, (i / N) * 0.8 + f * 0.31, (j / N) * 0.8 + f * 0.17, bl, 0.45 + 0.55 * smooth(-0.1, 0.5, p[1]));
+          bark.vert(p, [n[0] * s, n[1] * s, n[2] * s], 0, (i / N) * 0.45 + f * 0.31, (j / N) * 0.45 + f * 0.17, bl, 0.45 + 0.55 * smooth(-0.1, 0.5, p[1]));
         }
         for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = s0 + j * (N + 1) + i; bark.i.push(a, a + 1, a + N + 1, a + 1, a + N + 2, a + N + 1); }
       }
