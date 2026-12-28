@@ -3,6 +3,7 @@ import { BV, RW, type BodyMesh } from '../bodies/sdf';
 import { U, canopyAt, ign, motion, mrt, shade, skyColor, sunShadow, sunShadowV } from './core';
 import { Discard, If, atan, attribute, cos, cross, dot, float, floor, fract, instanceIndex, int, max, min, mix, mod, normalize, pow, reflect, refract, saturate, screenCoordinate, select, sin, smoothstep, sqrt, storage, tex3, unpackHalf2x16, unpackSnorm4x8, unpackUnorm4x8, varying, vec2, vec3, vec4, vertexIndex, Fn, sign, abs } from './tsl';
 import { bitcast, dFdx, dFdy } from './tsl';
+import { finSkin, fishEye, swimSkin } from './swimskin';
 
 const MAXA = 220, MAXBONES = 220 * 46, MAXL = 4096, MAXD = 1200, MAXROOT = 4_200_000, STRAND = 130000;
 export interface Look { pattern: number; dark: number[]; seed: number; scale: number; wet: number; blood: number; furK: number; tint: number; /** Metres that the belly and ribs swell with a breath. */ breath?: number }
@@ -224,7 +225,7 @@ export class CreatureGfx {
     const P = varying(s.pos), N = varying(s.n), D = varying(s.dir), O = varying(s.p0), On = varying(s.n0), Od = varying(attribute('fdir', 'vec3')), C = varying(attribute('col', 'vec3')), X = varying(s.misc), E = varying(s.ext), A0 = varying(s.A0), A1 = varying(s.A1), A2 = varying(s.A2), mFlat = varying(attribute('misc', 'vec3').y).setInterpolation(THREE.InterpolationSamplingType.FLAT, THREE.InterpolationSamplingMode.EITHER), now = varying(U.vp.mul(vec4(s.pos, 1))), was = varying(U.pvp.mul(vec4(s.was, 1))), vis = varying(canopyAt(s.pos.add(vec3(0, 0.3, 0))));
     m.fragmentNode = mrt(() => {
       const mt = floor(mFlat.add(0.5)), fur = mt.lessThan(0.5), toCam = U.cam.sub(P), dist = toCam.length(), V = toCam.div(dist), n0 = normalize(N), n = select(dot(n0, V).lessThan(-0.15), n0.negate(), n0).toVar();
-      const q = O.div(A1.w).toVar(), pat = A0.z, alb = C.toVar(), rough = float(0.62).toVar(), ao = X.z.toVar(), trans = vec3(0).toVar(), f0 = float(0.04).toVar(), wrap = float(0.15).toVar(), coat = float(0).toVar(), wet = max(A2.x, U.wet.mul(vis.x).mul(0.7)).toVar(), seed = A0.y.mul(31.7), near = smoothstep(9, 2.5, dist).toVar(), out = vec4(0).toVar();
+      const q = O.div(A1.w).toVar(), pat = A0.z, alb = C.toVar(), rough = float(0.62).toVar(), ao = X.z.toVar(), trans = vec3(0).toVar(), f0 = float(0.04).toVar(), wrap = float(0.15).toVar(), coat = float(0).toVar(), wet = max(A2.x, U.wet.mul(vis.x).mul(0.7)).toVar(), seed = A0.y.mul(31.7), near = smoothstep(9, 2.5, dist).toVar(), out = vec4(0).toVar(), /* water animals: own patterns from 40 on, own mirror light */ swims = pat.greaterThan(39.5), glow = vec3(0).toVar(), swimAt = { alb, n, P, q, On, E, pat, size: A1.w, dark: A1.xyz, seed, near, ao, rough, coat, trans, wrap, f0, glow, V, vis, D }, kit = { n3, cell3, relief };
       /** Bump from a height function of the rest pose: moves the normal along the skin. */
       const Sx = normalize(cross(n, normalize(D.add(vec3(1e-4, 2e-4, 0))))), Ox = normalize(cross(On, normalize(Od.add(vec3(1e-4, 2e-4, 0))))), bump = (f: (p: any) => any, e: number, k: any) => { const h = f(O).toVar(), hx = f(O.add(Ox.mul(e))), hd = f(O.add(Od.mul(e))); n.assign(normalize(n.sub(Sx.mul(hx.sub(h).mul(k))).sub(normalize(D.add(1e-5)).mul(hd.sub(h).mul(k))))); return h; };
       const bl = A2.y.mul(smoothstep(0.45, 0.75, vnoise(O.mul(17).add(4)))).mul(smoothstep(0.2, 0.6, vnoise(O.mul(5))));
@@ -251,7 +252,7 @@ export class CreatureGfx {
         // ---- scales ----
         If(mt.equal(5), () => {
           rough.assign(0.36); f0.assign(0.045);
-          If(pat.greaterThan(5.5).and(pat.lessThan(7.5)), () => { snakeSkin(alb, n, P, q, A1.w, On, E, pat, A1.xyz, seed, near, ao, rough, coat); }).Else(() => { crocSkin(alb, n, P, q, A1.w, E, A1.xyz, seed, near, ao, rough, coat); });
+          If(swims, () => { swimSkin(kit, swimAt); wet.assign(wet.mul(0.25)); }).ElseIf(pat.greaterThan(5.5).and(pat.lessThan(7.5)), () => { snakeSkin(alb, n, P, q, A1.w, On, E, pat, A1.xyz, seed, near, ao, rough, coat); }).Else(() => { crocSkin(alb, n, P, q, A1.w, E, A1.xyz, seed, near, ao, rough, coat); });
         });
         If(mt.equal(2), () => { const h = bump((p: any) => n3(p.mul(vec3(3, 0.7, 3))).w.add(n3(p.mul(vec3(9, 1.2, 9))).y.mul(0.2)), 0.001, near.mul(0.5)); rough.assign(0.4); alb.mulAssign(h.mul(0.5).add(0.72)); });
         If(mt.equal(4), () => { rough.assign(0.22); wrap.assign(0.4); trans.assign(alb.mul(0.4)); coat.assign(0.6); alb.mulAssign(n3(O.mul(2.5)).w.mul(0.5).add(0.75)); });
@@ -260,11 +261,12 @@ export class CreatureGfx {
           If(pat.greaterThan(7.5).and(pat.lessThan(11.5)), () => { f0.assign(0.045); frogSkin(alb, n, P, q, On, E, pat, A1.xyz, seed, A0.w, near, ao, rough, coat, trans, wrap); }).Else(() => { const g = float(5.5).div(E.w); bump((p: any) => { const c = n3(p.mul(g)); return c.w.mul(1.3).add(n3(p.mul(g.mul(2.6))).w.mul(0.5)); }, 0.0003, near.mul(0.55)); alb.mulAssign(n3(O.mul(g.mul(0.35))).w.mul(0.7).add(0.66)).mulAssign(n3(O.mul(g)).w.mul(0.5).add(0.76)); rough.assign(0.5); coat.assign(0.3); wrap.assign(0.42); trans.assign(alb.mul(0.5)); f0.assign(0.045); });
         });
         // ---- feather blades: wings, tail, crest ----
-        If(mt.equal(7), () => {
+        If(mt.equal(7).and(swims), () => { finSkin(kit, swimAt, dist); wet.assign(wet.mul(0.25)); });
+        If(mt.equal(7).and(swims.not()), () => {
           const t = E.x, s = E.y, as = abs(s), ph = t.div(max(E.z, 0.02)).mul(24), barb = sin(ph.sub(as.mul(9))).mul(0.5).add(0.5), fineB = n3(vec3(ph.mul(0.11).sub(as.mul(0.06)), s.mul(0.02), 0.3)).y, shaft = smoothstep(0.075, 0.03, as); alb.mulAssign(mix(0.86, 1.06, barb.mul(near)).mul(fineB.mul(0.2).add(0.9))).mulAssign(mix(0.7, 1.05, smoothstep(1, 0.72, as))); alb.assign(mix(alb, alb.mul(0.4).add(0.012), shaft.mul(0.75))); n.assign(normalize(n.add(D.mul(barb.sub(0.5).mul(0.2).mul(near))))); rough.assign(0.45); trans.assign(alb.mul(0.55));
         });
-        If(mt.equal(3), () => { out.assign(eye(P, n0, V, normalize(D), C, mFlat.sub(3).mul(2.5), X, vis)); }).Else(() => {
-          alb.assign(mix(alb, vec3(0.16, 0.012, 0.008), bl.mul(0.75))); alb.mulAssign(LIGHT); trans.mulAssign(LIGHT); alb.mulAssign(mix(1, 0.62, wet)); rough.assign(mix(rough, 0.28, wet.mul(0.7))); out.assign(shade({ alb, n, p: P, rough, ao, vis, trans, wrap, f0 }));
+        If(mt.equal(3).and(pat.greaterThan(40.5)).and(pat.lessThan(44.5)), () => { out.assign(fishEye(kit, P, n0, V, normalize(D), C, X, vis)); }).ElseIf(mt.equal(3), () => { out.assign(eye(P, n0, V, normalize(D), C, mFlat.sub(3).mul(2.5), X, vis)); }).Else(() => {
+          alb.assign(mix(alb, vec3(0.16, 0.012, 0.008), bl.mul(0.75))); alb.mulAssign(LIGHT); trans.mulAssign(LIGHT); alb.mulAssign(mix(1, 0.62, wet)); rough.assign(mix(rough, 0.28, wet.mul(0.7))); out.assign(shade({ alb, n, p: P, rough, ao, vis, trans, wrap, f0 })); out.rgb.addAssign(glow.mul(ao));
           // A thin film of water or slime on top.
           const cc = max(coat, wet.mul(0.5)), Hh = normalize(V.add(U.sunDir)), fr = pow(saturate(dot(n, V)).oneMinus(), 5).mul(0.9).add(0.04), R = reflect(V.negate(), n); out.rgb.addAssign(U.sunCol.mul(pow(saturate(dot(n, Hh)), 380).mul(5).add(pow(saturate(dot(n, Hh)), 60).mul(0.3))).mul(fr).mul(cc).mul(sunShadow(P, n0, vis.y))); out.rgb.addAssign(skyColor(vec3(R.x, max(R.y, 0.05), R.z)).mul(smoothstep(0.1, 0.7, R.y)).mul(fr).mul(cc).mul(vis.x).mul(ao));
         });

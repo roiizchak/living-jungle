@@ -5,6 +5,7 @@ import { COLD } from './cold';
 import { HOOFED } from './hoofed';
 import { FURRY } from './furry';
 import { GIANT } from './giant';
+import { SWIM } from './swim';
 import { longHead, quad } from './quads';
 import { lerp, sat, smooth } from '../sim/rng';
 import type { GaitCfg } from '../anim/rig';
@@ -14,6 +15,7 @@ const mix = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1],
 export const DEFS: Record<string, Def> = {};
 Object.assign(DEFS, SPECIAL, CATS, HOOFED, COLD);
 Object.assign(DEFS, FURRY, GIANT);
+Object.assign(DEFS, SWIM);
 
 
 /** Belly and inner legs lighter than the back. */
