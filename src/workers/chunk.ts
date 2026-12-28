@@ -58,17 +58,19 @@ function fallSheet(w: World, f: Waterfall): Waterfall {
   // Which way the water is thrown: square to the lip, smoothed so that paths do not cross in the bends.
   let D = P.map((_, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(FALL_C - 1, i + 1)], x = b[1] - a[1], z = a[0] - b[0], l = Math.hypot(x, z) || 1; return [x / l, z / l]; }); { const m = D[FALL_C >> 1]; if (m[0] * f.dx + m[1] * f.dz < 0) D = D.map((d) => [-d[0], -d[1]]); }
   for (let k = 0; k < 40; k++) D = D.map((d, i) => { const a = D[Math.max(0, i - 1)], b = D[Math.min(FALL_C - 1, i + 1)], x = a[0] + 2 * d[0] + b[0], z = a[1] + 2 * d[1] + b[1], l = Math.hypot(x, z) || 1; return [x / l, z / l]; });
-  let ix = 0, iz = 0; const pool = Math.min(f.bottom, f.top - 1);
-  for (let i = 0; i < FALL_C; i++) {
+  let ix = 0, iz = 0; const pool = Math.min(f.bottom, f.top - 1); let out = new Float32Array(FALL_C * FALL_R);
+  // Twice: first how far rock pushes the water out, then, with that smoothed so that the sheet has no steps, the places.
+  for (const last of [false, true]) { if (last) for (let k = 0; k < 5; k++) out = out.map((v, n) => { const i = n % FALL_C, a = out[i ? n - 1 : n], b = out[i < FALL_C - 1 ? n + 1 : n], c = out[n + FALL_C] ?? v, d = out[n - FALL_C] ?? v; return Math.max(v, (a + b + c + d) / 4); }); for (let i = 0; i < FALL_C; i++) {
     const [px, pz, s] = P[i], [dx, dz] = D[i], edge = Math.min(s, all - s), v0 = (1.75 + 0.35 * Math.sin(s * 1.1 + f.id % 7) + 0.25 * Math.sin(s * 2.7 + f.id % 5)) * (0.6 + 0.4 * Math.min(1, edge / 1.5)); w.sample(px, pz, g); const y0 = g.water; let push = 0;
     for (let j = 0; j < FALL_R; j++) {
-      const over = j >= FALL_J, tau = over ? ((j - FALL_J) / (FALL_R - 1 - FALL_J)) * T : (j - FALL_J) * 0.24; let a = tau * v0 + push, x = px + dx * a, z = pz + dz * a, y = y0 + 0.05 - (over ? 4.905 * tau * tau : 0);
-      if (over) for (let n = 0; n < 30 && y > pool + 0.3 && w.groundHeight(x, z) > y - 0.15; n++) { a += 0.15; push += 0.15; x = px + dx * a; z = pz + dz * a; }
-      else { w.sample(x, z, g); y = Math.max(y, g.shore < 0.6 ? Math.min(g.water, y0 + 1) + 0.05 : y); }
+      const over = j >= FALL_J, tau = over ? ((j - FALL_J) / (FALL_R - 1 - FALL_J)) * T : (j - FALL_J) * 0.24; if (last) push = out[j * FALL_C + i]; let a = tau * v0 + push, x = px + dx * a, z = pz + dz * a, y = y0 + 0.05 - (over ? 4.905 * tau * tau : 0);
+      if (over && !last) for (let n = 0; n < 30 && y > pool + 0.3 && w.groundHeight(x, z) > y - 0.35; n++) { a += 0.15; push += 0.15; x = px + dx * a; z = pz + dz * a; }
+      if (!last) { out[j * FALL_C + i] = push; continue; }
+      if (!over) { w.sample(x, z, g); y = Math.max(y, g.shore < 0.6 ? Math.min(g.water, y0 + 1) + 0.05 : y); }
       const o = (j * FALL_C + i) * FALL_V; S[o] = x - f.x; S[o + 1] = y; S[o + 2] = z - f.z; S[o + 3] = s - all / 2; S[o + 4] = tau; S[o + 5] = edge; S[o + 6] = dx; S[o + 7] = dz;
       if (j === FALL_R - 1) { ix += (x - f.x) / FALL_C; iz += (z - f.z) / FALL_C; }
     }
-  }
+  } }
   w.sample(f.x + ix, f.z + iz, g); return { ...f, sheet: S, ix: f.x + ix, iz: f.z + iz, iy: g.water, hw: all / 2, time: T };
 }
 /** [closeness of the lip 0..1, foam 0..1] of a water point with surface height y. */

@@ -161,7 +161,9 @@ export const bumpNormal = (n: any, p: any, uvw: any, nm: any) => {
 /** Wind at xz: gusts travel along the wind direction. Returns 0..~1.4. */
 export const windAt = Fn(([xz, off]: any) => {
   const q = xz.add(U.org), a = texture(noiseTex, q.sub(off).div(128)).level(0).r, b = texture(noiseTex, q.sub(off.mul(1.6)).div(32)).level(0).g;
-  return U.wind.z.mul(smoothstep(0.25, 0.85, a).mul(1.1).add(b.mul(0.35)).add(0.12));
+  // A big fall makes its own wind.
+  const f = U.falls.element(0), e = U.falls.element(1), gust = smoothstep(26, 3, xz.sub(f.xy).length().sub(e.z)).mul(e.w).mul(smoothstep(4, 20, f.w)).mul(b.mul(0.8).add(0.25));
+  return U.wind.z.mul(smoothstep(0.25, 0.85, a).mul(1.1).add(b.mul(0.35)).add(0.12)).add(gust);
 }, { xz: 'vec2', off: 'vec2', return: 'float' } as any);
 
 /** How wet the spray of the nearest falls keeps a place: 1 at the foot and beside the falling water, 0 some metres away. */
