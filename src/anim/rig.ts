@@ -209,6 +209,7 @@ export class QuadAnim {
     if (l.scap) rig.fk(l.scap, clamp(-slideF / this.L, -0.7, 0.7) * 0.34, 0, 0);
     const h = rig.point(l.scap ?? base, rig.restOf(a)), out = sprawl * 1.4 + (this.cfg.kneeOut ?? 0) + A.lie * 0.45 + A.sit * (l.front ? 0 : 0.7);
     const pole: V3 = l.front ? [-fB[0] - dn[0] * sprawl + sideB[0] * l.s * out, -fB[1] - dn[1] * (sprawl + 0.12) + sideB[1] * l.s * out, -fB[2] - dn[2] * sprawl + sideB[2] * l.s * out] : [fB[0] - dn[0] * sprawl + sideB[0] * l.s * out, fB[1] - dn[1] * (sprawl + 0.12) + sideB[1] * l.s * out, fB[2] - dn[2] * sprawl + sideB[2] * l.s * out];
+    if (l.front && this.cfg.hands) { const u = Math.max(A.sit, A.rear) * (1 - A.hang); pole[0] = lerp(pole[0], right[0] * l.s * 0.75 + fwd[0] * 0.15, u); pole[1] = lerp(pole[1], -1, u); pole[2] = lerp(pole[2], right[2] * l.s * 0.75 + fwd[2] * 0.15, u); }
     const k = ik2(h, wr, l.l1, l.l2, pole, l.bend, dt), s3: V3 = [sideB[0], sideB[1], sideB[2]];
     rig.aim(a, bn, h, [k.mid[0] - h[0], k.mid[1] - h[1], k.mid[2] - h[2]], s3); rig.aim(bn, c, k.mid, [k.end[0] - k.mid[0], k.end[1] - k.mid[1], k.end[2] - k.mid[2]], s3);
     const ft: V3 = [l.foot[0], l.foot[1] + q3[1], l.foot[2]], dd: V3 = [ft[0] - k.end[0], ft[1] - k.end[1], ft[2] - k.end[2]]; rig.aim(c, d, k.end, dd, s3);
