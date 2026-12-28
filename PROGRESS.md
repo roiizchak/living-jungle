@@ -137,6 +137,40 @@ Cost (production build, 2560x1440, old and new in turn, other programs running):
 
 Scores (three fresh judges per round, the last round one): `cliff.jpg` 4, 4, 4; own views 5, 5.5, 5. Two of the four fixed cameras now stand on the edge or 1 m from the wall, because the map changed after they were frozen. Worst faults: soft clay look within 2 m, regular blocks in the middle distance, crack lines too even.
 
+**Calls (Part 5).** `node tools/calls.mjs get` fetches the recordings (`refs/calls`, git-ignored, with credits), `node tools/calls.mjs [name]` compares: picture `shots/calls/<name>.jpg` (recording above, ours below) and numbers. Allowed difference per measure, written down before tuning (2026-12-28); each is about the upper quarter of the difference between two takes of the same real animal (16 pairs: deer, macaw, elephant, bear, jaguar, hornbill, chimpanzee):
+
+| Measure | Allowed | Two real takes, median / upper quarter |
+|---|---|---|
+| length, length of a note, time from note to note | 0.35, 0.6, 0.35 octaves (1 = twice as long) | 0.20 / 0.31, 0.27 / 0.68 |
+| number of notes | 0.6 octaves | 0 / 1 |
+| pitch (middle) and pitch range | 3 and 5 semitones | 2.0 / 5.2 and 2.1 / 5.2 |
+| tone (1 = pure, 0 = noise) | 0.2 | 0.09 / 0.23 |
+| roughness (loudness beating 20-160 times a second) | 0.08 | 0.02 / 0.03 |
+| spectrum (mean over third octaves) | 6 dB | 4.1 / 5.9 dB |
+
+"fits" = all inside (middle of three of our animals), "partly" = one or two outside, "NO" = more. The old calls: 0 of 20 fit, 1 partly (macaque). Main fault of the old cats and bears: their energy sat at 120-220 Hz, in the recordings it is at 700-1100 Hz.
+
+Changed after the first tuning round, because field recordings also hold wind and insects: macaw0, macaw1, chimp4, orang4, hornbill0 and hornbill4 are now cut to the band where the animal stands out (`band` in `tools/calls.list.mjs`), recording and own call alike. Their spectrum difference was 16.5, 7.8, 8.7, 15.4, 6.0 and 5.4 dB before the cut. The limits did not change. The tiger recording was also moved to a clearer roar in the same file.
+
+Result (number at the end of a name = mood: 0 calm, 1 alarm, 2 anger, 3 pain, 4 contact). **Nobody has heard these calls yet; everything below is numbers and pictures.**
+
+| | Calls |
+|---|---|
+| fits (6 of 19) | tiger2 (caged tiger with long echo), chimp0 pant-hoot, macaque0 (Japanese macaque), macaw1 squawk, hornbill4 "kok", elephant1 trumpet |
+| partly (10) | jaguar0 saw, chimp1 bark, chimp4 hoo, orang4 uuh, macaque1 (stump-tailed macaque), macaw0, elephant2 roar, hog0 (farm pig), bear1 and bear2 (cub, species not named) |
+| does not fit (3) | chimp2 (knocks in the recording count as notes; spectrum 11 dB off), hornbill0 (rhythm and pitch), elephant0 rumble (ours is too clear a tone) |
+| inside published values, no recording compared (12) | tiger0 moan, spider0, deer1, croc0, cobra0, greenfrog0, dartfrog0, piranha0, hippo0, buffalo0, heron0, lizard0 (sources in `tools/calls.list.mjs` and `src/audio/calls.ts`). Only one to three numbers each, so weaker proof than a recording |
+| built with published numbers, but the result was not measured against them | gorilla2 (chest beat 13.7 a second, 640 Hz), orang0 long call |
+| description only | leopard, parrot, tapir, capybara, viper, dartfrog2, brownfrog, dolphin, both otters, arapaima, tigerfish, carp, the three turtles, sloth, toucan, okapi, bat, and every mood not named above |
+
+- Searched on Commons without a usable recording: leopard, gorilla, spider monkey, grey parrot, tapir, capybara, sambar, sun bear, red river hog, orangutan long call. **Never searched** (the second search was blocked by the permission check, 2026-12-28): crocodile, snakes, frogs, insects, water and all new animals. Free recordings may exist for them.
+- The model is `src/audio/voice.ts`: pulses (jitter, shimmer, period doubling, chaos) and noise that follows them, through a moving throat given as resonances or as measured third octaves (24 levels per call, typed into `calls.ts`; so where a recording exists, a small spectrum difference is partly by construction). The species are in `src/audio/calls.ts`.
+- Calls are not baked any more: a worker makes each one when the animal calls (10-70 ms, long pant-hoot 350 ms), from the animal's seed and size (its own voice; `id` changes each time a group wakes), mood, age and a running take. Loading makes only water, steps and birdsong: 1.9 s of worker time, 22 MB. Loading on a machine that other work kept 60-100 % busy: 21.4, 26.1 and 33.1 s, the old state 20.9 and 20.8 s; measure again on a quiet machine, the budget is 30 s. Main thread p95 3.1-4.7 ms against 3.2-3.3 ms in the same runs (1280x720, not the route of `perf.mjs`); `Audio.update` costs 0.08 ms instead of 0.05 ms.
+- Far calls lose high notes and gain an echo of the trees (one shared convolver; its buffer must have the sample rate of the device). Water animals under water are heard clearly only when I am under water too.
+- Falls: `fall`, `roar` (big falls only) and `spray` come from the nearest point of the curtain. `Waterfall.width` is half the width. Wide rivers: `wide` and `lap`.
+- Mix: the last step bends the signal so that it stays below 1. Highest peak: 0.38-0.44 at the start place, 0.55 at 20 m from a big fall, 0.96 with ten angry animals beside it (there the last step really works, so such a crowd sounds squashed), 0.97 with all 215 buttons of the listening page clicked in a row.
+- Listening page: `/?calls` (every call and mood, near/far, day/night, young, other animal, water). It starts no world.
+
 ## First build (2026-12-26)
 
 Start: `npm start` (builds, serves on http://localhost:5180 and opens the browser).
@@ -192,10 +226,10 @@ Waterfall (folded curtain), cliffs (cloth), wet leaves (white), night (black), m
 
 - Animals up close: birds and frogs look most like toys (helpers gave 3 of 10); red river hog (3 of 10); mask-like faces of monkeys and the sun bear; flying birds look disjointed from some sides.
 - Rock looks soft and clay-like within about 2 m; see "Real rock".
-- Sound was only measured, never heard by the builder. Cat, monkey and parrot calls are probably the most artificial.
+- Sound was only measured, never heard by the builder. See "Calls" above for what was compared with recordings.
 
 ## Tools
 
-`tools/perf.mjs` speed route, `trace.mjs` finds stutters, `play.mjs` play session, `sound.mjs` sound check, `shot.mjs` pictures, `gpucount.mjs`/`writes.mjs` GPU objects and writes, `walk.ts`, `falls.ts`, `flat.ts` world checks.
+`tools/perf.mjs` speed route, `trace.mjs` finds stutters, `play.mjs` play session, `sound.mjs` sound check, `calls.mjs` calls against recordings, `shot.mjs` pictures, `gpucount.mjs`/`writes.mjs` GPU objects and writes, `walk.ts`, `falls.ts`, `flat.ts` world checks.
 
 Debug address: `?debug&seed=1&x=..&z=..&yaw=..&time=9&weather=storm&spawn=jaguar:12:1&hunt`; animal stage: `?stage=tiger&act=..&speed=..`. Debug addresses never touch the real save.
