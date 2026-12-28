@@ -5,7 +5,7 @@ import type { PlantOut } from '../workers/plants';
 import { VERT } from '../workers/plants';
 import { arrayTexture, SLOTS } from './ground';
 import { SHADOW_R, U, bumpNormal, canopyAt, ign, motion, mrt, noiseTex, shade, windAt } from './core';
-import { Discard, Fn, If, Loop, atomicAdd, atomicLoad, atomicStore, attribute, cos, dot, float, floor, frontFacing, fwidth, instanceIndex, int, max, min, mix, normalize, outputStruct, pow, saturate, screenCoordinate, select, sin, smoothstep, storage, texture, uint, uniform, uniformArray, varying, vec2, vec3, vec4 } from './tsl';
+import { Discard, Fn, If, Loop, atan, atomicAdd, atomicLoad, atomicStore, attribute, cos, dot, float, floor, frontFacing, fwidth, instanceIndex, int, max, min, mix, normalize, outputStruct, pow, reflect, saturate, screenCoordinate, select, sin, smoothstep, storage, texture, uint, uniform, uniformArray, varying, vec2, vec3, vec4 } from './tsl';
 
 export const USLOTS = 30;
 const T0 = SLOTS * MAX_TREES, POOL = T0 + USLOTS * MAX_UNDER;
@@ -150,12 +150,14 @@ export class VegGfx {
     const ao = varying(v.uvl.w.mul(select(v.tree, 1, smoothstep(-0.1, 0.55, v.hgt).mul(0.65).add(0.35))));
     m.fragmentNode = mrt(() => {
       const { c, cut } = this.leafAlpha(uvl);
-      Discard(cut.lessThan(0.5).or(this.fadeCut(fade)));
+      Discard(cut.lessThan(0.5).or(this.fadeCut(fade)).or(ign(screenCoordinate.xy.add(31)).greaterThan(P.sub(U.cam).length().sub(0.14).div(0.2)))); // leaves that touch the lens fade away
       const nt = texture(this.texN, uvl.xy).depth(int(uvl.z.add(0.5))), n0 = normalize(Nv), V = normalize(U.cam.sub(P));
       const n1 = bumpNormal(n0, P, uvl.xy, nt.xy.mul(2).sub(1).mul(1.1).mul(select(frontFacing, 1, -1))), nv = dot(n1, V), n = normalize(n1.sub(V.mul(min(nv, 0).mul(1.25))));
-      const solid = uvl.z.greaterThan(14.5), alb = c.rgb.mul(tint).mul(select(solid, vec3(0.22, 0.17, 0.1), vec3(1))).mul(mix(1, 0.72, U.wet)).toVar();
+      const solid = uvl.z.greaterThan(14.5), alb = c.rgb.mul(tint).mul(vec3(0.9, 0.95, 1.12)).mul(select(solid, vec3(0.22, 0.17, 0.1), vec3(1))).mul(mix(1, 0.72, U.wet)).toVar();
       const trans = alb.mul(vec3(1.35, 1.5, 0.5)).mul(nt.z).mul(select(solid, 0.15, 1)), rough = mix(nt.w, 0.3, U.wet.mul(0.7).mul(vis.x.mul(0.6).add(0.4)));
-      const col = shade({ alb, n, p: P, rough, trans, ao, vis, wrap: 0.25 });
+      const col = shade({ alb, n, p: P, rough, trans, ao, vis, wrap: 0.25 }).toVar();
+      // The wax of a leaf mirrors the pale sky: cool shine on blades that lie flat or are seen from the side.
+      const up = reflect(V.negate(), n).y; col.rgb.addAssign(U.ambTop.mul(vec3(0.88, 0.97, 1.08)).mul(vis.x.mul(ao)).mul(smoothstep(0, 0.7, up)).mul(pow(saturate(nv.abs()).oneMinus(), 3).mul(0.34).add(0.05)).mul(select(solid, 0.2, 1)));
       return [col, vec4(motion(now, prev), 0, 0), vec4(n.mul(0.5).add(0.5), 1)];
     });
     return m;
@@ -173,7 +175,7 @@ export class VegGfx {
       const moss = saturate(smoothstep(0.1, 0.75, n.y.mul(0.75).add(nz.r).sub(0.32)).add(smoothstep(1.9, 0.1, hg).mul(smoothstep(0.35, 0.65, nz.b)).mul(0.85))).mul(mix(0.85, 1, rock)).mul(smoothstep(0.25, 0.55, nz.a.add(c.a.mul(0.35)))).toVar();
       const mc = texture(this.mat, uvl.xy.mul(1.7)).depth(int(2)), alb = mix(c.rgb.mul(mix(0.72, 1.25, rnd)), mc.rgb.mul(0.95), moss).toVar();
       // Climbable trees carry worn, pale hand and foot notches.
-      const isClimb = floor(climb.add(0.5)).mod(2).greaterThan(0.5), rung = smoothstep(0.32, 0.12, hg.mul(1.7).fract().sub(0.5).abs()).mul(step01(hg)); alb.assign(mix(alb, vec3(0.42, 0.31, 0.18), select(isClimb, rung.mul(0.75), 0)));
+      const isClimb = floor(climb.add(0.5)).mod(2).greaterThan(0.5), hs = hg.mul(1.7), rung = smoothstep(0.2, 0.08, hs.fract().sub(0.5).abs()).mul(smoothstep(0.2, 0.1, atan(Nv.x, Nv.z).mul(3 / 6.2832).add(floor(hs).mod(2).mul(0.33)).fract().sub(0.5).abs())).mul(step01(hg)); /* worn steps left and right, three rows round the trunk */ alb.assign(mix(alb, vec3(0.34, 0.25, 0.15), select(isClimb, rung.mul(0.7), 0)));
       const wet = U.wet.mul(vis.x.mul(0.5).add(0.5)); alb.mulAssign(mix(1, 0.55, wet));
       const rough = mix(nt.z, 0.35, wet.mul(0.8));
       const col = shade({ alb, n, p: P, rough, ao: nt.w.mul(uvl.w), vis });

@@ -63,7 +63,7 @@ class Canvas {
   stem(x0: number, y0: number, x1: number, y1: number, w0: number, w1: number, col: RGB, bend = 0) {
     const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0)), nx = -(y1 - y0) / n, ny = (x1 - x0) / n;
     for (let i = 0; i <= n; i++) {
-      const t = i / n, b = Math.sin(t * Math.PI) * bend, cx = lerp(x0, x1, t) + nx * b, cy = lerp(y0, y1, t) + ny * b, w = lerp(w0, w1, t);
+      const t = i / n, b = Math.sin(t * Math.PI) * bend, cx = lerp(x0, x1, t) + nx * b, cy = lerp(y0, y1, t) + ny * b, w = lerp(w0, w1, t) * (y0 <= 8 ? Math.min(1, 0.12 + i / (w0 * 22)) : 1); // a stem that starts at the edge of the picture is thin there, not cut off
       for (let a = Math.floor(-w - 1); a <= w + 1; a++) for (let e = -1; e <= 1; e++) {
         const px = Math.round(cx + nx * a + ny * e * 0.5), py = Math.round(cy + ny * a - nx * e * 0.5), q = Math.abs(a) / w;
         if (q > 1 || px < 0 || py < 0 || px >= TEX || py >= TEX) continue;
@@ -87,8 +87,8 @@ function twig(cv: Canvas, o: { leaves: number; len: number; w: number; prof?: (s
   cv.stem(S / 2, 0, S / 2 + 20, S * 0.72, 7, 3, WOOD, 26);
   for (let i = 0; i < o.sub; i++) {
     const t = 0.12 + (0.62 * i) / o.sub, sd = i % 2 ? 1 : -1, a = Math.PI / 2 - sd * (0.75 + 0.35 * r()) * (1.1 - t * 0.6), l = S * (0.42 - 0.2 * t) * (0.8 + 0.4 * r());
-    const x = S / 2 + 26 * Math.sin(t * 1.4 * Math.PI) * 0.6, y = S * t, x1 = x + Math.cos(a) * l, y1 = y + Math.sin(a) * l;
-    cv.stem(x, y, x1, y1, 4, 1.5, WOOD, sd * 12);
+    const x = S / 2 + 26 * Math.sin(t * 1.4 * Math.PI) * 0.6, y = S * t, k1 = Math.min(1, (S / 2 - 46 - Math.abs(x - S / 2)) / Math.abs(Math.cos(a) * l || 1), (S - 40 - y) / Math.max(1, Math.sin(a) * l)), x1 = x + Math.cos(a) * l * k1, y1 = y + Math.sin(a) * l * k1; // stays inside the picture, or the branch looks sawn off
+    cv.stem(x, y, x1, y1, 4, 1, WOOD, sd * 12);
     for (let k = 0; k < 6; k++) tips.push([lerp(x, x1, 0.25 + k * 0.15), lerp(y, y1, 0.25 + k * 0.15), a]);
   }
   for (let k = 0; k < 7; k++) tips.push([S / 2 + 18, S * (0.3 + k * 0.066), Math.PI / 2]);
@@ -290,8 +290,10 @@ export function paintMat(layer: number): Painted {
     for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) { const i = y * TEX + x, v = y / TEX, e = Math.min(v, 1 - v), ring = smooth(0.016, 0.008, e) + 0.7 * smooth(0.01, 0.0, Math.abs(e - 0.03)), bloom = smooth(0.8, 0.97, v), fib = st[(y >> 4) * TEX + x], brown = smooth(0.25, 0.5, big[i]); H[i] = 0.4 + 0.5 * ring + 0.05 * fib; const f = (0.82 + 0.16 * fib + 0.15 * big[i]) * (1 - 0.4 * smooth(0.012, 0.0, Math.abs(e - 0.018))); set(i, [lerp(lerp(0.135, 0.22, bloom * 0.6), 0.23, brown * 0.6), lerp(lerp(0.185, 0.25, bloom * 0.6), 0.2, brown * 0.6), lerp(lerp(0.05, 0.16, bloom * 0.6), 0.09, brown * 0.6)], f); R[i] = 0.45; }
     bump = 5;
   } else if (layer === MAT.barkPalm) {
-    for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) { const i = y * TEX + x, v = (y / 128 + 0.12 * big[i]) % 1, u = Math.abs(v < 0 ? v + 1 : v), ring = smooth(0, 0.1, u) * smooth(1, 0.82, u); H[i] = ring * 0.6 + u * 0.3 + 0.12 * fine[i]; set(i, [0.23, 0.195, 0.14], (0.45 + 0.55 * ring) * (0.85 + 0.25 * fine[i] + 0.15 * big[i])); }
-    bump = 7;
+    // Old leaf scars at uneven distances, fine cracks along the stem, grey lichen patches.
+    const pa = tile(47, 5, 4, 0.55), fi = tile(48, 40, 3, 0.6);
+    for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) { const i = y * TEX + x, v = y / 113.8 + 0.09 * big[i] + 0.3 * Math.sin((y / TEX) * 6.28318 * 2) + 0.17 * Math.sin((y / TEX) * 6.28318 * 5 + 1), u = v - Math.floor(v), ring = smooth(0, 0.07 + 0.05 * fine[i], u) * smooth(1, 0.9, u), age = smooth(-0.2, 0.45, pa[i]), crack = smooth(0.42, 0.7, fi[(((y >> 3) & 1023) * TEX) + x]); H[i] = ring * 0.35 + u * 0.2 + 0.16 * fine[i] - 0.25 * crack; const f = (0.74 + 0.26 * ring) * (0.86 + 0.26 * fine[i] + 0.18 * big[i]) * (1 - 0.3 * crack); set(i, [lerp(0.2, 0.225, age), lerp(0.168, 0.215, age), lerp(0.125, 0.17, age)], f); }
+    bump = 3;
   } else {
     const c = cells(51, 90), m = tile(52, 5, 5, 0.6);
     for (let i = 0; i < N; i++) { const g = smooth(-0.25, 0.2, m[i]), t = 1 - c.d[i]; H[i] = 0.3 * fine[i] + g * (0.35 + 0.35 * t); const f = 0.7 + 0.3 * fine[i]; set(i, [lerp(0.15, 0.115 * (0.5 + t * 0.7), g), lerp(0.11, 0.175 * (0.5 + t * 0.7), g), lerp(0.075, 0.035, g)], f); }

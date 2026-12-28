@@ -5,7 +5,7 @@ import { Discard, If, Loop, atan, attribute, cos, cross, dot, dFdx, dFdy, float,
 import { bitcast } from './tsl';
 import { finSkin, fishEye, swimSkin, waterLight } from './swimskin';
 
-const MAXA = 320, MAXBONES = 320 * 46, MAXL = 4096, MAXD = 1200, MAXROOT = 4_200_000, STRAND = 130000, MAXINK = 3_000_000;
+const MAXA = 320, MAXBONES = 320 * 46, MAXL = 4096, MAXD = 1200, MAXROOT = 5_300_000, STRAND = 130000, MAXINK = 3_000_000;
 export interface Look { pattern: number; dark: number[]; seed: number; scale: number; wet: number; blood: number; furK: number; tint: number; /** Metres that the belly and ribs swell with a breath. */ breath?: number }
 
 /** Hash of a 3D cell, 0..1. */
