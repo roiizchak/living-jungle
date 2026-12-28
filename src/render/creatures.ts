@@ -278,7 +278,7 @@ export class CreatureGfx {
             alb.assign(C); n.assign(select(dot(n0, V).lessThan(-0.15), n0.negate(), n0)); const g = saturate(bump(hide2, 0.0016, near.mul(0.75).add(0.1)));
             const ds1 = cell3(g0.mul(vec3(30, 58, 19)).add(vec3(cl, sp, cl).mul(3))), dash = smoothstep(0.36, 0.16, ds1.x.add(ds1.z.mul(0.14))).mul(E.x).mul(select(hip, float(1), float(0)));
             alb.mulAssign(g.mul(0.62).add(0.45)).mulAssign(cl.mul(0.7).add(0.65)).mulAssign(dash.mul(-0.55).add(1)); alb.assign(mix(alb, vec3(0.25, 0.222, 0.188).mul(g.mul(0.6).add(0.36)).mul(sp.mul(0.5).add(0.75)), mud.mul(0.75)));
-            rough.assign(select(hip, float(0.44), mix(0.55, 0.92, mud))); coat.assign(select(hip, g.mul(0.35).add(0.12), mud.oneMinus().mul(0.1))); trans.assign(alb.mul(vec3(1, 0.4, 0.3)).mul(select(hip, float(0.2), float(0.04)))); wrap.assign(0.25); f0.assign(0.04);
+            rough.assign(select(hip, float(0.54), mix(0.55, 0.92, mud))); coat.assign(select(hip, g.mul(0.35).add(0.12), mud.oneMinus().mul(0.1))); trans.assign(alb.mul(vec3(1, 0.4, 0.3)).mul(select(hip, float(0.2), float(0.04)))); wrap.assign(0.25); f0.assign(0.04);
           });
         });
         // ---- scales ----
