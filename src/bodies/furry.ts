@@ -34,7 +34,7 @@ function bearFoot(b: Body, bone: string, r: number, q: number, o: { claw: number
 
 /** Sun bear: flat back, heavy shoulders, bowed forelegs on inturned feet, broad low head with a short pale muzzle. */
 function bear(y: boolean): Body {
-  const b = new Body(), f = y ? 0.45 : 1, S = 0.7 * f, leg = y ? 1.1 : 1; b.voxel = 0.0135 * f; b.furLen = y ? 0.013 : 0.0115;
+  const b = new Body(), f = y ? 0.45 : 1, S = 0.7 * f, leg = y ? 1.1 : 1; b.voxel = (y ? 0.0165 : 0.0145) * f; b.furLen = y ? 0.013 : 0.0115;
   beast(b, { sh: S, zf: 0.37, zr: -0.35, hh: 0.97, caps: [0.045, 0.05], k: 0.1,
     trunk: [['hips', -0.535, 0.84, 0.46, 0.14], ['hips', -0.47, 0.915, 0.48, 0.175], ['hips', -0.38, 0.965, 0.465, 0.205], ['spine', -0.2, 0.995, 0.445, 0.225], ['spine', 0.02, 0.995, 0.43, 0.235], ['chest', 0.22, 0.995, 0.43, 0.225], ['chest', 0.4, 1.01, 0.47, 0.205], ['neck1', 0.55, 1.0, 0.56, 0.185], ['neck2', 0.67, 0.99, 0.65, 0.178], ['head', 0.79, 0.985, 0.7, 0.17]], neck: [0.8, 0.55], head: [0.85, 0.74],
     fore: [0.215, 0.15, 0.1 * leg, 0.083 * leg, 0.07 * leg, 0.072 * leg], hind: [0.175, 0.12, 0.106 * leg, 0.08 * leg, 0.078 * leg], stance: 0.15, hstance: 0.145, fy: [0.4, 0.1, 0.045], hy: [0.4, 0.105, 0.045], fz: [0.07, -0.055, -0.045, 0.03], hz: [0.06, -0.125, -0.04],
@@ -55,8 +55,8 @@ function bear(y: boolean): Body {
     b.tube('head', [H(0.075 * q, -0.1, Z(0.84)), H(0.077 * q, -0.15, Z(0.85)), H(0.073 * q, -0.18, Z(0.835))], [0.024 * L, 0.019 * L, 0.004 * L], [0.78, 0.72, 0.58], M.horn, 8);
   });
   // nose leather: wide and blunt, with a groove down to the lip
-  b.ell('head', H(0, 0.066, Z(0.935)), R(0.07, 0.03, 0.045), T(0.35, 0, 0), { k: 0.014 * L, fur: 0 }); b.ell('head', H(0, 0.018, Z(0.962)), R(0.066, 0.05, 0.034), T(0.05, 0, 0), { k: 0.014 * L, fur: 0 }); b.cone('head', H(0, -0.045, Z(1.0)), H(0, -0.15, Z(0.985)), 0.006 * L, 0.008 * L, { cut: true, k: 0.012 * L, col: [0.06, 0.04, 0.035] }); b.both((q) => { b.ell('head', H(0.031 * q, 0.012, Z(0.995)), R(0.018, 0.021, 0.03), T(0, q * 0.4, q * 0.5), { cut: true, k: 0.012 * L, col: [0.012, 0.008, 0.008] }); b.ell('head', H(0.058 * q, 0.004, Z(0.975)), R(0.022, 0.007, 0.03), T(0, q * 0.8, q * 0.5), { cut: true, k: 0.008 * L, col: [0.016, 0.01, 0.01] }); });
-  leather(b, 'head', H(0, 0.036, Z(0.97)), D(0, 0.3, 1), 0.08 * L, 0.064 * L, M.wet, (a) => 1 - 0.16 * Math.max(0, -Math.sin(a)) - 0.08 * Math.cos(4 * a), (u, v) => mix(mix([0.06, 0.042, 0.038], [0.13, 0.085, 0.078], smooth(0.35, -0.25, v)), [0.012, 0.008, 0.008], Math.max(smooth(1, 0.55, Math.hypot((Math.abs(u) - 0.37) / 0.22, (v + 0.12) / 0.26)), 0.8 * smooth(0.05, 0.02, Math.abs(u)) * smooth(-0.1, -0.35, v))));
+  b.ell('head', H(0, 0.066, Z(0.935)), R(0.07, 0.03, 0.045), T(0.35, 0, 0), { k: 0.014 * L, fur: 0 }); b.ell('head', H(0, 0.018, Z(0.962)), R(0.066, 0.05, 0.034), T(0.05, 0, 0), { k: 0.014 * L, fur: 0 }); b.cone('head', H(0, -0.045, Z(1.0)), H(0, -0.15, Z(0.985)), 0.006 * L, 0.008 * L, { cut: true, k: 0.012 * L, col: [0.06, 0.04, 0.035] }); b.both((q) => { b.ell('head', H(0.031 * q, 0.012, Z(0.995)), R(0.018, 0.021, 0.03), T(0, q * 0.4, q * 0.5), { cut: true, k: 0.012 * L, col: [0.012, 0.008, 0.008] }); });
+  leather(b, 'head', H(0, 0.036, Z(0.97)), D(0, 0.3, 1), 0.08 * L, 0.064 * L, M.wet, (a) => 1 - 0.16 * Math.max(0, -Math.sin(a)) - 0.08 * Math.cos(4 * a), (u, v) => mix(mix([0.06, 0.042, 0.038], [0.075, 0.052, 0.047], smooth(0.35, -0.25, v)), [0.012, 0.008, 0.008], Math.max(smooth(1, 0.55, Math.hypot((Math.abs(u) - 0.37) / 0.22, (v + 0.12) / 0.26)), 0.8 * smooth(0.05, 0.02, Math.abs(u)) * smooth(-0.1, -0.35, v))));
   b.ell('head', H(0, -0.172, Z(0.74)), R(0.22, 0.006, 0.27), T(-0.02, 0, 0), { cut: true, k: 0.012 * L, col: [0.03, 0.018, 0.018] });
   sight(b, H(0.155, 0.135, Z(0.6)), D(0.5, 0.14, 0.86), 0.037 * L * (y ? 1.2 : 1), { iris: [0.036, 0.019, 0.011], lid: [0.035, 0.023, 0.017], open: [0.46, 0.44], irisR: 0.95, tilt: 0.16, wide: 1.2, deep: 1.15, socket: 0.95 });
   b.fine = [{ axis: 2, from: b.at('head')[2] + 0.35 * L, to: 9, k: 0.28 }, { axis: 2, from: H(0, 0, Z(0.86))[2], to: 9, k: 0.2 }, { axis: 0, from: -0.2 * L, to: 0.2 * L, k: 0.4 }, { axis: 1, from: 0, to: 0.12 * S, k: 0.5 }, { axis: 1, from: b.at('head')[1] - 0.35 * L, to: b.at('head')[1] + 0.35 * L, k: 0.6 }];
@@ -78,7 +78,7 @@ function bear(y: boolean): Body {
   b.comb = (p, _n, bone) => { if (!HEAD.test(bone) || /^ear/.test(bone)) return null; const [x, u, z] = hs.rel(p); return norm3([Math.sign(p[0]) * (0.3 + 0.6 * smooth(0.6, 0.85, z)) * Math.min(1, x * 12), z > 0.65 && u < 0 ? -0.6 : 0.25 - 0.7 * smooth(0.1, -0.2, u), -1]); };
   b.thick = (_p, _n, bone) => (HEAD.test(bone) ? 2.2 : 1); b.hair = { n: 126000, w: 0.00115 * (0.55 + 0.45 * f), lift: 0.12, curl: 0.05, fine: 0.5 }; return b;
 }
-FURRY.bear = { pattern: 0, dark: [0, 0, 0], rough: 0.3, gait: { spine: 0.7, stride: 0.95, kneeOut: 0.14, dip: [0.65, 0.3, 0.2], bow: 0.26, tail: { up: 0, sway: 0, droop: 0 } }, build: bear };
+FURRY.bear = { pattern: 0, dark: [0, 0, 0], rough: 0.33, gait: { spine: 0.7, stride: 0.95, kneeOut: 0.14, dip: [0.65, 0.3, 0.2], bow: 0.26, tail: { up: 0, sway: 0, droop: 0 } }, build: bear };
 
 /** Rodent foot: long toes with a web between them and blunt hoof-like nails. */
 function webFoot(b: Body, bone: string, r: number, q: number, n: number, len: number, skin: RGB) {
@@ -90,7 +90,7 @@ function webFoot(b: Body, bone: string, r: number, q: number, n: number, len: nu
 
 /** Capybara: barrel body highest over the loins, short legs, deep square head with everything set high. */
 function capybara(y: boolean): Body {
-  const b = new Body(), f = y ? 0.42 : 1, S = 0.56 * f, leg = y ? 1.12 : 1; b.voxel = 0.0118 * f; b.furLen = y ? 0.02 : 0.034;
+  const b = new Body(), f = y ? 0.42 : 1, S = 0.56 * f, leg = y ? 1.12 : 1; b.voxel = 0.0122 * f; b.furLen = y ? 0.02 : 0.034;
   beast(b, { sh: S, zf: 0.42, zr: -0.4, hh: 1.0, caps: [0.05, 0.06], k: 0.1,
     trunk: [['hips', -0.66, 0.8, 0.5, 0.12], ['hips', -0.56, 0.95, 0.43, 0.2], ['hips', -0.4, 1.05, 0.395, 0.25], ['spine', -0.18, 1.095, 0.36, 0.28], ['spine', 0.08, 1.075, 0.345, 0.285], ['chest', 0.3, 1.02, 0.35, 0.26], ['chest', 0.48, 0.985, 0.4, 0.225], ['neck1', 0.64, 0.97, 0.48, 0.195], ['neck2', 0.78, 0.985, 0.56, 0.175], ['head', 0.9, 1.0, 0.62, 0.16]], neck: [0.76, 0.6], head: [0.84, 0.86],
     fore: [0.2, 0.13, 0.085 * leg, 0.068 * leg, 0.052 * leg, 0.055 * leg], hind: [0.195, 0.1, 0.092 * leg, 0.056 * leg, 0.058 * leg], stance: 0.155, hstance: 0.16, fy: [0.36, 0.125, 0.045], hy: [0.4, 0.22, 0.045], fz: [0.07, -0.045, -0.01, 0.02], hz: [0.13, -0.11, -0.03],
