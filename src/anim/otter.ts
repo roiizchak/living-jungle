@@ -8,13 +8,22 @@ export class OtterAnim extends QuadAnim {
   constructor(rig: Rig, cfg: GaitCfg, seed = 0) { super(rig, cfg, seed); this.clock = seed * 20; this.ph = seed * 9; this.eyeH = rig.restOf('eyeR')[1]; }
   update(b: Body3, act: Act, dt: number, ground: GroundFn, air = false) {
     const first = this.y0 === null; if (first) { this.y0 = b.y; this.yaw1 = b.yaw; this.v1 = b.speed; this.wet = act.swim; } this.clock += dt;
-    super.update(b, act.lie > 0.5 && act.shake ? { ...act, shake: 0, groom: 0 } : act, dt, ground, air);
+    super.update(b, act.lie > 0.5 && act.shake ? { ...act, shake: 0, groom: 0 } : act, dt, ground, air); this.rig.fk('mouth'); /* nobody else poses this joint, and what follows moves every joint from where it is now */
     if (dt > 0) { this.vy = damp(this.vy, clamp((b.y - this.y0!) / dt, -3, 3), 5, dt); this.bend = damp(this.bend, clamp(angDiff(this.yaw1, b.yaw) / dt, -3, 3), 5, dt); } this.y0 = b.y; this.yaw1 = b.yaw; this.v1 = damp(this.v1, b.speed, 4, dt);
     const dead = act.dead > 0.3 ? 0 : 1; this.wet = damp(this.wet, act.swim * dead, 5, dt); this.up = damp(this.up, act.rear * dead, 3.5, dt); this.eat = damp(this.eat, act.eat * dead, 4, dt); this.hold = damp(this.hold, act.eat * Math.max(act.sit, act.swim, act.rear) * dead, 4, dt); this.roll = damp(this.roll, act.lie * Math.min(1, act.shake * 2) * (act.swim ? 0 : 1) * dead, 2.5, dt);
-    if (this.wet > 0.004) this.swim(b, act, dt); if (this.hold > 0.01) this.hands(b.yaw); if (this.roll > 0.004) this.tumble(b, ground);
+    if (this.wet > 0.004) this.swim(b, act, dt); if (this.wet < 0.99 && dead) this.settle(ground, b.yaw, 1 - this.wet); const st = this.up * (1 - this.wet); if (st > 0.02) for (const N of ['R', 'L']) this.rig.set('toe' + N, ortho(Array.from(this.rig.rot('toe' + N), (x, i) => lerp(x, mul3(this.rig.rot('car' + N), euler(0.9, 0, 0))[i], smooth(0.3, 0.8, st)))), this.rig.pos('toe' + N)); if (this.hold > 0.01) this.hands(b.yaw); if (this.roll > 0.004) this.tumble(b, ground);
   }
   /** Standing up on land: the arms hang down in front of the belly. */
-  protected limb(l: Leg, q: V3, A: Act): V3 { if (!l.front || A.rear < 0.35 || A.dead > 0.3 || A.swim > 0.5) return q; const S = this.rig.rot('chest'), h = this.rig.point('chest', this.rig.restOf(l.names[0])), d = app(S, [l.s * 0.02, -0.62, -0.62]), k = (l.l1 + l.l2) * 0.95; return [h[0] + d[0] * k, h[1] + d[1] * k, h[2] + d[2] * k]; }
+  protected limb(l: Leg, q: V3, A: Act): V3 { if (!l.front || A.rear < 0.35 || A.dead > 0.3 || A.swim > 0.5) return q; const S = this.rig.rot('chest'), h = this.rig.point('chest', this.rig.restOf(l.names[0])), d = app(S, [l.s * 0.02, -0.42, -0.86]), k = (l.l1 + l.l2) * 0.95; return [h[0] + d[0] * k, h[1] + d[1] * k, h[2] + d[2] * k]; }
+  /** On land the tail lies on the ground instead of in it (upright it is the third leg), and the head of a standing otter stays level. */
+  private settle(ground: GroundFn, yaw: number, k: number) {
+    const rig = this.rig, oR = rig.R.slice(), oP = rig.P.slice(), moved = new Set<number>(), side: V3 = [Math.cos(yaw), 0, -Math.sin(yaw)], up: Record<string, number> = { neck1: 0.24, neck2: 0.3, head: 0.3 };
+    rig.joints.forEach((j, i) => { const q = j.parent, n = j.name; let R: ArrayLike<number> = oR.subarray(i * 9, i * 9 + 9), P: V3 = [oP[i * 3], oP[i * 3 + 1], oP[i * 3 + 2]], ch = false;
+      if (q >= 0 && moved.has(q)) { const M = mul3(rig.R.subarray(q * 9, q * 9 + 9), tr(oR.subarray(q * 9, q * 9 + 9))), d = app(M, [P[0] - oP[q * 3], P[1] - oP[q * 3 + 1], P[2] - oP[q * 3 + 2]]); P = [rig.P[q * 3] + d[0], rig.P[q * 3 + 1] + d[1], rig.P[q * 3 + 2] + d[2]]; if (!/^tail/.test(n)) R = mul3(M, R); /* a tail joint keeps its own slope, so the tail follows the ground after touching it */ ch = true; }
+      if (up[n] && this.up > 0.01) { R = mul3(R, euler(up[n] * this.up * k, 0, 0)); ch = true; }
+      if (/^tail/.test(n)) { const nx = rig.has('tail' + (+n.slice(4) + 1)) ? n.slice(0, 4) + (+n.slice(4) + 1) : '', r0 = rig.restOf(n), r1 = nx ? rig.restOf(nx) : r0, d0: V3 = nx ? [r1[0] - r0[0], r1[1] - r0[1], r1[2] - r0[2]] : [0, 0, -0.1 * this.eyeH], d = app(R, d0), l = Math.hypot(...d) || 1, g = ground(P[0] + d[0], P[2] + d[2]) + this.eyeH * lerp(0.085, 0.035, +n.slice(4) / 8), y1 = P[1] + d[1]; if (y1 < g) { const e = Math.asin(clamp((g - P[1]) / l, -0.95, 0.95)) - Math.asin(clamp(d[1] / l, -1, 1)); R = mul3(spin(side, e * k), R); ch = true; } }
+      if (ch) { moved.add(i); rig.set(n, Array.from(R), P); } });
+  }
   /** A whole pose of its own, blended over the pose for land. The wave runs from the neck to the end of the tail. */
   private swim(b: Body3, act: Act, dt: number) {
     const rig = this.rig, oR = rig.R.slice(), oP = rig.P.slice(), up = this.up, eat = this.eat * (1 - up), v = this.v1, still = 1 - up * 0.85 - eat * 0.6; this.ph += dt * (2 + Math.min(4.6, v) * 2.1);
