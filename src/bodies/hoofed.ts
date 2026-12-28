@@ -122,7 +122,7 @@ function hog(y: boolean): Body {
   b.mark = (p, n, bone) => { const br = TRUNK.test(bone) ? 1 : 0; if (!y) return [0, 0, br, 0.6]; const u = p[1] / S; return [1, HEAD.test(bone) || LEGS.test(bone) ? 0 : smooth(0.42, 0.55, u) * smooth(0.92, 0.7, n[1]) * 0.85, br, 0.6]; };
   b.coat = (p, n, bone) => { if (HEAD.test(bone)) { const [x, u, z] = h.rel(p); return lerp(0.7, 0.13, smooth(0.2, 0.55, z)) * smooth(0.93, 0.85, z) * (/^ear/.test(bone) ? 0.6 : 1) + (y ? 0 : 0.7 * smooth(0.17, 0.22, x) * smooth(0.1, -0.1, u) * smooth(0.45, 0.25, z)); } const u = p[1] / S; if (/^tail/.test(bone)) return 0.12; if (LEGS.test(bone)) return lerp(0.18, 0.85, smooth(0.22, 0.5, u)); return 0.8 + (y ? 0.4 : TRUNK.test(bone) ? 2.4 : 0.3) * smooth(0.55, 0.36, u) * smooth(0.5, -0.3, n[1]) + 0.35 * smooth(0.45, 0.65, p[2] / S) + (y ? 0.2 : 1.0) * smooth(0.78, 0.45, u) * mott(p, 0.09); };
   b.comb = (p, n, bone) => { if (HEAD.test(bone) || LEGS.test(bone) || /^tail/.test(bone)) return null; const w = Math.sin(p[2] * 23 / f + p[1] * 9 / f) * 0.16; return lay([0, -0.42 + w - 0.5 * smooth(0.2, -0.5, n[1]), -1], n); };
-  b.thick = (_p, _n, bone) => (HEAD.test(bone) ? 2 : 1); b.hair = { n: y ? 100000 : 124000, w: 0.00078 * (0.6 + 0.4 * f), lift: 0.09, curl: 0.4 }; return b;
+  b.thick = (_p, _n, bone) => (HEAD.test(bone) ? 2 : 1); b.hair = { n: y ? 100000 : 121500, w: 0.00078 * (0.6 + 0.4 * f), lift: 0.09, curl: 0.4 }; return b;
 }
 /** Sambar: heavy body on fine legs, thick maned neck, long face with a wide black muzzle, big round ears. The stag carries three-pointed antlers. */
 function deer(y: boolean): Body {
