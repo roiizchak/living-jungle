@@ -84,7 +84,7 @@ function elephant(y: boolean): Body {
     b.j('ear' + Q, 'head', mixV(r0, r1, 0.5)); const w = y ? 0.86 : 1.12, pts = [[0.0, 0.0], [0.05, 0.065], [0.13, 0.095], [0.23, 0.08], [0.32, 0.02], [0.375, -0.07], [0.39, -0.17], [0.365, -0.275], [0.3, -0.36], [0.21, -0.42], [0.11, -0.45], [0.01, -0.445], [-0.07, -0.41], [-0.1, -0.345]].map(([a, u]) => [a * w, u * (y ? 0.88 : 1.08)]);
     earSheet(b, Q, q, [r0, r1], pts, S, [0.45 * q, 0, -0.89], (r, t, front, rib, p, n) => { const e = smooth(0.8, 1, r); let c = mix(front ? mix(grey, dark, 0.12) : grey, pink, front ? 0.16 * r : 0.05); c = mix(c, dark, 0.12 * smooth(0.0, 0.8, -rib) * smooth(0.1, 0.5, r)); void t; c = mix(c, pink, 0.25 * e); return mix(b.paint(p, n, 'head'), c, smooth(0.1, 0.45, r)); }, 5 + (q > 0 ? 1 : 2), f);
   });
-  sight(b, H(E[0], E[1], E[2]), D(0.88, 0.02, 0.47), (y ? 0.0165 : 0.0122) * S, { iris: [0.055, 0.032, 0.017], lid: mix(grey, dark, 0.5), open: [0.42, 0.42], irisR: 0.8, tilt: -0.12, deep: 0.35, wide: 1.2 });
+  sight(b, H(E[0], E[1], E[2]), D(0.88, 0.02, 0.47), (y ? 0.0165 : 0.0122) * S, { iris: [0.055, 0.032, 0.017], lid: mix(grey, dark, 0.5), open: [0.42, 0.42], irisR: 0.8, tilt: -0.12, deep: 0.35, wide: 1.2, lids: { skin: mix(grey, dark, 0.5), margin: 0.3, crease: 0.24, hood: 0.14, bag: 0.12, folds: [4, 4], deep: 0.09, reach: [2.6, 2.4, 2.5, 2.4], lash: [24, 1.7, [0.03, 0.025, 0.022]] } });
   b.fine = [{ axis: 2, from: hj[2] + (y ? 0.1 : 0.16) * S, to: 9, k: 0.42 }, { axis: 1, from: 0, to: 0.07 * S, k: 0.55 }];
   const r = rng(31);
   // lashes, chin and trunk bristles, tail tuft; a calf is fuzzy all over

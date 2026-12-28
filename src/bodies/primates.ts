@@ -1,5 +1,6 @@
 import { Body, M, add, cross, mixV, norm, sub, type RGB, type Sec, type V3 } from './sdf';
 import { headSpace, sight } from './beast';
+import type { Lids } from './lids';
 import { lerp, rng, sat, smooth } from '../sim/rng';
 import type { Def } from './species';
 
@@ -101,7 +102,7 @@ function foot(b: Body, q: Ape, N: string, an: V3, ba: V3, s: number, o: Hand, ra
 // ------------------------------------------------------------------ the head
 interface Face {
   o: V3; L: number; pitch: number; skull: Cut[]; /** Rounding below and above. */ caps: [number, number]; /** Upper jaw with the bridge of the nose, down to the lip line. */ muz: Cut[]; jaw: Cut[]; /** Height of the lip line in the middle, rise at the corner, half width. */ lip: [number, number, number];
-  eye: { at: [number, number]; r: number; open: [number, number]; wide: number; iris: RGB; irisR: number; lid: RGB; tilt: number; rim: RGB; deep: number; dir?: number };
+  eye: { at: [number, number]; r: number; open: [number, number]; wide: number; iris: RGB; irisR: number; lid: RGB; tilt: number; rim: RGB; deep: number; dir?: number; lids?: Partial<Lids> };
   /** Half width of the bare face by height, top first; bare only in front of z0. */ bare: [number, number][]; z0: number; /** How far the hairline arches over the eyes. */ arch?: number; /** Flat cheek pads of an old male: middle and half size of the disc. */ pad?: { at: V3; r: V3; yaw: number };
 }
 /** Tools to shape a face on what is already there. */
@@ -119,12 +120,7 @@ function face(b: Body, f: Face, shape: (s: Sculpt) => void, after: (s: Sculpt) =
   b.loft(up, asc(f.skull).map(sec('head')), f.caps[0] * L, f.caps[1] * L, { k: 0.12 * L }); b.loft(up, asc(f.muz).map(sec('head')), 0.02 * L, 0.05 * L, { k: 0.07 * L });
   const J = asc(f.jaw), jf = J[J.length - 1]; b.j('jaw', 'head', H(0, f.lip[0] + 0.14, 0.08)); b.j('mouth', 'head', H(0, f.lip[0], jf[1] + 0.02));
   b.loft(up, J.map(sec('jaw')), 0.035 * L, 0.02 * L, { k: 0.014 * L });
-  shape(s); const e = f.eye; sight(b, H(e.at[0], e.at[1], 0.5), D(e.dir ?? 0.27, 0, 1), e.r * L, { slit: -1.2, iris: e.iris, irisR: e.irisR, lid: e.lid, open: e.open, wide: e.wide, tilt: e.tilt, rim: e.rim, deep: e.deep, socket: 0.98, round: 1.35 }); lidFolds(b, f); after(s); return s;
-}
-/** Folds of real skin round the eye: only the edge of the moving lid shows, so the ball sits in the face and not on it. */
-function lidFolds(b: Body, f: Face, up = 0.24, low = 0.2) {
-  const e = f.eye, [ou, ol] = e.open, w = e.wide; for (const q of b.eyes.slice()) { const d = q.dir, sg = q.pos[0] < 0 ? -1 : 1, x0 = norm(cross([0, 1, 0], d)), y0 = cross(d, x0), c = Math.cos(e.tilt * sg), s = Math.sin(e.tilt * sg), x = add([x0[0] * c, x0[1] * c, x0[2] * c], y0, s), y = cross(d, x), r = q.r, N = 9;
-    for (const [sign, op, t] of [[1, ou, up], [-1, ol, low]] as const) { const P = Array.from({ length: N + 1 }, (_, i): V3 => { const a = lerp(-w * 1.22, w * 1.22, i / N), m = Math.abs(a) < w ? Math.pow(Math.max(0, Math.cos((a / w) * 1.5708)), 0.75) : 0, el = (op * m + t * 1.12 + 0.1) * sign, k = r * 0.93; return add(add(add(q.pos, x, Math.sin(a) * k), d, Math.cos(a) * Math.cos(el) * k), y, Math.cos(a) * Math.sin(el) * k); }); for (let i = 0; i < N; i++) b.cone('head', P[i], P[i + 1], r * t * 0.92, r * t * 0.92, { k: r * 0.3 }); } }
+  shape(s); const e = f.eye; sight(b, H(e.at[0], e.at[1], 0.5), D(e.dir ?? 0.27, 0, 1), e.r * L, { slit: -1.2, iris: e.iris, irisR: e.irisR, lid: e.lid, open: e.open, wide: e.wide, tilt: e.tilt, rim: e.rim, deep: e.deep, socket: 0.98, round: 1.35, lids: { skin: e.lid, margin: 0.5, crease: 0.2, hood: 0.1, bag: 0.12, folds: [2, 3], deep: 0.06, reach: [1.9, 1.7, 1.8, 1.35], arch: [0.7, 0.8], ...e.lids } }); after(s); return s;
 }
 /** 1 on the bare face, 0 in the hair. */
 const bareAt = (f: Face, x: number, v: number, z: number) => { const e = 0.06, w = line(f.bare, v), top = f.bare[0][0] + (f.arch ?? 0) * (smooth(0.0, 0.09, x) * smooth(0.25, 0.15, x) - 0.5); const m = smooth(w + e, w - e, x) * smooth(f.z0 - 0.08, f.z0 + 0.08, z) * smooth(top + e * 0.8, top - e * 0.8, v), d = f.pad; return d ? Math.max(m, smooth(1.12, 0.98, Math.hypot((x - d.at[0]) / d.r[0], (v - d.at[1]) / d.r[1])) * smooth(-0.02, 0.02, z - d.at[2] + Math.tan(d.yaw) * (x - d.at[0]))) : m; };
@@ -189,7 +185,7 @@ function gorilla(y: boolean): Body {
     muz: y ? [[0.04, 0.485, 0.2, 0.05], [-0.06, 0.515, 0.2, 0.085], [-0.14, 0.555, 0.2, 0.125], [-0.21, 0.58, 0.2, 0.155], [-0.27, 0.59, 0.2, 0.165], [-0.325, 0.575, 0.2, 0.165]]
       : [[0.05, 0.5, 0.2, 0.055], [-0.05, 0.545, 0.2, 0.09], [-0.12, 0.595, 0.2, 0.135], [-0.19, 0.635, 0.2, 0.18], [-0.26, 0.655, 0.2, 0.2], [-0.325, 0.645, 0.2, 0.205]],
     jaw: y ? [[-0.325, 0.565, 0, 0.155], [-0.37, 0.56, 0, 0.155], [-0.42, 0.52, 0, 0.135], [-0.455, 0.46, 0.05, 0.1]] : [[-0.325, 0.63, -0.05, 0.2, 2.3], [-0.375, 0.625, -0.05, 0.2, 2.3], [-0.435, 0.585, -0.05, 0.175], [-0.48, 0.52, 0, 0.13]],
-    lip: [-0.327, -0.03, 0.17], eye: { at: [y ? 0.112 : 0.1, 0.005], r: y ? 0.055 : 0.046, open: y ? [0.42, 0.42] : [0.3, 0.38], wide: 1.12, iris: y ? [0.045, 0.024, 0.014] : [0.08, 0.043, 0.02], irisR: 0.8, lid: mix(skin, [0.02, 0.016, 0.015], 0.4), tilt: 0.08, rim: [0.012, 0.009, 0.009], deep: 0.98 },
+    lip: [-0.327, -0.03, 0.17], eye: { at: [y ? 0.112 : 0.1, 0.005], r: y ? 0.055 : 0.046, open: y ? [0.42, 0.42] : [0.3, 0.38], wide: 1.12, iris: y ? [0.045, 0.024, 0.014] : [0.08, 0.043, 0.02], irisR: 0.8, lid: mix(skin, [0.02, 0.016, 0.015], 0.4), tilt: 0.08, rim: [0.012, 0.009, 0.009], deep: 0.98, lids: y ? { reach: [1.6, 1.4, 1.5, 1.15], folds: [1, 2] } : undefined },
     bare: [[y ? 0.13 : 0.15, 0.17], [0.09, 0.2], [0.0, 0.205], [-0.1, 0.19], [-0.2, 0.2], [-0.3, 0.215], [-0.38, 0.17], [-0.44, 0.1], [-0.5, 0.0]], z0: 0.3 };
   const s = face(b, F, (h) => {
     // heavy bar over the eyes, sockets below it, cheek bones, jaw muscle, crest muscle, throat
@@ -238,7 +234,7 @@ function chimp(y: boolean): Body {
   const short = ([v, z, k, w, n]: Cut): Cut => [v, y ? lerp(0.46, z, 0.62) : z, k, y ? w * 0.92 : w, n], o: V3 = [0, (y ? 1.12 : 1.08) * S, 0.56 * S * (y ? 0.87 : 1)], top: Cut = y ? [0.17, 0.455, -0.44, 0.325] : [0.155, 0.475, -0.455, 0.292], F: Face = { o, L, pitch: 0.1, caps: [0.08, 0.008],
     skull: [[-0.3, 0.38, -0.27, y ? 0.25 : 0.22], [-0.14, 0.445, -0.38, y ? 0.31 : 0.285], [0, 0.46, -0.43, y ? 0.328 : 0.3], [0.09, y ? 0.475 : 0.51, -0.45, y ? 0.33 : 0.3], top, ...dome(top, y ? 0.49 : 0.435, -0.05, 1.9)],
     muz: ([[0.03, 0.48, 0.2, 0.045], [-0.07, 0.525, 0.2, 0.085], [-0.14, 0.595, 0.2, 0.145], [-0.22, 0.66, 0.2, 0.19], [-0.29, 0.69, 0.2, 0.208], [-0.35, 0.68, 0.2, 0.205]] as Cut[]).map(short), jaw: ([[-0.35, 0.67, -0.05, 0.2, 2.3], [-0.405, 0.66, -0.05, 0.196, 2.3], [-0.46, 0.61, -0.05, 0.166], [-0.505, 0.53, 0, 0.12]] as Cut[]).map(short),
-    lip: [-0.352, -0.028, 0.18], eye: { at: [y ? 0.115 : 0.1, 0], r: y ? 0.06 : 0.048, open: y ? [0.4, 0.43] : [0.32, 0.4], wide: 1.12, iris: y ? [0.075, 0.037, 0.017] : [0.11, 0.055, 0.023], irisR: 0.8, lid: mix(skin, [0.02, 0.016, 0.015], 0.35), tilt: 0.08, rim: [0.014, 0.01, 0.01], deep: 0.98 },
+    lip: [-0.352, -0.028, 0.18], eye: { at: [y ? 0.115 : 0.1, 0], r: y ? 0.06 : 0.048, open: y ? [0.4, 0.43] : [0.32, 0.4], wide: 1.12, iris: y ? [0.075, 0.037, 0.017] : [0.11, 0.055, 0.023], irisR: 0.8, lid: mix(skin, [0.02, 0.016, 0.015], 0.35), tilt: 0.08, rim: [0.014, 0.01, 0.01], deep: 0.98, lids: y ? { reach: [1.6, 1.4, 1.5, 1.15], folds: [1, 2] } : undefined },
     bare: [[y ? 0.145 : 0.17, 0.18], [0.09, 0.225], [0, 0.24], [-0.08, 0.225], [-0.17, 0.22], [-0.28, 0.23], [-0.38, 0.205], [-0.45, 0.14], [-0.52, 0]], z0: 0.3 }, nz = lerp(0.46, 0.6, y ? 0.62 : 1);
   const s = face(b, F, (h) => {
     // one arch over each eye with a dip between, sockets, cheek bones, jaw muscle
@@ -281,7 +277,7 @@ function orang(y: boolean): Body {
   const d = y ? 0 : -0.06, short = ([v, z, k, w, n]: Cut): Cut => [v, y ? lerp(0.42, z, 0.62) : z, k, y ? w * 0.86 : w, n], o: V3 = [0, (y ? 1.31 : 1.28) * S, 0.52 * S * (y ? 0.89 : 1)], top: Cut = y ? [0.18, 0.43, -0.42, 0.315] : [0.2, 0.435, -0.43, 0.285], F: Face = { o, L, pitch: 0.08, caps: [0.08, 0.008],
     skull: [...(y ? [[-0.42, 0.26, -0.14, 0.2] as Cut] : []), [-0.3, 0.35, -0.27, 0.25], [-0.14, 0.4, -0.37, 0.305], [0, 0.415, -0.42, y ? 0.32 : 0.305], [0.09, 0.432, -0.435, y ? 0.315 : 0.29], top, ...dome(top, y ? 0.48 : 0.56, -0.05, 1.9)],
     muz: !y ? [[0.02, 0.42, 0.1, 0.04], [-0.06, 0.445, 0.1, 0.07], [-0.125, 0.51, 0.1, 0.12], [-0.2, 0.605, 0.1, 0.18], [-0.29, 0.665, 0.1, 0.222], [-0.4, 0.665, 0.1, 0.228]] : ([[0.02, 0.425, 0.1, 0.04], [-0.06, 0.455, 0.1, 0.072], [-0.125, 0.53, 0.1, 0.12], [-0.195, 0.615, 0.1, 0.17], [-0.27, 0.665, 0.1, 0.2], [-0.34, 0.66, 0.1, 0.203]] as Cut[]).map(short), jaw: !y ? [[-0.4, 0.655, -0.05, 0.218, 2.2], [-0.455, 0.635, -0.05, 0.205], [-0.515, 0.565, -0.05, 0.168], [-0.565, 0.47, 0, 0.115]] : ([[-0.34, 0.65, -0.05, 0.198, 2.2], [-0.395, 0.63, -0.05, 0.188], [-0.455, 0.565, -0.05, 0.155], [-0.505, 0.475, 0, 0.11]] as Cut[]).map(short),
-    lip: [-0.342 + d, -0.012, y ? 0.165 : 0.195], pad: y ? undefined : { at: [0.335, 0.0, 0.265], r: [0.235, 0.325, 0.075], yaw: 0.42 }, eye: { at: [y ? 0.098 : 0.074, 0], r: y ? 0.058 : 0.038, open: y ? [0.37, 0.42] : [0.3, 0.38], wide: 1.1, iris: y ? [0.065, 0.033, 0.016] : [0.12, 0.058, 0.022], irisR: 0.8, lid: y ? mix(pale, skin, 0.4) : [0.27, 0.195, 0.16], tilt: 0.05, rim: [0.016, 0.011, 0.01], deep: 0.98 },
+    lip: [-0.342 + d, -0.012, y ? 0.165 : 0.195], pad: y ? undefined : { at: [0.335, 0.0, 0.265], r: [0.235, 0.325, 0.075], yaw: 0.42 }, eye: { at: [y ? 0.098 : 0.074, 0], r: y ? 0.058 : 0.038, open: y ? [0.37, 0.42] : [0.3, 0.38], wide: 1.1, iris: y ? [0.065, 0.033, 0.016] : [0.12, 0.058, 0.022], irisR: 0.8, lid: y ? mix(pale, skin, 0.4) : [0.27, 0.195, 0.16], tilt: 0.05, rim: [0.016, 0.011, 0.01], deep: 0.98, lids: y ? { reach: [1.6, 1.4, 1.5, 1.15], folds: [1, 2] } : undefined },
     bare: y ? [[0.2, 0.06], [0.14, 0.2], [0.09, 0.24], [0, 0.255], [-0.1, 0.27], [-0.2, 0.26], [-0.3, 0.225], [-0.36, 0.19], [-0.45, 0.08], [-0.5, 0]] : [[0.4, 0.12], [0.3, 0.25], [0.15, 0.32], [0, 0.33], [-0.1, 0.25], [-0.2, 0.16], [-0.32, 0.165], [-0.41, 0.17], [-0.46, 0.08], [-0.5, 0]], z0: 0.15 }, nz = lerp(0.42, 0.535, y ? 0.62 : 1);
   const s = face(b, F, (h) => {
     // no brow bar: only a rim round each socket; the profile is a dish
@@ -320,7 +316,7 @@ function spider(y: boolean): Body {
     skull: [[-0.3, 0.33, -0.28, y ? 0.23 : 0.2], [-0.15, 0.4, -0.38, y ? 0.305 : 0.28], [0, 0.43, -0.45, y ? 0.325 : 0.315], [0.1, 0.455, -0.475, 0.325], [0.19, 0.435, -0.47, 0.322], ...dome([0.19, 0.435, -0.47, 0.322], 0.48, -0.02, 1.95)],
     muz: [[0.03, 0.45, 0.1, 0.045], [-0.06, 0.495, 0.1, 0.068], [-0.13, 0.55, 0.1, 0.095], [-0.2, 0.585, 0.1, 0.115], [-0.255, 0.595, 0.1, 0.122], [-0.3, 0.58, 0.1, 0.118]].map(([v, z, k, w]): Cut => [v, y ? lerp(0.44, z, 0.7) : z, k, w]),
     jaw: [[-0.3, 0.565, 0, 0.112], [-0.345, 0.55, 0, 0.108], [-0.4, 0.48, 0, 0.085]].map(([v, z, k, w]): Cut => [v, y ? lerp(0.44, z, 0.7) : z, k, w]),
-    lip: [-0.302, -0.012, 0.112], eye: { at: [0.125, 0.0], r: y ? 0.079 : 0.069, open: [0.35, 0.43], wide: 1.16, iris: y ? [0.04, 0.023, 0.014] : [0.055, 0.031, 0.017], irisR: 0.86, lid: mix(dark, pink, 0.12), tilt: 0.1, rim: [0.02, 0.012, 0.011], deep: 0.98 },
+    lip: [-0.302, -0.012, 0.112], eye: { at: [0.125, 0.0], r: y ? 0.079 : 0.069, open: [0.35, 0.43], wide: 1.16, iris: y ? [0.04, 0.023, 0.014] : [0.055, 0.031, 0.017], irisR: 0.86, lid: mix(dark, pink, 0.12), tilt: 0.1, rim: [0.02, 0.012, 0.011], deep: 0.98, lids: y ? { reach: [1.6, 1.4, 1.5, 1.15], folds: [1, 2] } : undefined },
     bare: [[0.1, 0.17], [0.05, 0.22], [0, 0.23], [-0.07, 0.2], [-0.14, 0.15], [-0.22, 0.155], [-0.32, 0.15], [-0.38, 0.1], [-0.44, 0]], z0: 0.28, arch: 0.07 }, nz = y ? 0.52 : 0.565;
   const s = face(b, F, (h) => {
     h.ell(0.125, 0.082, 0.412, [0.08, 0.02, 0.045], [0, 0.35, 0.05], 0.05); h.ell(0.125, -0.005, 0.5, [0.075, 0.058, 0.06], [0, 0.2, 0], 0.04, true); if (!y) h.ell(0.175, -0.09, 0.34, [0.075, 0.05, 0.09], [0, -0.4, 0], 0.08); h.ell(0.18, -0.2, 0.15, [0.1, 0.16, 0.18], [0, 0, 0], 0.1);
@@ -354,7 +350,7 @@ function macaque(y: boolean): Body {
   const o: V3 = [0, 1.1 * S, 0.74 * S * (y ? 0.86 : 1)], snout = y ? 0.38 : 0.6, sh = ([v, z, k, w]: number[]): Cut => [y ? v * 0.9 : v * 0.93, lerp(0.47, z, snout), k, y ? w * 0.8 : w], F: Face = { o, L, pitch: 0.08, caps: [0.08, 0.008],
     skull: y ? [[-0.28, 0.35, -0.2, 0.2], [-0.14, 0.42, -0.34, 0.285], [0, 0.45, -0.43, 0.33], [0.1, 0.47, -0.45, 0.338], [0.19, 0.445, -0.44, 0.332], ...dome([0.19, 0.445, -0.44, 0.332], 0.48, -0.02, 1.95)] : [[-0.3, 0.35, -0.25, 0.21], [-0.15, 0.42, -0.36, 0.295], [0, 0.455, -0.4, 0.325], [0.09, 0.495, -0.42, 0.32], [0.15, 0.468, -0.42, 0.31], ...dome([0.15, 0.475, -0.42, 0.31], 0.43, -0.04, 1.75)],
     muz: [[0.05, 0.48, 0.1, 0.045], [-0.08, 0.525, 0.1, 0.07], [-0.18, 0.575, 0.1, 0.105], [-0.27, 0.625, 0.1, 0.142], [-0.34, 0.645, 0.1, 0.162], [-0.395, 0.63, 0.1, 0.162]].map(sh), jaw: [[-0.395, 0.61, 0, 0.152], [-0.445, 0.595, 0, 0.148], [-0.505, 0.51, 0, 0.115]].map(sh),
-    lip: [y ? -0.357 : -0.37, -0.02, 0.14], eye: { at: [y ? 0.112 : 0.099, 0], r: y ? 0.076 : 0.067, open: y ? [0.33, 0.4] : [0.31, 0.38], wide: 1.16, iris: y ? [0.065, 0.036, 0.017] : [0.1, 0.066, 0.032], irisR: 0.84, lid: y ? mix(pink, gry, 0.4) : [0.42, 0.3, 0.27], tilt: 0.1, rim: [0.05, 0.03, 0.027], deep: 0.98 },
+    lip: [y ? -0.357 : -0.37, -0.02, 0.14], eye: { at: [y ? 0.112 : 0.099, 0], r: y ? 0.076 : 0.067, open: y ? [0.33, 0.4] : [0.31, 0.38], wide: 1.16, iris: y ? [0.065, 0.036, 0.017] : [0.1, 0.066, 0.032], irisR: 0.84, lid: y ? mix(pink, gry, 0.4) : [0.42, 0.3, 0.27], tilt: 0.1, rim: [0.05, 0.03, 0.027], deep: 0.98, lids: y ? { reach: [1.6, 1.4, 1.5, 1.15], folds: [1, 2] } : undefined },
     bare: [[0.08, 0.19], [0.04, 0.21], [-0.05, 0.21], [-0.16, 0.18], [-0.26, 0.175], [-0.36, 0.175], [-0.44, 0.12], [-0.51, 0]], z0: 0.3 }, nv = y ? -0.255 : -0.262, nz = lerp(0.47, 0.635, snout);
   const s = face(b, F, (h) => {
     if (!y) { h.ell(0.09, 0.088, 0.428, [0.1, 0.022, 0.045], [0, 0.2, 0.05], 0.075); } else h.ell(0.115, 0.09, 0.415, [0.09, 0.022, 0.045], [0, 0.25, 0], 0.045);
