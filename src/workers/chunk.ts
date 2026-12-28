@@ -37,7 +37,7 @@ export function buildChunk(w: World, ci: number, cj: number) {
   const fl = treesOf(w, ci, cj);
   if (rock?.trees.length) {
     const t = rock.trees, m = Math.min(t.length, MAX_TREES * STRIDE - fl.trees.length), all = new Float32Array(fl.trees.length + m); all.set(fl.trees); all.set(t.subarray(0, m), fl.trees.length); fl.trees = all;
-    for (let o = 0; o < m; o += STRIDE) { const kind = Math.floor(t[o + 6] / VARIANTS), K = KINDS[kind], s = t[o + 3]; if (K.r > 0) fl.solids.push({ x: X0 + t[o], z: Z0 + t[o + 2], y: t[o + 1], r: K.r * s * 1.1, top: t[o + 1] + K.h * s, len: 0, yaw: t[o + 4], kind, id: hash(w.seed, ci, cj, 5000 + o), h: K.h * s, scale: s, v: t[o + 6] % VARIANTS }); }
+    for (let o = 0; o < m; o += STRIDE) { const kind = Math.floor(t[o + 6] / VARIANTS), K = KINDS[kind], s = t[o + 3]; if (K.r > 0) fl.solids.push({ x: X0 + t[o], z: Z0 + t[o + 2], y: t[o + 1], r: K.r * s * 1.1, top: t[o + 1] + K.h * s * (K.form === 'rock' ? 0.95 : 1), len: 0, yaw: t[o + 4], kind, id: hash(w.seed, ci, cj, 5000 + o), h: K.h * s, scale: s, v: t[o + 6] % VARIANTS }); }
   }
   return { ci, cj, rock, heights: H.slice(), ground: f, flow, wet, lo, hi, trees: fl.trees, solids: fl.solids, spots: fl.spots, canopy: fl.canopy, falls: w.waterfalls(X0 + 32, Z0 + 32, 46).filter((q) => Math.floor(q.x / CHUNK) === ci && Math.floor(q.z / CHUNK) === cj).map((q) => fallSheet(w, q)) };
 }

@@ -66,23 +66,31 @@ class Beds {
     this.k0 = Math.floor(lo / BED) - 2; this.n = Math.ceil((hi - lo) / BED) + 5; this.t = new Float32Array(this.n * 4);
     for (let i = 0; i < this.n; i++) { const k = this.k0 + i, soft = h2(k, 12) < 0.2; this.t[i * 4] = line(k, 11, BED); this.t[i * 4 + 1] = soft ? 0.5 + 0.35 * h2(k, 13) : 0.3 * h2(k, 13); this.t[i * 4 + 2] = size(k); this.t[i * 4 + 3] = soft ? 1 : 0; }
   }
-  /** Metres cut away from the wall at one point; t0 = its depth behind the wall. over and blocky are slow noise (overAt, blockyAt); x, z only feed the small noise; a, b, s are joint and bed coordinates. */
-  private col = -1; private q = -1; private ben = 1e9; private hb = 0; private dj = 0; private dM = 0; private hB = 0;
-  cut(t0: number, col: number, over: number, blocky: number, m: Noise2, x: number, y: number, z: number, a: number, b: number, s: number, round: number): number {
-    const t = this.t; let q = Math.floor(s / BED) - this.k0; if (q < 0) q = 0; else if (q > this.n - 2) q = this.n - 2; if (s < t[q * 4] && q > 0) q--;
-    const ds = Math.min(s - t[q * 4], t[q * 4 + 4] - s);
+  private col = -1; private q = -9; private ben = 1e9; private dM = 0; private hB = 0;
+  /** Of the bed at hand [0] and the ones above [1] and below [2]: cut of the block, cut of the block across the nearest joint, metres to that joint. */
+  private own = [0, 0, 0]; private side = [0, 0, 0]; private dj = [0, 0, 0]; private ta = 0; private ts = 0; private a0 = 0;
+  private block(i: number, q: number, a: number, b: number) {
+    const t = this.t, k = this.k0 + q, J = t[q * 4 + 2], sa = k * 7 + 21, sb = sa + 1, ia = cell(a, sa, J), ib = cell(b, sb, J), a0 = a - line(ia, sa, J), a1 = line(ia + 1, sa, J) - a, b0 = b - line(ib, sb, J), b1 = line(ib + 1, sb, J) - b, da = Math.min(a0, a1), db = Math.min(b0, b1);
+    const of = (u: number, v: number) => { const h = h2(u * 31 + k, v * 17 + 3); return t[q * 4 + 1] + (h < 0.06 ? 0.6 : 0.5 * h); }; this.own[i] = of(ia, ib); this.dj[i] = Math.min(da, db); this.side[i] = da < db ? of(a0 < a1 ? ia - 1 : ia + 1, ib) : of(ia, b0 < b1 ? ib - 1 : ib + 1);
+    if (!i) { const h = h2(ia * 13 + 7, ib * 23 + k); this.ta = (h - 0.5) * 0.5; this.ts = (h2(ib * 5 + k, ia) - 0.6) * 0.5; this.a0 = (a0 - a1) / 2 + (b0 - b1) / 2; }
+  }
+  /** Signed metres to the rock face at a point that lies t behind the plain wall: cut times k minus t. Beds and blocks are boxes, so their edges
+   *  come out sharp on the grid. over and blocky are slow noise (overAt, blockyAt); x, z feed the small noise; a, b, s are joint and bed coordinates. */
+  face(t0: number, kk: number, col: number, over: number, blocky: number, m: Noise2, x: number, y: number, z: number, a: number, b: number, s: number, round: number): number {
+    const t = this.t; let q = Math.floor(s / BED) - this.k0; if (q < 1) q = 1; else if (q > this.n - 3) q = this.n - 3; if (s < t[q * 4] && q > 1) q--;
     // What stays the same inside one bed of one column is worked out once.
     if (col !== this.col || q !== this.q) {
-    if (col !== this.col) this.ben = 1e9; this.col = col; this.q = q; const k = this.k0 + q, J = t[q * 4 + 2];
-    const ia = cell(a, k * 7 + 21, J), ib = cell(b, k * 7 + 22, J), da = Math.min(a - line(ia, k * 7 + 21, J), line(ia + 1, k * 7 + 21, J) - a), db = Math.min(b - line(ib, k * 7 + 22, J), line(ib + 1, k * 7 + 22, J) - b);
-    this.hb = h2(ia * 31 + k, ib * 17 + 3); this.dj = Math.min(da, db); const ben = cell(s, 14, BENCH); if (ben !== this.ben) { this.ben = ben; const A = cell(a, 15, MAJOR), B = cell(b, 16, MAJOR);
-    const dA = Math.min(a - line(A, 15, MAJOR), line(A + 1, 15, MAJOR) - a), dB = Math.min(b - line(B, 16, MAJOR), line(B + 1, 16, MAJOR) - b); this.dM = Math.min(dA, dB); this.hB = h2(A * 13 + ben, B * 29 + 5); }
+      if (col !== this.col) this.ben = 1e9; this.col = col; this.q = q; this.block(0, q, a, b); this.block(1, q + 1, a, b); this.block(2, q - 1, a, b);
+      const ben = cell(s, 14, BENCH), zig = (h2(this.k0 + q, 71) - 0.5) * 0.7, A = cell(a + zig, 15, MAJOR), B = cell(b - zig, 16, MAJOR); this.dM = Math.min(a + zig - line(A, 15, MAJOR), line(A + 1, 15, MAJOR) - a - zig, b - zig - line(B, 16, MAJOR), line(B + 1, 16, MAJOR) - b + zig);
+      if (ben !== this.ben) { this.ben = ben; this.hB = h2(cell(a, 15, MAJOR) * 13 + ben, cell(b, 16, MAJOR) * 29 + 5); }
     }
-    const hb = this.hb, hB = this.hB;
-    let c = 0.16 + 0.55 * hB * hB + 0.3 * over + blocky * (t[q * 4 + 1] + (hb < 0.05 ? 0.55 : 0.42 * hb));
-    c += 0.6 * smooth(0.5, 0.05, this.dM) * smooth(0.25, 0.75, hB + 0.3 * over) + blocky * (0.2 * smooth(0.26, 0, this.dj) + 0.13 * smooth(0.2, 0, ds)) + round;
-    if (Math.abs(c - t0) < 0.6) c += 0.07 * m.at(x * 0.75 + y * 0.4, z * 0.75 - y * 0.55); // small bumps only matter close to the surface
-    return c < 0.08 ? 0.08 : c > CUT ? CUT : c;
+    const lo = s - t[q * 4], hi = t[q * 4 + 4] - s, hB = this.hB, lim = (c: number) => (c < 0.06 ? 0.06 : c > CUT ? CUT : c);
+    let c = 0.12 + 0.6 * hB * hB + 0.32 * over + round + 0.65 * smooth(0.42, 0.05, this.dM) * smooth(0.35, 0.8, hB + 0.35 * over) + this.ta * this.a0 * blocky + this.ts * (lo - hi) * 0.5 * blocky;
+    if (Math.abs(c + 0.3 - t0) < 0.8) c += 0.05 * m.at(x * 0.75 + y * 0.4, z * 0.75 - y * 0.55); // small bumps only matter close to the surface
+    const e = lim(c + blocky * this.own[0]) * kk - t0, d1 = this.dj[0]; let f = e;
+    // Across a border the other block decides: solid there ends the air here at the border, and the other way round.
+    const join = (cut: number, d: number) => { if (d > 0.7) return; const o = lim(c + blocky * cut) * kk - t0; if (e > 0 && o < 0) f = Math.min(f, Math.max(d, 0.02)); else if (e < 0 && o > 0) f = Math.max(f, -Math.max(d, 0.02)); };
+    join(this.side[0], d1); join(this.own[1], hi); join(this.own[2], lo); return f;
   }
 }
 /** Joint spacing of a bed. */
@@ -91,7 +99,7 @@ const size = (k: number) => 0.95 + 1.9 * h2(k, 17) * h2(k, 18) + 0.35 * h2(k, 19
 
 export function buildRock(w: World, ci: number, cj: number, st = w.steep(ci, cj)): Rock | null {
   if (!st) return null;
-  if (!TOP.length) { VINE = kindIndex('liana'); FERNTREE = kindIndex('treefern'); BUSH = kindIndex('cacao'); TOP = kinds({ fern: 0.6, swordfern: 0.7, shrub: 0.4, sapling: 0.25, sedge: 0.5, cover: 1.3, creep: 1, bromeliad: 0.15, orchid: 0.08, deadleaf: 0.4 }); LEDGE = kinds({ fern: 0.8, swordfern: 0.8, sedge: 1, cover: 1.1, creep: 0.9, bromeliad: 0.4, orchid: 0.15, shrub: 0.6, sapling: 0.3 }); WALL = kinds({ fern: 0.4, swordfern: 0.8, creep: 1.6, cover: 1.2, bromeliad: 0.35, sedge: 0.5, shrub: 0.12 }); }
+  if (!TOP.length) { VINE = kindIndex('liana'); ROCKS = kindIndex('rock'); SLABS = kindIndex('slab'); FERNTREE = kindIndex('treefern'); BUSH = kindIndex('cacao'); TOP = kinds({ fern: 0.6, swordfern: 0.7, shrub: 0.4, sapling: 0.25, sedge: 0.5, cover: 1.3, creep: 1, bromeliad: 0.15, orchid: 0.08, deadleaf: 0.4 }); LEDGE = kinds({ fern: 0.8, swordfern: 0.8, sedge: 0.6, cover: 1.1, creep: 0.9, bromeliad: 0.4, orchid: 0.15, shrub: 0.6, sapling: 0.3 }); WALL = kinds({ fern: 0.4, swordfern: 0.8, creep: 1.6, cover: 1.2, bromeliad: 0.35, shrub: 0.15 }); }
   const { H, near } = st, { n: n1, m: n2, o } = gen(w), X0 = ci * 64, Z0 = cj * 64, E = 3, C = N + 1 + 2 * E;
   let inside = false; for (let j = PAD - 1; j <= PAD + 65 && !inside; j++) for (let i = PAD - 1; i <= PAD + 65; i++) if (near[j * M + i] < END) { inside = true; break; } if (!inside) return null;
   // The way down, from heights blurred over 5 m.
@@ -118,13 +126,14 @@ export function buildRock(w: World, ci: number, cj: number, st = w.steep(ci, cj)
     y0[c] = bot; const flat = 1 / Math.sqrt(1 + Math.pow(Math.max(Math.abs(tri(x + 0.3, z) - tri(x - 0.3, z)), Math.abs(tri(x, z + 0.3) - tri(x, z - 0.3))) / 0.6, 2)), a0 = ja(wxp, wzp), b0 = jb(wxp, wzp), s0 = wx(wxp, wzp); jc[c * 3] = a0; jc[c * 3 + 1] = b0; jc[c * 3 + 2] = s0; let j = 0;
     // Beside and under the lip of a fall the river needs its bed: hardly any cut close to the upper water.
     let nk = 1e9, o0 = 0, o1 = 0, k0 = 0, k1 = 0; const wl = cutAny ? grid(water, x, z) : 0, bed = cutAny ? smooth(5, 2, grid(shore, x, z)) * smooth(3, 1, h - wl) : 0;
+    const rim = cutAny ? 0.12 + 0.95 * Math.max(0, n2.at(wxp / 4.3, wzp / 4.3 + 31)) : 0; // the top edge has broken away here and there
     for (let q = top; q >= bot; q--) {
       const y = q / Q; let f = (y - h - slab) * flat;
       if (cutAny && y > P[ray]) {
         while (j < ray - 1 && P[j + 1] > y) j++;
         const u = y >= P[0] ? 0 : sat((P[j] - y) / Math.max(1e-4, P[j] - P[j + 1])), t = (j + u) * STEP, k = F[j] + (F[j + 1] - F[j]) * u;
         if (k > 0 && t < CUT + 0.9) { const g3 = Math.floor(y / 1.5), m3 = y / 1.5 - g3; if (g3 !== nk && t <= CUT + 0.05) { if (g3 === nk - 1) { o1 = o0; k1 = k0; } else { o1 = overAt(n1, wxp, g3 * 1.5 + 1.5, wzp); k1 = blockyAt(n2, wxp, g3 * 1.5 + 1.5, wzp); } nk = g3; o0 = overAt(n1, wxp, g3 * 1.5, wzp); k0 = blockyAt(n2, wxp, g3 * 1.5, wzp); }
-          const e = (t > CUT + 0.05 ? CUT : beds.cut(t, c, o0 + (o1 - o0) * m3, k0 + (k1 - k0) * m3, n2, wxp, y, wzp, a0 + 0.06 * y, b0 - 0.05 * y, y + s0, 0.25 * smooth(0.5, 0, h - y))) * k * (1 - 0.92 * bed * smooth(-4, -1.4, y - wl)) - t; if (e * 0.9 > f) f = e * 0.9; }
+          const kk = k * (1 - 0.92 * bed * smooth(-4, -1.4, y - wl)), e = t > CUT + 0.05 ? CUT * kk - t : beds.face(t, kk, c, o0 + (o1 - o0) * m3, k0 + (k1 - k0) * m3, n2, wxp, y, wzp, a0 + 0.06 * y, b0 - 0.05 * y, y + s0, rim * smooth(1.3, 0, h - y)); if (e * 0.95 > f) f = e * 0.95; }
         if (y - foot < f) f = y - foot;
       }
       val[n + q - bot] = f > 1 ? 127 : f < -1 ? -127 : Math.round(f * 127);
@@ -173,16 +182,21 @@ export function buildRock(w: World, ci: number, cj: number, st = w.steep(ci, cj)
     const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], X = X0 + x, Z = Z0 + z, a = nor[i * 3], b = nor[i * 3 + 1], c = nor[i * 3 + 2]; const ui = Math.floor(x * Q), uk = Math.floor(z * Q), ua = x * Q - ui, ub = z * Q - uk, uc = ((uk + E) * C + ui + E) * 3, J = (q: number) => (jc[uc + q] * (1 - ua) + jc[uc + 3 + q] * ua) * (1 - ub) + (jc[uc + C * 3 + q] * (1 - ua) + jc[uc + C * 3 + 3 + q] * ua) * ub; joint[i * 3] = J(0) + 0.06 * y; joint[i * 3 + 1] = J(1) - 0.05 * y; joint[i * 3 + 2] = y + J(2);
     const ao = sat(0.15 + 0.85 * (0.5 * sat(field(x + a * 0.4, y + b * 0.4, z + c * 0.4) / 0.4) + 0.5 * sat(field(x + a * 0.85, y + b * 0.85 + 0.15, z + c * 0.85) / 0.85)));
     const sh = grid(shore, x, z), wl = grid(water, x, z), d = at(near, x, z); let wet = smooth(5, 0, sh) * smooth(3.5, 0, y - wl); for (const f of falls) { const p = (X - f.x) * f.dx + (Z - f.z) * f.dz, q = Math.abs((Z - f.z) * f.dx - (X - f.x) * f.dz) - f.width; if (y < f.top + 1) wet = Math.max(wet, smooth(7, 0.5, q) * smooth(14, 5, Math.abs(p))); }
-    info[i * 8] = 127.5 + 127.5 * a; info[i * 8 + 1] = 127.5 + 127.5 * b; info[i * 8 + 2] = 127.5 + 127.5 * c; info[i * 8 + 3] = 255 * ao; info[i * 8 + 4] = 255 * wet; info[i * 8 + 5] = 255 * smooth(0.6, 3.4, d); info[i * 8 + 6] = clamp((y - wl) * 20 + 100, 0, 255);
+    info[i * 8] = 127.5 + 127.5 * a; info[i * 8 + 1] = 127.5 + 127.5 * b; info[i * 8 + 2] = 127.5 + 127.5 * c; info[i * 8 + 3] = 255 * ao; info[i * 8 + 4] = 255 * wet; info[i * 8 + 5] = 255 * smooth(0.6, 3.4, d) * smooth(0, 1.5, sh); info[i * 8 + 6] = clamp((y - wl) * 20 + 100, 0, 255);
     // Plants: thick on tops and ledges, single ones in the cracks of the walls.
     if (i >= VF || x < 0 || z < 0 || x >= 64 || z >= 64 || b < -0.25 || d > ROCKY || sh < -0.3 || (sh < 0.4 && y < wl + 0.1)) continue;
-    const gi = Math.round((X + 0.5) * 8), gk = Math.round((Z + 0.5) * 8), gy = Math.round(y * 8), r0 = h2(gi * 7919 + gy, gk), r2 = h2(gi + 31, gk * 7 + gy); if (r0 > 0.35 && r2 >= 0.03 && r2 <= 0.988) continue;
+    const gi = Math.round((X + 0.5) * 8), gk = Math.round((Z + 0.5) * 8), gy = Math.round(y * 8), r0 = h2(gi * 7919 + gy, gk), r2 = h2(gi + 31, gk * 7 + gy); if (r0 > 0.35 && r2 >= 0.03 && r2 <= 0.93) continue;
     const r1 = h2(gi + gy * 104729, gk + 7), patch = n2.at(X / 5, Z / 5 + y / 4), flatTop = smooth(0.55, 0.8, b);
     if (r2 < 0.03 && Math.abs(b) < 0.45 && x > 1 && z > 1 && x < 63 && z < 63 && d < 1.5) { // vines down the wall from its top edge
       const top = tri(x - a * 0.8, z - c * 0.8), drop = y - Math.min(tri(x + a * 1.8, z + c * 1.8), tri(x + a, z + c)); if (top - y < 1.3 && drop > 4) { const L = Math.min(15, drop * (0.45 + 0.5 * r1)), s = L / KINDS[VINE].h; trees.push(x + a * 0.22, y - L, z + c * 0.22, s, r1 * 6.2832, r0, VINE * VARIANTS + (r0 < 0.5 ? 0 : 1), 0); continue; }
     }
+    if (flatTop > 0.8 && r2 > 0.93 && r2 < 0.985 && d < 4.6 && x > 1 && z > 1 && x < 63 && z < 63) { // broken blocks below the wall
+      let gx = at(S, x - 1, z) - at(S, x + 1, z), gz = at(S, x, z - 1) - at(S, x, z + 1); const l = Math.hypot(gx, gz) || 1; gx /= l; gz /= l;
+      if (l > 0.5 && tri(x - gx * 2.2, z - gz * 2.2) - y > 2.2 && tri(x + gx, z + gz) - y > -0.8) { const s = 0.22 + 0.8 * r0 * r0 * 9 * r1; trees.push(x, y - 0.22 * s, z, Math.min(s, 1.15), r1 * 40, r1, (r0 < 0.2 ? SLABS : ROCKS) * VARIANTS + (r1 < 0.5 ? 0 : 1), 0); continue; }
+    }
     if (flatTop > 0.9 && r2 > 0.988 && d < 3 && field(x, y + 1, z) >= 1 && patch > -0.2) { const k = reg[2] > 0.4 || r1 < 0.45 ? FERNTREE : BUSH; trees.push(x, y - 0.1, z, k === BUSH ? 0.3 + 0.3 * r1 : 0.45 + 0.4 * r1, r1 * 40, r0, k * VARIANTS + (r1 < 0.5 ? 0 : 1), 0); continue; }
     if (r0 > lerp(0.075 * smooth(-0.3, 0.6, patch) * (1 + wet), 0.24 + 0.1 * patch, flatTop)) continue;
+    if (r0 > 0.35) continue;
     const L = flatTop > 0.5 ? (d > 1.6 ? TOP : LEDGE) : WALL; let s = 0; for (const [q, v] of L) s += v * (KINDS[q].reg[0] * reg[0] + KINDS[q].reg[1] * reg[1] + KINDS[q].reg[2] * reg[2]); s *= r1; let kind = L[0][0]; for (const [q, v] of L) { s -= v * (KINDS[q].reg[0] * reg[0] + KINDS[q].reg[1] * reg[1] + KINDS[q].reg[2] * reg[2]); if (s <= 0) { kind = q; break; } }
     seats.push(x - a * 0.05, y - 0.04, z - c * 0.05, (flatTop > 0.5 ? 0.5 : 0.32) + 0.75 * r2 * r2, h2(gk, gi) * 6.2832, r1, kind * VARIANTS + (r2 < 0.5 ? 0 : 1), 0);
   }
@@ -192,7 +206,7 @@ export function buildRock(w: World, ci: number, cj: number, st = w.steep(ci, cj)
   return { y0: ky, at: ka, val: kv.slice(0, m), low, near: nr, mesh: { pos: new Float32Array(pos), joint, info, index: new Uint32Array(index), fine }, plants: new Float32Array(seats), trees: new Float32Array(trees) };
 }
 const kinds = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => [kindIndex(k), v] as [number, number]);
-let VINE = 0, FERNTREE = 0, BUSH = 0, TOP: [number, number][] = [], LEDGE: [number, number][] = [], WALL: [number, number][] = [];
+let VINE = 0, FERNTREE = 0, BUSH = 0, ROCKS = 0, SLABS = 0, TOP: [number, number][] = [], LEDGE: [number, number][] = [], WALL: [number, number][] = [];
 void STRIDE;
 const EA = [0, 2, 4, 6, 0, 1, 4, 5, 0, 1, 2, 3], EB = [1, 3, 5, 7, 2, 3, 6, 7, 4, 5, 6, 7];
 
