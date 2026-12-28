@@ -1,6 +1,6 @@
 import { CHUNK, World, newGround, type Waterfall } from '../sim/world';
-import { treesOf, undergrowthOf } from '../sim/flora';
-import { sat, smooth } from '../sim/rng';
+import { KINDS, MAX_TREES, STRIDE, VARIANTS, treesOf, undergrowthOf } from '../sim/flora';
+import { hash, sat, smooth } from '../sim/rng';
 import { buildRock } from '../sim/rock';
 
 const sn = (v: number) => Math.round(Math.max(-1, Math.min(1, v)) * 32767) & 0xffff;
@@ -35,6 +35,10 @@ export function buildChunk(w: World, ci: number, cj: number) {
   const wl = (i: number, j: number) => f[(Math.min(64, Math.max(0, j)) * N + Math.min(64, Math.max(0, i))) * 4 + 3];
   if (wet) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, a = wl(i, j); if (a < f[k * 4]) continue; const drop = (l: number[][]) => l.some(([p, q]) => { const v = wl(i + p, j + q); return v > a - 40 && v < a - 1.2; }); flow[k] = (flow[k] | ((drop([[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]]) ? 3 : drop([[2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, -1], [2, -1], [-2, 1], [1, -2], [-1, 2]]) ? 1 : 0) << 24)) >>> 0; }
   const fl = treesOf(w, ci, cj);
+  if (rock?.trees.length) {
+    const t = rock.trees, m = Math.min(t.length, MAX_TREES * STRIDE - fl.trees.length), all = new Float32Array(fl.trees.length + m); all.set(fl.trees); all.set(t.subarray(0, m), fl.trees.length); fl.trees = all;
+    for (let o = 0; o < m; o += STRIDE) { const kind = Math.floor(t[o + 6] / VARIANTS), K = KINDS[kind], s = t[o + 3]; if (K.r > 0) fl.solids.push({ x: X0 + t[o], z: Z0 + t[o + 2], y: t[o + 1], r: K.r * s * 1.1, top: t[o + 1] + K.h * s, len: 0, yaw: t[o + 4], kind, id: hash(w.seed, ci, cj, 5000 + o), h: K.h * s, scale: s, v: t[o + 6] % VARIANTS }); }
+  }
   return { ci, cj, rock, heights: H.slice(), ground: f, flow, wet, lo, hi, trees: fl.trees, solids: fl.solids, spots: fl.spots, canopy: fl.canopy, falls: w.waterfalls(X0 + 32, Z0 + 32, 46).filter((q) => Math.floor(q.x / CHUNK) === ci && Math.floor(q.z / CHUNK) === cj).map((q) => fallSheet(w, q)) };
 }
 /** The falling water as a grid that follows the real lip and drops freely. Per point: x, y, z from the lip centre, metres across, seconds of fall, distance to the side edge. */

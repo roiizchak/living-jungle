@@ -23,9 +23,11 @@ export class Sim implements Near {
   /** Puts the player where a save says. The land can be different now: a place under water, in rock or on a steep face becomes the nearest safe dry one. */
   wake(x: number, y: number, z: number, yaw: number) {
     const w = this.world, p = this.player; let top = -Infinity; this.solids(x, z, 1.5, (s) => { const t = dome(s, x, z); if (Math.abs(t - y) < 0.5) top = t; });
-    const dry = (a: number, b: number) => { const h = w.groundHeight(a, b); if (Math.abs(w.stand(a, b) - h) > 0.3 || w.waterHeight(a, b) > h + 0.4 || w.groundNormal(a, b)[1] < 0.78) return false; let free = true; this.solids(a, b, 0.6, (s) => { const f = KINDS[s.kind].form, soft = f === 'rock' || f === 'log'; if (soft ? dome(s, a, b) > h + 0.1 : Math.hypot(s.x - a, s.z - b) < s.r + 0.45) free = false; }); return free; };
+    /** Rock around a place is level enough to stand still on. */
+    const even = (a: number, b: number, h: number) => w.solid(a, h - 0.4, b) >= 1 || [[0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]].every(([u, v]) => Math.abs(w.floorAt(a + u, b + v, h + 0.5) - h) < 0.3);
+    const dry = (a: number, b: number) => { const h = w.groundHeight(a, b); if (Math.abs(w.stand(a, b) - h) > 0.3 || !even(a, b, h) || w.waterHeight(a, b) > h + 0.4 || w.groundNormal(a, b)[1] < 0.78) return false; let free = true; this.solids(a, b, 0.6, (s) => { const f = KINDS[s.kind].form, soft = f === 'rock' || f === 'log'; if (soft ? dome(s, a, b) > h + 0.1 : Math.hypot(s.x - a, s.z - b) < s.r + 0.45) free = false; }); return free; };
     if (top > w.waterHeight(x, z)) { p.place(x, z, yaw); p.x = x; p.z = z; p.y = top; return; }
-    const ledge = w.floorAt(x, z, y + 0.3); if (Math.abs(ledge - y) < 0.4 && w.solid(x, y - 0.4, z) < 1 && w.solid(x, y + 1, z) > 0.3 && w.waterHeight(x, z) < y) { p.place(x, z, yaw); p.y = ledge; return; }
+    const ledge = w.floorAt(x, z, y + 0.3); if (Math.abs(ledge - y) < 0.4 && w.solid(x, y - 0.4, z) < 1 && even(x, z, ledge) && w.solid(x, y + 1, z) > 0.35 && w.waterHeight(x, z) < y) { p.place(x, z, yaw); p.y = ledge; return; }
     let a = x, b = z; search: for (let r = 0; r < 400; r += 1.5) for (let t = 0; t < 6.283; t += r ? 1.5 / r : 7) if (dry(x + Math.cos(t) * r, z + Math.sin(t) * r)) { a = x + Math.cos(t) * r; b = z + Math.sin(t) * r; break search; }
     p.place(a, b, yaw);
   }

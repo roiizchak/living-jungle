@@ -324,7 +324,7 @@ export class World {
   steep(ci: number, cj: number): Steep | null { const k = ci * 1048583 + cj; let s = this.steeps.get(k); if (s === undefined) { if (this.steeps.size > 40) this.steeps.clear(); s = steepOf(this, ci, cj); this.steeps.set(k, s); } return s; }
   private rocks = new Map<number, Rock | null>();
   /** Detailed rock of a chunk, if it has any and it is loaded. Without streaming (tests, tools) it is built here. */
-  rock(ci: number, cj: number): Rock | null { const k = ci * 1048583 + cj; let r = this.rocks.get(k); if (r === undefined) { if (this.points) return null; if (this.rocks.size > 60) this.rocks.clear(); r = buildRock(this, ci, cj); this.rocks.set(k, r); } return r; }
+  rock(ci: number, cj: number): Rock | null { const k = ci * 1048583 + cj; let r = this.rocks.get(k); if (r === undefined) { if (this.points) return null; if (this.rocks.size > 150) this.rocks.clear(); r = buildRock(this, ci, cj); this.rocks.set(k, r); } return r; }
   /** Signed distance to loaded rock at a point: below 0 is inside. Capped at 1, also where there is none. */
   solid(x: number, y: number, z: number): number { const ci = Math.floor(x / CHUNK), cj = Math.floor(z / CHUNK), r = this.rock(ci, cj); return r ? fieldOf(r, x - ci * CHUNK, y, z - cj * CHUNK) : 1; }
   /** What one stands on at a point, seen from a height: drawn ground or rock, whichever comes first below. NaN when that height is inside rock. */
