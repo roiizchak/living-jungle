@@ -44,7 +44,15 @@ Current stage: **build 2 (`JUNGLE_PROMPT_2.md`), before Part 1** (2026-12-27). T
 | Congo | 5 | 120 | 30 % | 0 % | 10.8 |
 | Asia | 5 | 120 | 20 % | 2 % | 10.2 |
 
-Butterflies and fish are only decoration today and are not counted.
+After (2026-12-28, same tool, same circle):
+
+| Region | Meetings in 10 min | Seconds per meeting | 30 s windows with a big animal | 10 s windows with a small sim animal | Awake near me | Small life within 12 m |
+|---|---|---|---|---|---|---|
+| Amazon | 11 | 55 | 65 % | 8 % | 25.8 | 16, in 100 % of looks |
+| Congo | 16 | 38 | 60 % | 8 % | 27.0 | 12, in 100 % of looks |
+| Asia | 13 | 46 | 75 % | 8 % | 41.5 | 14, in 100 % of looks |
+
+One run differs from the next (Congo: 43, 86 and 38 s in three runs). Big cats keep their old numbers. What helped most: calm, harmless groups sometimes choose a place ahead on the walker's way (`Fauna.crossing`), outside their own flight distance. The last column counts what is there (`J.small.near`), not what the depth picture proves.
 
 **Small life** (`src/sim/small.ts` where, when and how it moves; `src/render/small.ts` drawing; `J.small`, `J.smallGfx`, `&nosmall` in the address switches it off to compare):
 - Places are pure functions of (seed, cell): 16 m cells hold dragonfly waters, butterflies, drinking places and gnats; each 64 m chunk has at most one ant trail; each 64 m cell with an opening has one way for a bat flock. Movement is seeded state, run once per frame.
@@ -94,7 +102,7 @@ Butterflies and fish are only decoration today and are not counted.
 | capybara / young | 5 / 4 | 6 / 5 | | | | | |
 | elephant / young | 3 / 3 | 5 / 5 | | | | | |
 | giant otter / young | new | 5 / 4 | | | | | |
-| hairy-nosed otter / young | new | 5 / 4 | | | | | |
+| smooth-coated otter / young | new | 5 / 4 | | | | | |
 | toucan | new | 6 | | | | | |
 | heron | new | 5 | | | | | |
 | dolphin / young | new | 5 / 5 | | | | | |

@@ -29,6 +29,7 @@ There is no linter.
 - `shot.mjs '{"shots":[{"name":"a","q":"debug&time=9"}]}'`: screenshots to `shots/` (git-ignored). Quoting is for Git Bash; for long configs use `"$(cat shots/cfg.json)"`. Look at the pictures after a visual change.
 - `judge.mjs [bodies|all]`, `scenes.mjs`: the fixed realism pictures (`shots/judge/`). Cameras, light and judge text are frozen in `tools/judge.json`.
 - `seen.mjs <region 0-2> <minutes>`: how often a walker really sees animals.
+- `calls.mjs [name]` compares the animal calls with real recordings in `refs/calls`; the page `/?calls` plays every call on a click.
 - `trace.mjs` finds stutters, `writes.mjs` checks the one-submit rule (below), `sound.mjs` measures the mix.
 
 **World tools** (`tools/*.ts`) run without a browser: `npx vite-node tools/walk.ts 1 0 600` (seed, angle, seconds). `vite-node` is not a project dependency; npx fetches it.
@@ -49,19 +50,19 @@ There is no linter.
 
 **`src/sim` is the whole world without graphics.** No three.js or DOM imports, seeded random only (`rng.ts`, never `Math.random`), fixed 60 Hz tick. The tests run it directly. `main.ts` runs `Sim.tick` at the fixed rate and interpolates between ticks for drawing, so anything new that moves needs its previous state too. The sim tells sound and effects what happened through `sim.events`, which `main.ts` empties each tick.
 
-**The world is a pure function of (seed, x, z)** (`sim/world.ts`, `sim/flora.ts`), so any chunk can be computed alone, from any direction. Physics, feet and drawing all use `World.groundHeight`. On the main thread `world.points = true` makes queries outside loaded chunks compute single points; building a whole chunk there costs about 30 ms.
+**The world is a pure function of (seed, x, z)** (`sim/world.ts`, `sim/flora.ts`), so any chunk can be computed alone, from any direction. `World.groundHeight` is the ground lattice; steep ground is cut into real rock (`sim/rock.ts`), so feet, stones and camera use `World.stand` (seen from above) or `floorAt` (below a height), and swimmers use `bed`. On the main thread `world.points = true` makes queries outside loaded chunks compute single points; building a whole chunk there costs about 30 ms.
 
 **Chunk flow:** `render/stream.ts` asks the worker pool (`workers/pool.ts`, jobs dispatched in `workers/gen.worker.ts`) for 64 m chunks. It uploads them to ground and plant GPU slots, then hands solids and spots to the sim (`onAdd` → `sim.addChunk`). Anything stored per chunk must be released in `Stream.drop`. In tests, `sim.sync = true` replaces streaming.
 
 **Workers also build** plants, textures, animal bodies and sounds during loading. Each worker has its own `World` from the seed.
 
 **Animals pass through four layers:**
-1. `sim/species.ts` (`SPECIES`): numbers for behaviour, and `home`, which picks the behaviour code in `sim/fauna.ts`. Far groups are records; near animals think as individuals.
-2. `bodies/` (`DEFS`): distance-field shapes → skinned mesh, with gait and coat pattern.
-3. `anim/make.ts`: picks the animator from joint names in the skeleton (`wAR` → bird, `s1` → snake, `trunk1` → elephant).
-4. `render/animals.ts` poses and draws them; `audio/synth.ts` (`CALLS`) and `LOUD` in `audio/audio.ts` give the voice.
+1. `sim/species.ts` (`SPECIES`): numbers for behaviour, and `home`, which picks the behaviour code in `sim/fauna.ts`, `sim/swim.ts` (swimmers, otters, hippo, turtles) or `sim/more.ts` (apes, sloth, heron, lizard). Far groups are records; near animals think as individuals.
+2. `bodies/` (`DEFS`, one file per family, merged in `bodies/species.ts`): distance-field shapes and lofts → skinned mesh with strands, gait and coat pattern. Pattern numbers live in `render/creatures.ts`; a new one must be free (16-18 lizards, 19 otters, 20 hippo, 21 buffalo, 40-44 swimmers). The coats of all bodies share `MAXROOT` strands: watch for "no room for strands" in the console.
+3. `anim/make.ts`: picks the animator from joint names in the skeleton (`wAR` → bird, `s1` → snake, `trunk1` → elephant, `shell` → turtle, `blow` → dolphin, `hookR` → sloth).
+4. `render/animals.ts` poses and draws them; `audio/calls.ts` (`CALLS`, made by the voice model in `audio/voice.ts`) and `LOUD` in `audio/audio.ts` give the voice; `audio/synth.ts` makes all other sounds.
 
-A new species needs an entry in each. `tests/anim.test.ts` covers every `DEFS` entry by itself. Butterflies and fish are not species: they are GPU decoration in `render/extras.ts`.
+A new species needs an entry in each. `tests/anim.test.ts` covers every `DEFS` entry by itself. Small life is not a species: butterflies, dragonflies, ants, bats and gnats are functions of place and time in `sim/small.ts` (drawn by `render/small.ts`); shoals of small fish and piranhas are simulated in `sim/shoals.ts` (drawn by `render/fish.ts`).
 
 **Rendering** (`render/engine.ts` draws the frame, `render/post.ts` the effects):
 - World coordinates stay absolute in the sim. The GPU gets positions relative to a render origin (`e.ox`, `e.oz`) that moves in 256 m steps. On a move, `engine.shift` is non-zero and code that keeps origin-relative positions must correct them.

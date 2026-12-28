@@ -23,6 +23,8 @@ This is a full build, not a demo or a prototype. Everything listed here is in sc
 - Three regions that blend into each other over a few hundred metres: **Amazon**, **Congo (Africa)** and **Southeast Asia**. Each has its own tree shapes, undergrowth, ground colour, light mood and animals. Lay them out so I can reach all three within about 10 minutes of running from the start.
 - Real jungle structure: tall emergent trees, closed canopy, understorey, ferns, palms, broad leaves, vines, roots, fallen logs, moss, mushrooms, flowers, leaf litter, mud, rocks.
 - Places worth finding: rivers, streams, pools, waterfalls, clearings, giant trees, rocky lookouts. Water flows downhill and connects correctly across chunks.
+- Every region has one wide, deep river (20-34 m wide, up to 6 m deep, slow, muddy banks) next to the small streams, within about 1.6 km of the start. The start stays on dry land. Waterfalls have many heights (3 to 33 m): thick white water where the river is wide, thin veils on small streams. Steep ground is real rock with ledges, cracks and overhangs; what is drawn is what the player touches.
+- An old save wakes the player at the nearest safe dry place.
 - Start me at a beautiful spot: the edge of a clearing, water in view, sunlight through the canopy, at least one animal visible.
 
 ## Look
@@ -53,16 +55,17 @@ This is a full build, not a demo or a prototype. Everything listed here is in sc
 - Stones hurt. A hit makes an animal flinch, cry out and flee. Small animals can die from one hard hit, medium ones after several; very large ones only get angry. Hurting an animal makes that species near me trust me less for a while; feeding makes it trust me more.
 - **Animals never harm me.** A provoked tiger, jaguar, gorilla or elephant roars and makes a bluff charge that stops short, then leaves. There is no health, no player death and no restart.
 
-## Animals: 21 kinds
+## Animals: 37 species and small life
 
 | Region | Species |
 |---|---|
-| Amazon | jaguar, spider monkey, capybara, tapir, macaw |
-| Congo | gorilla, forest elephant, Nile crocodile, leopard, red river hog, grey parrot, gaboon viper |
-| Southeast Asia | tiger, long-tailed macaque, sambar deer, sun bear, hornbill, king cobra |
-| All regions | frogs (bright poison dart frogs in the Amazon, green and brown tree frogs elsewhere), butterflies, fish |
+| Amazon | jaguar, spider monkey, capybara, tapir, macaw, toco toucan, brown-throated sloth, river dolphin, giant otter, arapaima, piranhas, yellow-spotted river turtle |
+| Congo | gorilla, chimpanzee, forest elephant, okapi, Nile crocodile, hippopotamus, leopard, red river hog, grey parrot, gaboon viper, goliath tigerfish, African softshell turtle |
+| Southeast Asia | tiger, orangutan, long-tailed macaque, sambar deer, water buffalo, sun bear, hornbill, king cobra, smooth-coated otter, giant carp, river terrapin |
+| All regions | heron, lizards, frogs (bright poison dart frogs in the Amazon, green and brown tree frogs elsewhere) |
+| Small life | shoals of small fish that other animals hunt, butterflies, dragonflies, ant trails, beetles and gnats, bats at dusk and dawn |
 
-Build a small set of shared body systems and derive species from them: four-legged mammal, primate, bird, snake, frog, crocodile; butterflies and fish as GPU-instanced groups. Monkey, gorilla, elephant and crocodile are the hard ones. Give them real effort: hands and knuckle-walking, a trunk that reaches and curls, a low sprawling walk and a tail-driven swim.
+Build a small set of shared body systems and derive species from them: four-legged mammal, primate, bird, snake, frog, lizard, crocodile, fish, dolphin, turtle, otter; butterflies, small fish and other small life as GPU-instanced groups. Monkey, gorilla, elephant and crocodile are the hard ones. Give them real effort: hands and knuckle-walking, a trunk that reaches and curls, a low sprawling walk and a tail-driven swim.
 
 **Bodies.** Correct proportions, muscle and joint shape, species colours and patterns, fur, feathers, scales or wet skin that read correctly up close, eyes that blink and look at things. Individuals differ in size and markings, and mammals include young.
 
@@ -75,7 +78,7 @@ Build a small set of shared body systems and derive species from them: four-legg
 - Needs: hunger, thirst, tiredness, safety, company. They choose what to do from these, and from the time of day and weather.
 - Visible activities: graze, eat fruit, drink, wallow, groom, sleep, travel in groups, call, watch me, care for young. Young animals chase and play-fight; monkeys swing and leap through trees; macaws fly in pairs.
 - Senses: they see, hear and smell with limits. Shy, curious, bold and territorial species react differently to me.
-- **Hunting is real.** Predators stalk, wait, sprint, and often fail. Prey notices, warns the group and runs. When a hunt succeeds I see the catch, the kill and the feeding. Pairs: jaguar → capybara, young tapir; leopard → red river hog; crocodile → animals drinking; tiger → sambar deer; gaboon viper and king cobra → tree frogs.
+- **Hunting is real.** Predators stalk, wait, sprint, and often fail. Prey notices, warns the group and runs. When a hunt succeeds I see the catch, the kill and the feeding. Pairs: jaguar → capybara, young tapir; leopard → red river hog; crocodile → animals drinking; tiger → sambar deer; gaboon viper and king cobra → tree frogs; dolphin, otters, arapaima, tigerfish and heron → fish of a shoal. A buffalo herd drives a tiger away.
 - Blood stays at nature-film level: a little red on fur and ground, no open wounds, no gore.
 - Bodies stay for a while. Other listed animals come to feed (another jaguar in the Amazon; crocodile, leopard or red river hog in the Congo; sun bear or tiger in Asia), flies gather, then the body fades into the undergrowth while I am not looking.
 - Populations recover out of my sight, so no species disappears for good.
