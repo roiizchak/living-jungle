@@ -3,6 +3,7 @@ import { SPECIAL } from './special';
 import { CATS } from './cats';
 import { COLD } from './cold';
 import { HOOFED } from './hoofed';
+import { BIRDS } from './birds';
 import { longHead, quad } from './quads';
 import { lerp, sat, smooth } from '../sim/rng';
 import type { GaitCfg } from '../anim/rig';
@@ -11,6 +12,7 @@ export interface Def { build(young: boolean): Body; gait: GaitCfg; /** Coat patt
 const mix = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 export const DEFS: Record<string, Def> = {};
 Object.assign(DEFS, SPECIAL, CATS, HOOFED, COLD);
+Object.assign(DEFS, BIRDS);
 
 
 /** Belly and inner legs lighter than the back. */

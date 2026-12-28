@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { BV, RW, type BodyMesh } from '../bodies/sdf';
 import { U, canopyAt, ign, motion, mrt, shade, skyColor, sunShadow, sunShadowV } from './core';
-import { Discard, If, atan, attribute, cos, cross, dot, float, floor, fract, instanceIndex, int, max, min, mix, mod, normalize, pow, reflect, refract, saturate, screenCoordinate, select, sin, smoothstep, sqrt, storage, tex3, unpackHalf2x16, unpackSnorm4x8, unpackUnorm4x8, varying, vec2, vec3, vec4, vertexIndex, Fn, sign, abs } from './tsl';
+import { Discard, If, atan, attribute, cos, cross, dot, dFdx, dFdy, float, floor, fract, fwidth, instanceIndex, int, max, min, mix, mod, normalize, pow, reflect, refract, saturate, screenCoordinate, select, sin, smoothstep, sqrt, storage, tex3, unpackHalf2x16, unpackSnorm4x8, unpackUnorm4x8, varying, vec2, vec3, vec4, vertexIndex, Fn, sign, abs } from './tsl';
 import { bitcast } from './tsl';
 
 const MAXA = 220, MAXBONES = 220 * 46, MAXL = 4096, MAXD = 1200, MAXROOT = 4_200_000, STRAND = 130000;
@@ -135,7 +135,7 @@ export class CreatureGfx {
     const V = U.cam.sub(P0).div(dist), vis = canopyAt(P0.add(vec3(0, 0.3, 0))).toVar(); let pos: any, T: any, S: any, wide: any; const L = lw.x.mul(keep);
     if (plume) {
       // A feather lies on the skin, its tip a little higher than the next one's root; it cups across.
-      const X = normalize(cross(N, D)), lift = abs(nl.w).add(dc.w.mul(0.02)); wide = abs(lw.y).mul(0.5); T = normalize(D.add(N.mul(lift))); S = X; pos = P0.add(T.mul(L.mul(t.sub(0.12)))).add(X.mul(side.mul(wide).mul(keep))).add(N.mul(L.mul(0.02).sub(wide.mul(0.22)).add(seed.mul(0.0006)))).add(X.mul(dc.w.mul(0.04).mul(L).mul(t)));
+      const X = normalize(cross(N, D)), lift = abs(nl.w).add(dc.w.mul(0.02)); wide = abs(lw.y).mul(0.5); T = normalize(D.add(N.mul(lift))); S = X; pos = P0.add(T.mul(L.mul(t.sub(0.12)))).add(X.mul(side.mul(wide).mul(keep))).add(N.mul(L.mul(0.02).sub(min(wide.mul(0.22), L.mul(0.068))).add(seed.mul(0.0006)))).add(X.mul(dc.w.mul(0.04).mul(L).mul(t)));
     } else {
       // Clumps: neighbours lean towards one direction. Long hair also hangs.
       const cl = n3(p0.mul(select(lw.x.greaterThan(0.03), float(0.22), float(0.45)))).xyz.toVar(), jit = vec3(fract(seed.mul(91.7)), fract(seed.mul(37.3)), fract(seed.mul(17.9))).sub(0.5), up = nl.w.mul(wet.oneMinus().mul(0.7).add(0.3)), d0 = normalize(D.add(N.mul(up.add(jit.x.mul(0.35)))).add(rot(cl.sub(0.5)).mul(wet.mul(0.8).add(0.34))).add(jit.mul(0.2))), hang = saturate(L.mul(9)).mul(0.55);
@@ -143,14 +143,14 @@ export class CreatureGfx {
       wide = max(lw.y.mul(0.5).mul(pow(far, 0.75)), px.mul(0.42)); pos = P0.add(d0.mul(L.mul(t.sub(t.mul(t).mul(0.5))))).add(d1.mul(L.mul(t.mul(t).mul(0.5)))).add(S.mul(side.mul(wide).mul(keep).mul(t.mul(t).mul(0.8).oneMinus())));
     }
     const wp = vec4(pos, 1); m.vertexNode = U.jvp.mul(wp); const q = p0.div(A1.w), pt = pattern(q, nl.xyz, A0.y.mul(31.7), A0.z, ex.x), c0 = cs.xyz.mul(cs.xyz).toVar(), c1 = mix(mix(c0, c0.mul(vec3(0.78, 0.6, 0.48)), pt.y), A1.xyz, pt.x.mul(ex.y));
-    const col = varying(plume ? c0 : c1.mul(fract(seed.mul(57.1)).mul(0.5).add(0.75)).mul(A2.w)).setInterpolation(THREE.InterpolationSamplingType.FLAT, THREE.InterpolationSamplingMode.EITHER), edge = varying(A1.xyz), P = varying(pos), Nv = varying(N), Tv = varying(T), tv = varying(vec4(t, side, seed, A0.z)), sh = varying(sunShadowV(P0, N, vis.y)), vv = varying(vec3(vis, wet)), now = varying(U.vp.mul(wp)), was = varying(U.pvp.mul(vec4(was0.add(pos.sub(P0)), 1))), bl = varying(A2.y.mul(smoothstep(0.45, 0.75, vnoise(p0.mul(17).add(4))))), Xv = varying(S);
+    const col = varying(plume ? c0 : c1.mul(fract(seed.mul(57.1)).mul(0.5).add(0.75)).mul(A2.w)).setInterpolation(THREE.InterpolationSamplingType.FLAT, THREE.InterpolationSamplingMode.EITHER), edge = varying(A1.xyz), P = varying(pos), Nv = varying(N), Tv = varying(T), tv = varying(vec4(t, side, seed, A0.z)), sh = varying(sunShadowV(P0, N, vis.y)), vv = varying(vec3(vis, wet)), now = varying(U.vp.mul(wp)), was = varying(U.pvp.mul(vec4(was0.add(pos.sub(P0)), 1))), bl = varying(A2.y.mul(smoothstep(0.45, 0.75, vnoise(p0.mul(17).add(4))))), Xv = varying(S), soft = plume ? varying(ex.x) : null;
     m.fragmentNode = mrt(() => {
       const n = normalize(Nv).toVar(), Tn = normalize(Tv), alb = mix(col, vec3(0.16, 0.012, 0.008), bl.mul(0.7)).mul(LIGHT).toVar(), tt = tv.x, w = vv.z;
       if (plume) {
         // Round tip, a shaft, slanting barbs with small splits at the edge.
-        const s = tv.y, as = abs(s), rim = float(0.985).sub(smoothstep(0.42, 1, tt).mul(smoothstep(0.42, 1, tt)).mul(0.98)).mul(smoothstep(-0.1, 0.25, tt).mul(0.35).add(0.65)), barb = sin(tt.mul(46).sub(as.mul(30)).add(tv.z.mul(20))).mul(0.5).add(0.5), split = smoothstep(0.985, 1, sin(tt.mul(17).sub(as.mul(11)).add(tv.z.mul(60)))).mul(0.25); Discard(as.greaterThan(rim.sub(barb.mul(0.05)).sub(split.mul(as))));
-        const e = smoothstep(0.3, 0.02, rim.sub(as)).mul(smoothstep(0.35, 0.8, tt)), shaft = smoothstep(0.07, 0.02, as).mul(smoothstep(1, 0.7, tt)); alb.mulAssign(mix(0.86, 1.08, barb).mul(mix(0.45, 1, smoothstep(0.1, 0.55, tt))).mul(tv.z.mul(0.3).add(0.86))); alb.assign(mix(alb, select(tv.w.greaterThan(10.5), edge, alb.mul(0.72)), e.mul(0.75))); alb.assign(mix(alb, alb.mul(1.35).add(0.01), shaft.mul(0.6)));
-        n.assign(normalize(n.add(normalize(Xv).mul(s.mul(0.55))).add(Tn.mul(barb.sub(0.5).mul(0.22))))); const c = hairLight(alb.mul(mix(1, 0.6, w)), n, normalize(Xv), P, vec2(vv.x, vv.y), sh, smoothstep(-0.2, 0.55, tt).mul(0.5).add(0.5), float(0.35), w); return [c, vec4(motion(now, was), 0, 0), vec4(n.mul(0.5).add(0.5), 1)];
+        const s = tv.y, as = abs(s), rd = saturate(tt.sub(0.45).div(0.55)), rim = sqrt(max(0, float(1).sub(rd.mul(rd)))).mul(0.985).mul(smoothstep(-0.1, 0.25, tt).mul(0.35).add(0.65)), barb = sin(tt.mul(46).sub(as.mul(30)).add(tv.z.mul(20))).mul(0.5).add(0.5), split = smoothstep(0.985, 1, sin(tt.mul(17).sub(as.mul(11)).add(tv.z.mul(60)))).mul(0.25); Discard(as.greaterThan(rim.sub(barb.mul(0.05)).sub(split.mul(as)).sub(ign(screenCoordinate.xy).mul(soft.mul(smoothstep(0.25, 0.9, tt)).mul(0.75)))));
+        const e = smoothstep(0.2, 0.03, min(rim.sub(as), tt.oneMinus().mul(1.3))).mul(smoothstep(0.3, 0.7, tt)), shaft = smoothstep(0.07, 0.02, as).mul(smoothstep(1, 0.7, tt)); alb.mulAssign(mix(0.86, 1.08, barb).mul(mix(mix(0.45, 0.9, soft), 1, smoothstep(0.1, 0.55, tt))).mul(tv.z.sub(0.47).mul(mix(0.3, 0.14, soft)).add(1))); alb.assign(mix(alb, select(tv.w.greaterThan(10.5), edge, alb.mul(0.72)), e.mul(soft.oneMinus().mul(0.75)))); alb.assign(mix(alb, alb.mul(1.35).add(0.01), shaft.mul(soft.mul(-0.5).add(0.6))));
+        n.assign(normalize(n.add(normalize(Xv).mul(s.mul(mix(0.55, 0.25, soft)))).add(Tn.mul(barb.sub(0.5).mul(0.22))))); const c = hairLight(alb.mul(mix(1, 0.6, w)), n, normalize(Xv), P, vec2(vv.x, vv.y), sh, smoothstep(-0.2, 0.55, tt).mul(0.5).add(0.5), mix(0.3, 0.1, soft), w); return [c, vec4(motion(now, was), 0, 0), vec4(n.mul(0.5).add(0.5), 1)];
       }
       const c = hairLight(alb.mul(mix(0.5, 1.12, tt)).mul(mix(1, 0.5, w)), n, Tn, P, vec2(vv.x, vv.y), sh, mix(0.5, 1, tt), float(1), w); return [c, vec4(motion(now, was), 0, 0), vec4(n.mul(0.5).add(0.5), 1)];
     });
@@ -173,7 +173,19 @@ export class CreatureGfx {
         alb.mulAssign(LIGHT); out.assign(hairLight(alb, n, normalize(D.add(Sx.mul(broad.sub(0.5).mul(0.5)))), P, vis, sunShadow(P, n, vis.y), ao.mul(mix(0.72, 1, saturate(v))), float(0.8), wet));
       }).Else(() => {
         // ---- bare skin: pores, fine wrinkles, uneven colour ----
-        If(mt.equal(1), () => {
+        // Birds: bare face with rows of soft beads (E.y 2, E.x = how strong), scutes on the feet (3), beak horn with growth lines and scuffs (2).
+        const beaked = E.y.greaterThan(1.5).and(mt.lessThan(2.5)).toVar();
+        If(beaked, () => {
+          If(mt.equal(1), () => {
+            const p0f = (p: any) => p.mul(vec3(0.05, 0.14, 0.05)).div(E.w), foot = E.y.greaterThan(2.5), k = select(foot, vec3(1, 1, 1), vec3(1, 1.35, 0.8)), f = (p: any) => cell3(p.mul(k).div(E.w)).x, e = E.w.mul(0.22), h = f(O).toVar(), hx = f(O.add(Ox.mul(e))), hd = f(O.add(Od.mul(e))), crease = smoothstep(0.075, 0.0, abs(n3(p0f(O)).w.sub(0.5))).mul(select(foot, float(0), E.x)), gr = smoothstep(0.35, 0.75, h).mul(E.x.max(select(foot, 1, 0))).add(crease.mul(0.55)).toVar(), st = select(foot, float(0.75), E.x).mul(near);
+            n.assign(normalize(n.add(Sx.mul(hx.sub(h)).add(normalize(D.add(1e-5)).mul(hd.sub(h))).mul(st.mul(2.4))))); alb.mulAssign(mix(1, select(foot, 1.5, 0.62), gr)).mulAssign(n3(O.mul(1.3)).w.mul(0.4).add(0.8)); ao.mulAssign(mix(1, 0.75, gr)); rough.assign(select(foot, 0.55, 0.6)); wrap.assign(0.3); trans.assign(alb.mul(vec3(1, 0.5, 0.4)).mul(0.14));
+          }).Else(() => {
+            const lic = (p: any, fq: number, sl: number) => { let v: any = float(0); for (let i = -2; i <= 2; i++) v = v.add(n3(p.add(Od.mul(i * sl)).mul(fq)).y); return v.div(5); }, g1 = lic(O, 16, 0.0012).toVar(), gx = lic(O.add(Ox.mul(0.0007)), 16, 0.0012), dirt = n3(O.mul(3.1)).w.mul(0.6).add(n3(O.mul(9)).w.mul(0.4)).toVar(), scuff = smoothstep(0.54, 0.66, lic(O.add(0.031), 9, 0.003)).mul(smoothstep(0.4, 0.55, dirt)).mul(E.x), stain = smoothstep(0.5, 0.66, n3(O.mul(8).add(0.37)).w.mul(0.55).add(n3(O.mul(23)).w.mul(0.3)).add(g1.sub(0.5).mul(0.6)).add(0.1)).mul(E.x), pale = smoothstep(0.1, 0.3, alb.y).toVar();
+            const fl = (p: any) => smoothstep(0.42, 0.58, n3(p.mul(11).add(0.6)).w.mul(0.7).add(n3(p.mul(31)).w.mul(0.3))), f1 = fl(O).toVar(), f2 = fl(O.add(Od.mul(0.0008))), f3 = fl(O.add(Ox.mul(0.0008)));
+            n.assign(normalize(n.add(Sx.mul(gx.sub(g1).mul(1.1).add(f3.sub(f1).mul(-0.9)).mul(near).mul(E.x))).add(D.mul(f2.sub(f1).mul(-0.9).mul(near).mul(E.x))))); alb.mulAssign(mix(1, f1.mul(0.3).add(0.8), E.x)); /* worn layers of horn with thin edges */ alb.mulAssign(mix(1, dirt.mul(1.1).add(0.42), E.x)).mulAssign(g1.sub(0.5).mul(E.x).mul(1.1).add(1)); alb.assign(mix(alb, mix(alb.mul(0.6).add(vec3(0.17, 0.162, 0.15)), alb.mul(vec3(0.42, 0.3, 0.2)), pale), mix(scuff.mul(0.5), stain.mul(0.62), pale))); rough.assign(mix(0.42, 0.62, scuff.max(stain).add(dirt.mul(0.3)))); coat.assign(0.07);
+          });
+        });
+        If(mt.equal(1).and(beaked.not()), () => {
           const ds = E.w, big = A0.w.greaterThan(2), f = float(3.2).div(ds), h = bump((p: any) => n3(p.mul(f)).w.mul(1).add(abs(n3(p.mul(f.mul(1.7)).add(0.37)).x.sub(0.5)).mul(0.9)).add(n3(p.mul(f.mul(4.5))).y.mul(0.16)), 0.0009, near.mul(0.9)); alb.mulAssign(h.mul(0.55).add(0.62)).mulAssign(n3(O.mul(0.9)).w.mul(0.5).add(0.75)); rough.assign(mix(0.62, 0.46, E.x)); wrap.assign(0.3); trans.assign(alb.mul(vec3(1, 0.4, 0.25)).mul(0.18));
           If(big, () => { // folds of thick skin run round the limbs and trunk; dry mud in the grooves
             const fold = (p: any) => { const w = n3(p.mul(0.11)).xzw.sub(0.5).mul(0.5), a = abs(n3(p.mul(vec3(0.09, 0.42, 0.13)).add(w.mul(0.12))).w.sub(0.5)), b = abs(n3(p.mul(vec3(0.34, 0.6, 0.34)).add(0.4)).w.sub(0.5)), c = abs(n3(p.mul(1.7)).w.sub(0.5)); return smoothstep(0, 0.07, a).mul(0.55).add(smoothstep(0, 0.1, b).mul(0.3)).add(smoothstep(0, 0.12, c).mul(0.15)); }, g = bump(fold, 0.004, float(1.1)); alb.mulAssign(g.mul(0.6).add(0.45)); rough.assign(0.8); trans.assign(0); });
@@ -193,14 +205,20 @@ export class CreatureGfx {
               If(pat.equal(5), () => { alb.assign(mix(alb, A1.xyz, smoothstep(0.46, 0.66, vnoise(q.mul(vec3(3.2, 4, 7)).add(seed))).mul(0.6).mul(smoothstep(-0.2, 0.3, On.y)))); }); const c = cell3(O.mul(A0.w).mul(mix(1.7, 0.75, smoothstep(0.3, 0.8, abs(On.y))))), e = smoothstep(0.02, 0.2, c.y), dome = saturate(c.x.oneMinus()); alb.mulAssign(e.mul(0.62).add(0.38)).mulAssign(c.z.mul(0.3).add(0.85)); const h = bump((p: any) => n3(p.mul(2.2)).w.add(n3(p.mul(7)).y.mul(0.2)), 0.0012, near.mul(0.7)); alb.mulAssign(h.mul(0.5).add(0.72)); n.assign(normalize(n.add(h33(vec3(c.z, 1, 2)).sub(0.5).mul(e.oneMinus().mul(0.5).add(0.1))))); ao.mulAssign(e.mul(0.45).add(0.55)); rough.assign(mix(0.7, 0.5, dome)); });
           });
         });
-        If(mt.equal(2), () => { const h = bump((p: any) => n3(p.mul(vec3(3, 0.7, 3))).w.add(n3(p.mul(vec3(9, 1.2, 9))).y.mul(0.2)), 0.001, near.mul(0.5)); rough.assign(0.4); alb.mulAssign(h.mul(0.5).add(0.72)); });
+        If(mt.equal(2).and(beaked.not()), () => { const h = bump((p: any) => n3(p.mul(vec3(3, 0.7, 3))).w.add(n3(p.mul(vec3(9, 1.2, 9))).y.mul(0.2)), 0.001, near.mul(0.5)); rough.assign(0.4); alb.mulAssign(h.mul(0.5).add(0.72)); });
         If(mt.equal(4), () => { rough.assign(0.22); wrap.assign(0.4); trans.assign(alb.mul(0.4)); coat.assign(0.6); alb.mulAssign(n3(O.mul(2.5)).w.mul(0.5).add(0.75)); });
         // ---- wet skin: noses and frogs. Light goes in and comes out softened. ----
         If(mt.equal(6), () => {
           const fr = pat.greaterThan(7.5).and(pat.lessThan(11.5)); frogColour(alb, q, On, pat, A1.xyz, seed, E.x); const g = float(5.5).div(E.w); bump((p: any) => { const c = n3(p.mul(g)); return c.w.mul(1.3).add(n3(p.mul(g.mul(2.6))).w.mul(0.5)); }, 0.0003, select(fr, float(1.5), float(0.55)).mul(near)); alb.mulAssign(n3(O.mul(g.mul(0.35))).w.mul(0.7).add(0.66)).mulAssign(n3(O.mul(g)).w.mul(0.5).add(0.76)); rough.assign(0.5); coat.assign(select(fr, 0.16, 0.3)); wrap.assign(0.42); trans.assign(alb.mul(0.5)); f0.assign(0.045);
         });
         // ---- feather blades: wings, tail, crest ----
-        If(mt.equal(7), () => {
+        If(mt.equal(7).and(E.w.greaterThan(1.5)), () => { // flight feathers and coverts: E = along, across, length in metres
+          const t = E.x, s = E.y, as = abs(s), c = t.mul(E.z).sub(as.mul(E.z).mul(0.09)).div(0.00085), fine = saturate(float(1.1).sub(fwidth(c).mul(1.3))), barb = sin(c.mul(6.283)).mul(0.5).add(0.5), tuft = n3(vec3(c.mul(0.012), s.mul(0.03), E.z.mul(9))).w, shaft = smoothstep(0.06, 0.02, as.sub(t.oneMinus().mul(0.03))), rimA = smoothstep(0.86, 1, as), notch = smoothstep(0.66, 0.74, n3(vec3(c.mul(0.05), sign(s).mul(0.3), E.z.mul(31))).y).mul(smoothstep(0.35, 0.9, as));
+          const fc = cross(dFdx(P), dFdy(P)); alb.assign(mix(A1.xyz, alb, select(dot(fc, n0).mul(dot(fc, V)).greaterThan(0), float(1), X.x.oneMinus()))); // lower side = pattern colour; front_facing would be one input too many
+          alb.mulAssign(mix(1, mix(0.8, 1.14, barb), fine)).mulAssign(tuft.mul(0.5).add(0.74)).mulAssign(mix(1, 0.72, rimA)).mulAssign(mix(1, 0.78, notch)).mulAssign(smoothstep(-0.05, 0.6, t).mul(0.42).add(0.58)).mulAssign(s.mul(0.16).add(1)); alb.assign(mix(alb, alb.mul(0.45).add(0.008), shaft.mul(smoothstep(0.05, 0.16, E.z).mul(0.65).add(0.12))));
+          n.assign(normalize(n.add(Sx.mul(s.mul(0.4))).add(D.mul(barb.sub(0.5).mul(0.3).mul(fine))).add(Sx.mul(shaft.mul(sign(s)).mul(0.25))))); rough.assign(0.66); trans.assign(alb.mul(0.85)); f0.assign(0.03);
+        });
+        If(mt.equal(7).and(E.w.lessThan(1.5)), () => {
           const t = E.x, s = E.y, as = abs(s), ph = t.div(max(E.z, 0.02)).mul(24), barb = sin(ph.sub(as.mul(9))).mul(0.5).add(0.5), fineB = n3(vec3(ph.mul(0.11).sub(as.mul(0.06)), s.mul(0.02), 0.3)).y, shaft = smoothstep(0.075, 0.03, as); alb.mulAssign(mix(0.86, 1.06, barb.mul(near)).mul(fineB.mul(0.2).add(0.9))).mulAssign(mix(0.7, 1.05, smoothstep(1, 0.72, as))); alb.assign(mix(alb, alb.mul(0.4).add(0.012), shaft.mul(0.75))); n.assign(normalize(n.add(D.mul(barb.sub(0.5).mul(0.2).mul(near))))); rough.assign(0.45); trans.assign(alb.mul(0.55));
         });
         If(mt.equal(3), () => { out.assign(eye(P, n0, V, normalize(D), C, mFlat.sub(3).mul(2.5), X, vis)); }).Else(() => {
