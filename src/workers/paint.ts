@@ -225,26 +225,25 @@ export function paintMat(layer: number): Painted {
   if (layer === MAT.litter) {
     for (let i = 0; i < N; i++) { H[i] = 0.12 * big[i] + 0.06 * fine[i]; set(i, soil, 0.65 + 0.3 * fine[i]); }
     cv = new Canvas(r, [0, 0, 0], true);
-    const cols: RGB[] = [[0.27, 0.15, 0.07], [0.35, 0.21, 0.1], [0.19, 0.105, 0.055], [0.42, 0.29, 0.13], [0.29, 0.12, 0.06], [0.22, 0.17, 0.09], [0.2, 0.23, 0.07]];
-    const M = 950;
+    const cols: RGB[] = [[0.17, 0.1, 0.055], [0.22, 0.14, 0.075], [0.12, 0.072, 0.043], [0.135, 0.09, 0.055], [0.18, 0.082, 0.045], [0.15, 0.12, 0.07], [0.27, 0.2, 0.12], [0.095, 0.062, 0.042]], fresh: RGB = [0.13, 0.155, 0.05], M = 3600;
     for (let k = 0; k < M; k++) {
-      const x = r() * TEX, y = r() * TEX, a = r() * 6.283, l = 48 + 88 * r() * r() + 22 * r(), w = l * (0.17 + 0.2 * r()), c = cols[Math.floor(r() * cols.length)], z = k / M, curl = r() * 0.5, sh = (r() - 0.5) * 0.4;
+      const x = r() * TEX, y = r() * TEX, a = r() * 6.283, l = 22 + 46 * r() * r() + 14 * r(), w = l * (0.15 + 0.17 * r()), c = r() < 0.03 ? fresh : cols[Math.floor(r() * cols.length)], z = k / M, curl = r() * 0.8, sh = (r() - 0.5) * 0.7, rot = r() * 0.9, cut = r() < 0.3 ? 0.45 + 0.45 * r() : 1, nv = 7 + Math.floor(r() * 5), edge = r() * 9;
       // Leaves are stamped straight into height and colour so they overlap like real litter.
       const ca = Math.cos(a), sa = Math.sin(a), m = Math.ceil(l * 0.62), prof = r() < 0.5 ? ELL : LANCE, f0 = 0.65 + 0.6 * r();
       for (let dy = -m; dy <= m; dy++) for (let dx = -m; dx <= m; dx++) {
         const s = (dx * ca + dy * sa) / l + 0.5, t0 = -dx * sa + dy * ca - sh * l * (s - 0.5) * (s - 0.5);
-        if (s <= 0 || s >= 1) continue;
-        const hw = prof(s) * w, t = Math.abs(t0) / hw;
-        if (t > 1) { if (t < 1.25) { const i = ((y + dy + TEX) & 1023) * TEX + ((x + dx + TEX) & 1023); C[i * 3] *= 0.93; C[i * 3 + 1] *= 0.93; C[i * 3 + 2] *= 0.93; } continue; }
-        const i = ((y + dy + TEX) & 1023) * TEX + ((x + dx + TEX) & 1023), vp = Math.abs(((s * 9 - t * 0.8) % 1 + 1) % 1 - 0.5) * 2, mid = t < 0.07 ? 1 : 0;
-        H[i] = z * 0.55 + 0.25 + curl * t * t * 0.5 + 0.05 * mid;
-        set(i, c, f0 * (0.78 + 0.16 * vp + 0.25 * mid + 0.12 * fine[i]));
+        if (s <= 0 || s >= cut) continue;
+        const hw = prof(s) * w * (1 - 0.13 * Math.abs(Math.sin(s * 17 + edge) * Math.sin(s * 41 + edge * 2))), t = Math.abs(t0) / hw;
+        if (t > 1) { if (t < 1 + 1.5 / hw) { const i = ((y + dy + TEX) & 1023) * TEX + ((x + dx + TEX) & 1023); C[i * 3] *= 0.8; C[i * 3 + 1] *= 0.8; C[i * 3 + 2] *= 0.8; } continue; }
+        const i = ((y + dy + TEX) & 1023) * TEX + ((x + dx + TEX) & 1023), vp = Math.abs(((s * nv - t * 0.8) % 1 + 1) % 1 - 0.5) * 2, mid = Math.abs(t0) < 0.8 ? 1 : 0, bad = smooth(0.5, 0.68, fine[i] * 0.55 + big[i] * 0.5) * rot; if (bad > 0.72) continue; // eaten away
+        H[i] = z * 0.55 + 0.25 + curl * t * t * 0.4 + 0.04 * mid;
+        set(i, c, f0 * (0.74 + 0.2 * vp + 0.22 * mid + 0.2 * fine[i]) * (1 - 0.6 * bad));
         R[i] = 0.72;
       }
     }
-    for (let k = 0; k < 55; k++) { // twigs
-      let x = r() * TEX, y = r() * TEX, a = r() * 6.28; const l = 60 + 200 * r(), w = 1.5 + 3 * r();
-      for (let s = 0; s < l; s++) { a += (r() - 0.5) * 0.09; x += Math.cos(a); y += Math.sin(a); for (let q = -w; q <= w; q++) { const i = ((y + Math.cos(a) * q + TEX * 4) & 1023) * TEX + ((x - Math.sin(a) * q + TEX * 4) & 1023); H[i] = 1 - (q * q) / (w * w) * 0.3; set(i, [0.2, 0.14, 0.09], 1 - 0.4 * (q / w) ** 2); } }
+    for (let k = 0; k < 130; k++) { // twigs
+      let x = r() * TEX, y = r() * TEX, a = r() * 6.28; const l = 20 + 130 * r() * r(), w = 0.8 + 2.2 * r() * r();
+      for (let s = 0; s < l; s++) { a += (r() - 0.5) * 0.09; x += Math.cos(a); y += Math.sin(a); for (let q = -w; q <= w; q++) { const i = ((y + Math.cos(a) * q + TEX * 4) & 1023) * TEX + ((x - Math.sin(a) * q + TEX * 4) & 1023); H[i] = 1 - (q * q) / (w * w) * 0.3; set(i, [0.13, 0.095, 0.065], 1 - 0.4 * (q / w) ** 2); } }
     }
     bump = 5;
   } else if (layer === MAT.soil) {

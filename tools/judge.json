@@ -7,8 +7,8 @@
   "res": "2560x1440"
  },
  "stage": {
-  "x": -355,
-  "z": -84.5,
+  "x": -405,
+  "z": -85,
   "time": 11,
   "yaw": -0.1,
   "warm": 90,
@@ -16,7 +16,8 @@
   "settle": 40,
   "flags": "open",
   "water": { "x": -385.9, "z": -67.8, "down": 1.2, "note": "fish and dolphin: this place in the wide river of seed 1, body 1.2 m below the surface, same cameras"
-  }
+  },
+  "moved": "Part 2 put a wide river where the test stood (-355, -84.5). Moved 50 m to the nearest flat, open place. Light, time, cameras and distances are unchanged. Rounds before commit 0fdf924 used the old place."
  },
  "views": {
   "side": { "a": 90, "d": 1, "h": 0.75, "at": 0.55
