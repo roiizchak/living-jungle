@@ -28,6 +28,9 @@ function fin(b: Body, f: Fin, lod: number) {
 /** Lids and lips made by the shared eye code get the skin of the head. */
 const ownSkin = (b: Body, from: number, ext: (p: V3) => number[]) => { for (let i = from; i < b.ex.length; i++) { const e = b.ex[i]; if (e.mat === M.skin || e.mat === M.wet) { e.mat = M.scale; e.ext = ext(e.pos); } } };
 
+/** Far away (shoals of 60): no lids, teeth or barbels, a quarter of each eyeball grid (23 x 15), an even body grid. */
+const farEyes = (b: Body) => { const E = b.ex, ne: typeof E = [], ni: number[] = []; for (let s = E.findIndex((e) => e.mat === M.eye); s >= 0 && s + 345 <= E.length; s = E.findIndex((e, i) => i >= s + 345 && e.mat === M.eye)) { const a0 = ne.length; for (let k = 0; k < 15; k += 2) for (let i = 0; i < 23; i += 2) ne.push(E[s + k * 23 + i]); for (let k = 0; k < 7; k++) for (let i = 0; i < 11; i++) { const a = a0 + k * 12 + i; ni.push(a, a + 12, a + 1, a + 1, a + 12, a + 13); } } b.ex = ne; b.exI = ni; b.fine = []; };
+
 type P2 = [number, number];
 interface MedFin { base: P2[]; edge: P2[]; rays: number; col: (s: number, t: number) => RGB; solid: number; bow?: number; rag?: number }
 interface PairFin extends Omit<MedFin, 'base' | 'edge'> { base: P2[]; /** x, y, distance out from the skin */ edge: [number, number, number][] }
@@ -65,9 +68,10 @@ function fish(id: string, o: Fish) {
     b.both((q, Q) => { const mk = (f: PairFin, j: string) => { const base = f.base.map(([x, y]) => add(skin(x, y, q), [-q, 0, 0], 0.5 * s)), c = base[base.length >> 1], tip = along(f.edge.map(([x, y, z]) => [c[0] + q * z * s, Y(y), Z(x)] as V3), 0.4); b.j(j + Q, bone(f.base[0][0]) === 'head' ? 'hips' : bone(f.base[0][0]), c); b.j(j + '2' + Q, j + Q, mixV(c, tip, 0.45)); return { base, c }; }; const A = mk(o.pec, 'pec'), B = mk(o.pel, 'pel'); (b as any)['pf' + Q] = [A, B]; });
     b.j('dors', bone(o.dors.base[1][0]), P(...o.dors.base[0])); b.j('anal', bone(o.anal.base[1][0]), P(...o.anal.base[0])); const h: FishTools = { s, Z, Y, skin, jw }; o.more?.(b, h);
     b.late = (lod) => {
+      const far = lod >= 3 ? 2.2 : 0; /* the tail stock is thinner than a far grid cell: the fin reaches further in */ if (far) farEyes(b);
       const med = (f: MedFin, j: string | null) => fin(b, { ...f, base: f.base.map(([x, y]) => P(x, y)), edge: f.edge.map(([x, y]) => P(x, y)), w: (u, t) => { const x = along(f.base.map(([a, c]) => [a, c, 0] as V3), u)[0], k = j ? t * 0.6 : 0; return [...soft(x).slice(0, 2).map(([n, w], _i, a) => [n, (w / a.reduce((q, r) => q + r[1], 0)) * (1 - k)] as [string, number]), ...(j ? [[j, k] as [string, number]] : [])]; } }, lod);
       med(o.dors, 'dors'); med(o.anal, 'anal'); if (o.adi) med(o.adi, null);
-      fin(b, { ...o.caud, base: o.caud.base.map(([x, y]) => P(x, y)), edge: o.caud.edge.map(([x, y]) => P(x, y)), n: [36, 10], w: (_u, t) => { const a = smooth(0, 0.35, t), c = smooth(0.35, 1, t); return [['tail' + N, 1 - a], ['caud1', a * (1 - c)], ['caud2', a * c]]; } }, lod);
+      fin(b, { ...o.caud, base: o.caud.base.map(([x, y]) => P(x + far, y)), edge: o.caud.edge.map(([x, y]) => P(x, y)), n: [36, 10], w: (_u, t) => { const a = smooth(0, 0.35, t), c = smooth(0.35, 1, t); return [['tail' + N, 1 - a], ['caud1', a * (1 - c)], ['caud2', a * c]]; } }, lod);
       b.both((q, Q) => { const [A, B] = (b as any)['pf' + Q]; [[o.pec, 'pec', A], [o.pel, 'pel', B]].forEach(([f, j, a]: any) => fin(b, { ...f, base: a.base, edge: f.edge.map(([x, y, z]: number[]) => [a.c[0] + q * z * s, Y(y), Z(x)]), w: (_u, t) => { const c = smooth(0.15, 1, t); return [[j + Q, 1 - c], [j + '2' + Q, c]]; } }, lod)); });
     };
     // scale rows: v from the back line to the belly, u towards the tail; scales shrink with the body
@@ -201,7 +205,7 @@ interface Turtle {
 }
 function turtle(id: string, o: Turtle) {
   SWIM[id] = { pattern: o.pat, dark: o.dark, rough: 1, gait: {}, build(young) {
-    const f = young ? 0.5 : 1, C = o.C * f, b = new Body(), hi = young ? o.young.high : 1, hs = young ? o.young.head : 1, S = (v: number) => v * C, P = (x: number, y: number, z: number): V3 => [S(x), S(y), S(z)], wide = young ? 1.12 : 1, sh = curve(o.shell.map(([z, r, t, w]) => [z, r * hi, lerp(r, t, young ? 0.86 : 1) * hi, w * wide])); b.defMat = M.scale; b.furLen = 0; b.snug = true; b.voxel = 0.0112 * C; b.meta.size = C * 1.4; b.meta.sh = S(0.5); b.meta.shellL = C; b.meta.flip = S(sh(0, 2) - 0.34 * hi); const k = S(0.03);
+    const f = young ? 0.5 : 1, C = o.C * f, b = new Body(), hi = young ? o.young.high : 1, hs = young ? o.young.head : 1, S = (v: number) => v * C, P = (x: number, y: number, z: number): V3 => [S(x), S(y), S(z)], wide = young ? 1.12 : 1, sh = curve(o.shell.map(([z, r, t, w]) => [z, r * hi, lerp(r, t, young ? 0.86 : 1) * hi, w * wide])); b.defMat = M.scale; b.furLen = 0; b.snug = true; b.voxel = 0.0112 * C; b.meta.size = C * 1.4; b.meta.sh = S(0.5); b.meta.shellL = C; b.meta.flip = S(sh(0, 2) - 0.34 * hi); /* a big young head has to go lower to fit under the rim */ b.meta.tuck = young ? S(o.pat === 46 ? -0.022 : 0) : S(0.01); const k = S(0.03);
     b.j('hips', null, P(0, 0.17 * hi, 0)); b.j('shell', 'hips', P(0, 0.25 * hi, 0)); const [ny, nz] = o.neck.a, [ey, ez] = young ? [lerp(ny, o.neck.h[0], 0.62), lerp(nz, o.neck.h[1], 0.72)] : o.neck.h, N = (t: number): [number, number] => [lerp(ny, ey, t), lerp(nz, ez, t)]; b.j('neck1', 'hips', P(0, ...N(0))); b.j('neck2', 'neck1', P(0, ...N(0.36))); b.j('neck3', 'neck2', P(0, ...N(0.7))); b.j('head', 'neck3', P(0, ...N(1)));
     // trunk inside the shell: its lower side is the breast plate
     const tr = (z: number, w: number): Sec => { const t = (sh(z, 1) + lerp(0.25, 0.5, smooth(0.3, 0.42, z)) * (sh(z, 2) - sh(z, 1))) * C, bt = (o.under + 0.03 * smooth(0.3, 0.46, Math.abs(z))) * C; return { bone: 'shell', p: [(t + bt) / 2, S(z)], w: S(sh(z, 3) * w), t: (t - bt) / 2, b: (t - bt) / 2, n: 2.9 }; };
