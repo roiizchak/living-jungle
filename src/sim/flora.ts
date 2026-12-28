@@ -1,6 +1,7 @@
 import { CHUNK, World, newGround } from './world';
 import { hash, hash01, rng, sat, smooth } from './rng';
 import { ROCKY, steepAt } from './rock';
+import { lipOf } from './lip';
 
 /** Shapes the plant builder knows. */
 export type Form = 'tree' | 'palm' | 'treefern' | 'bamboo' | 'snag' | 'liana' | 'log' | 'rock' | 'stump'
@@ -210,6 +211,8 @@ export function treesOf(w: World, ci: number, cj: number): ChunkFlora {
   });
   // Broken rock piled up on both sides of every waterfall.
   for (const f of w.waterfalls(X0 + 32, Z0 + 32, 62)) { const q = rng(f.id); for (let i = 0; i < 60; i++) { const top = i > 50, side = q() < 0.5 ? -1 : 1, c = side * (f.width * (top ? 0.95 : 0.8) + 0.4 + 7 * q() * q()), a = top ? -1 - 2 * q() : 0.8 + 7 * q(), s = 0.5 + 1.5 * q() * q(), x = f.x + f.dx * a - f.dz * c, z = f.z + f.dz * a + f.dx * c, k = q() < 0.7 ? KI.rock : KI.slab; if (x < X0 || z < Z0 || x >= X0 + CHUNK || z >= Z0 + CHUNK || w.groundNormal(x, z, nn)[1] < 0.72 || nearSteep(x, z) < (top ? 2.6 : 0.4)) continue; put(k, x, z, s * (top ? 0.6 : 1), 0.3 * s); } }
+  // Boulders that split the water on the lip of a fall and stand in the pool below.
+  for (const f of w.waterfalls(X0 + 32, Z0 + 32, 92)) for (const s of lipOf(w, f)?.stones ?? []) { if (s.x < X0 || s.z < Z0 || s.x >= X0 + CHUNK || s.z >= Z0 + CHUNK) continue; const k = put(s.slab ? KI.slab : KI.rock, s.x, s.z, s.scale, 0, 0, s.yaw); if (k >= 0) { const L = solids[solids.length - 1]; out2(k, s.y); L.top += s.y - L.y; L.y = s.y; } }
   // Edge of the wide rivers: fallen trunks half in the water, and trees that lean their crowns over it. Own random numbers, so the rest of the forest stays as it is.
   { const e = rng(hash(w.seed, ci, cj, 31)), P = [0, 0]; for (let i = 0; i < 46; i++) {
     const a = e(), b = e(), q = e(), s = e(), t = e(), x = X0 + a * CHUNK, z = Z0 + b * CHUNK; w.sample(x, z, g); if (!g.big || g.shore < -1.6 || g.shore > 1.5 || g.rock > 0.2) continue;

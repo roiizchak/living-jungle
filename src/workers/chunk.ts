@@ -2,6 +2,7 @@ import { CHUNK, World, newGround, type Waterfall } from '../sim/world';
 import { KINDS, MAX_TREES, STRIDE, VARIANTS, treesOf, undergrowthOf } from '../sim/flora';
 import { hash, sat, smooth } from '../sim/rng';
 import { clearTrail } from '../sim/small';
+import { lipOf } from '../sim/lip';
 import { buildRock } from '../sim/rock';
 
 const sn = (v: number) => Math.round(Math.max(-1, Math.min(1, v)) * 32767) & 0xffff;
@@ -41,33 +42,21 @@ export function buildChunk(w: World, ci: number, cj: number) {
     const t = rock.trees, m = Math.min(t.length, MAX_TREES * STRIDE - fl.trees.length), all = new Float32Array(fl.trees.length + m); all.set(fl.trees); all.set(t.subarray(0, m), fl.trees.length); fl.trees = all;
     for (let o = 0; o < m; o += STRIDE) { const kind = Math.floor(t[o + 6] / VARIANTS), K = KINDS[kind], s = t[o + 3]; if (K.r > 0) fl.solids.push({ x: X0 + t[o], z: Z0 + t[o + 2], y: t[o + 1], r: K.r * s * 1.1, top: t[o + 1] + K.h * s * (K.form === 'rock' ? 0.95 : 1), len: 0, yaw: t[o + 4], kind, id: hash(w.seed, ci, cj, 5000 + o), h: K.h * s, scale: s, v: t[o + 6] % VARIANTS }); }
   }
-  return { ci, cj, rock, heights: H.slice(), ground: f, flow, wet, lo, hi, trees: fl.trees, solids: fl.solids, spots: fl.spots, canopy: fl.canopy, falls: w.waterfalls(X0 + 32, Z0 + 32, 46).filter((q) => Math.floor(q.x / CHUNK) === ci && Math.floor(q.z / CHUNK) === cj).map((q) => sheetOf(w, q)) };
+  return { ci, cj, rock, heights: H.slice(), ground: f, flow, wet, lo, hi, trees: fl.trees, solids: fl.solids, spots: fl.spots, canopy: fl.canopy, falls: fallsOf(w, ci, cj, rock) };
 }
-/** The falling water as a grid that follows the real lip and drops freely. Per point: x, y, z from the lip centre, metres along the lip, seconds of fall, distance to the side edge, unit direction away from the rock x, z. */
-export const FALL_C = 72, FALL_R = 36, FALL_J = 7, FALL_V = 8;
+/** The falling water as two grids of the same size. First the water that drops freely from the real lip. Per point: x, y, z from the lip centre, metres along the lip, seconds of fall,
+ *  metres inside a jet (below 0 in the dry gaps between jets), unit direction away from the rock x, z. Then, only for the chunk that owns the fall, the water that runs down the rock behind it, where the fourth number is the foam of a hit. */
+export const FALL_C = 96, FALL_R = 36, FALL_J = 7, FALL_V = 8;
 const sheets = new WeakMap<World, Map<number, Waterfall>>();
 function sheetOf(w: World, f: Waterfall) { let m = sheets.get(w); if (!m) sheets.set(w, (m = new Map())); let s = m.get(f.id); if (!s) { if (m.size > 60) m.clear(); m.set(f.id, (s = fallSheet(w, f))); } return s; }
-/** The lip: the line where the river has sunk 0.35 m below its level upstream, followed from the middle to both banks. */
-function lipLine(w: World, f: Waterfall) {
-  const g = newGround(), at = (x: number, z: number) => { w.sample(x, z, g); return g.water; }, up = at(f.x - f.dx * 5, f.z - f.dz * 5), iso = Math.min(up, f.top + 0.6) - 0.35;
-  let x = f.x, z = f.z, hit = false; for (let q = -7; q < 7; q += 0.25) if (at(f.x + f.dx * q, f.z + f.dz * q) < iso) { x = f.x + f.dx * q; z = f.z + f.dz * q; hit = true; break; } if (!hit) return [];
-  const down = (px: number, pz: number) => { const e = 0.3, a = at(px - e, pz) - at(px + e, pz), b = at(px, pz - e) - at(px, pz + e), l = Math.hypot(a, b) || 1; return [a / l, b / l]; };
-  const half = (s: number) => { const out: number[][] = []; let px = x, pz = z, n = down(px, pz), t = [-n[1] * s, n[0] * s]; for (let i = 0; i < 110; i++) { px += t[0] * 0.35; pz += t[1] * 0.35; for (let k = 0; k < 6; k++) { n = down(px, pz); const v = at(px, pz) - iso; if (Math.abs(v) < 0.03) break; const m = Math.max(-0.12, Math.min(0.12, v * 0.2)); px += n[0] * m; pz += n[1] * m; } const c = [-n[1] * s, n[0] * s]; if (c[0] * t[0] + c[1] * t[1] < 0) break; t = c; w.sample(px - n[0] * 0.5, pz - n[1] * 0.5, g); if (g.shore > -0.05) break; out.push([px, pz]); } return out; };
-  const L = [...half(-1).reverse(), [x, z], ...half(1)];
-  for (let k = 0; k < 6; k++) { const o = L.map((p) => [...p]); for (let i = 1; i < L.length - 1; i++) for (const c of [0, 1]) L[i][c] = (o[i - 1][c] + 2 * o[i][c] + o[i + 1][c]) / 4; }
-  return L;
-}
 function fallSheet(w: World, f: Waterfall): Waterfall {
-  const L = lipLine(w, f), g = newGround(); if (L.length < 5) return f;
-  const S = new Float32Array(FALL_C * FALL_R * FALL_V), T = Math.sqrt((2 * (f.top - f.bottom + 0.3)) / 9.81), len = [0]; for (let i = 1; i < L.length; i++) len.push(len[i - 1] + Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1])); const all = len[len.length - 1];
-  const P: number[][] = []; for (let i = 0, k = 0; i < FALL_C; i++) { const s = (i / (FALL_C - 1)) * all; while (k < L.length - 2 && len[k + 1] < s) k++; const m = Math.min(1, (s - len[k]) / (len[k + 1] - len[k] || 1)); P.push([L[k][0] + (L[k + 1][0] - L[k][0]) * m, L[k][1] + (L[k + 1][1] - L[k][1]) * m, s]); }
-  // Which way the water is thrown: square to the lip, smoothed so that paths do not cross in the bends.
-  let D = P.map((_, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(FALL_C - 1, i + 1)], x = b[1] - a[1], z = a[0] - b[0], l = Math.hypot(x, z) || 1; return [x / l, z / l]; }); { const m = D[FALL_C >> 1]; if (m[0] * f.dx + m[1] * f.dz < 0) D = D.map((d) => [-d[0], -d[1]]); }
-  for (let k = 0; k < 40; k++) D = D.map((d, i) => { const a = D[Math.max(0, i - 1)], b = D[Math.min(FALL_C - 1, i + 1)], x = a[0] + 2 * d[0] + b[0], z = a[1] + 2 * d[1] + b[1], l = Math.hypot(x, z) || 1; return [x / l, z / l]; });
+  const lip = lipOf(w, f), g = newGround(); if (!lip) return f;
+  const { P, D, all, ribs } = lip, S = new Float32Array(FALL_C * FALL_R * FALL_V * 2), T = Math.sqrt((2 * (f.top - f.bottom + 0.3)) / 9.81);
   let ix = 0, iz = 0; const pool = Math.min(f.bottom, f.top - 1); let out = new Float32Array(FALL_C * FALL_R);
+  const edges = P.map(([, , s]) => { let e = Math.min(s, all - s); for (const r of ribs) e = Math.min(e, Math.abs(s - r.s) - r.r); return e; });
   // Twice: first how far rock pushes the water out, then, with that smoothed so that the sheet has no steps, the places.
   for (const last of [false, true]) { if (last) for (let k = 0; k < 5; k++) out = out.map((v, n) => { const i = n % FALL_C, a = out[i ? n - 1 : n], b = out[i < FALL_C - 1 ? n + 1 : n], c = out[n + FALL_C] ?? v, d = out[n - FALL_C] ?? v; return Math.max(v, (a + b + c + d) / 4); }); for (let i = 0; i < FALL_C; i++) {
-    const [px, pz, s] = P[i], [dx, dz] = D[i], edge = Math.min(s, all - s), v0 = (1.75 + 0.35 * Math.sin(s * 1.1 + f.id % 7) + 0.25 * Math.sin(s * 2.7 + f.id % 5)) * (0.6 + 0.4 * Math.min(1, edge / 1.5)); w.sample(px, pz, g); const y0 = g.water; let push = 0;
+    const [px, pz, s] = P[i], [dx, dz] = D[i], edge = edges[i], v0 = (1.55 + 0.35 * Math.sin(s * 1.1 + f.id % 7) + 0.25 * Math.sin(s * 2.7 + f.id % 5)) * (0.8 + 0.35 * smooth(-0.3, 2.2, edge)); w.sample(px, pz, g); const y0 = g.water; let push = 0;
     for (let j = 0; j < FALL_R; j++) {
       const over = j >= FALL_J, tau = over ? ((j - FALL_J) / (FALL_R - 1 - FALL_J)) * T : (j - FALL_J) * 0.24; if (last) push = out[j * FALL_C + i]; let a = tau * v0 + push, x = px + dx * a, z = pz + dz * a, y = y0 + 0.05 - (over ? 4.905 * tau * tau : 0);
       if (over && !last) for (let n = 0; n < 30 && y > pool + 0.3 && w.groundHeight(x, z) > y - 0.35; n++) { a += 0.15; push += 0.15; x = px + dx * a; z = pz + dz * a; }
@@ -78,6 +67,33 @@ function fallSheet(w: World, f: Waterfall): Waterfall {
     }
   } }
   w.sample(f.x + ix, f.z + iz, g); return { ...f, sheet: S, ix: f.x + ix, iz: f.z + iz, iy: g.water, hw: all / 2, time: T };
+}
+/** Water that clings to the rock behind the free sheet: every column runs down on its own, drops from ledge to ledge and bursts into foam where it lands. */
+function hugSheet(w: World, f: Waterfall) {
+  const S = f.sheet!, G = FALL_C * FALL_R * FALL_V, all = f.hw! * 2, pool = Math.min(f.bottom, f.top - 1), dt = 0.02, off = new Float32Array(FALL_C * FALL_R), foam = new Float32Array(FALL_C * FALL_R), when = new Float32Array(FALL_C * FALL_R);
+  for (let i = 0; i < FALL_C; i++) {
+    const o = (FALL_J * FALL_C + i) * FALL_V, px = S[o] + f.x, y0 = S[o + 1], pz = S[o + 2] + f.z, dx = S[o + 6], dz = S[o + 7], rock = (a: number, y: number) => w.solid(px + dx * a, y, pz + dz * a);
+    let a = 0.05, y = y0 - 0.1, va = 0.5, vy = -0.3, fo = 0, row = FALL_J, still = 0;
+    for (let n = 0; n < 2500 && row < FALL_R; n++) {
+      vy -= 9.81 * dt; const a1 = a + va * dt, y1 = y + vy * dt; let d = rock(a1, y1); fo *= 0.965;
+      if (d < 0.14) {
+        let na = rock(a1 + 0.15, y1) - rock(a1 - 0.15, y1), ny = rock(a1, y1 + 0.15) - rock(a1, y1 - 0.15); const l = Math.hypot(na, ny); if (l < 0.01) { na = 1; ny = 0; } else { na /= l; ny /= l; }
+        const hit = -(va * na + vy * ny); if (hit > 0) { va += 1.3 * hit * na; vy += 1.3 * hit * ny; fo = Math.max(fo, sat((hit - 0.6) / 4)); } va = Math.max(0.15, Math.min(1.1, va * 0.9)); vy *= 0.95; if (ny > 0.4) va = Math.max(va, 0.6);
+        a = a1; y = Math.min(y1, y); for (let k = 0; k < 12 && d < 0.14; k++) { a += 0.05; d = rock(a, y); } still = 0;
+      } else { a = a1; y = y1; if (++still > 25) va *= 0.97; }
+      while (row < FALL_R && y <= y0 - ((y0 - pool + 0.2) * (row - FALL_J)) / (FALL_R - 1 - FALL_J)) { const k = row * FALL_C + i; off[k] = a; foam[k] = fo; when[k] = n * dt; row++; }
+    }
+    for (; row < FALL_R; row++) { const k = row * FALL_C + i; off[k] = a; when[k] = when[k - FALL_C] + 0.05; }
+  }
+  for (let j = 0; j < FALL_R; j++) for (let i = 0; i < FALL_C; i++) {
+    const r = Math.max(j, FALL_J), k = r * FALL_C + i, o = G + (j * FALL_C + i) * FALL_V, p = (FALL_J * FALL_C + i) * FALL_V, m = Math.max(off[k], (off[k - (i ? 1 : 0)] + off[k + (i < FALL_C - 1 ? 1 : 0)]) / 2), s = S[p + 3] + all / 2;
+    S[o] = S[p] + S[p + 6] * m; S[o + 1] = S[p + 1] - ((S[p + 1] - pool + 0.2) * (r - FALL_J)) / (FALL_R - 1 - FALL_J); S[o + 2] = S[p + 2] + S[p + 7] * m; S[o + 3] = foam[k]; S[o + 4] = j < FALL_J ? -9 : when[k]; S[o + 5] = Math.min(s, all - s); S[o + 6] = S[p + 6]; S[o + 7] = S[p + 7];
+  }
+}
+/** The falls of a chunk with both sheets. The rock around them is only borrowed: it is handed to the main thread afterwards, and neighbours would fill the memory of the worker. */
+function fallsOf(w: World, ci: number, cj: number, rock: ReturnType<typeof buildRock>) {
+  const out = w.waterfalls(ci * CHUNK + 32, cj * CHUNK + 32, 46).filter((q) => Math.floor(q.x / CHUNK) === ci && Math.floor(q.z / CHUNK) === cj).map((q) => sheetOf(w, q)); if (!out.some((q) => q.sheet)) return out;
+  const pts = w.points; w.points = false; w.setRock(ci, cj, rock); for (const q of out) if (q.sheet) hugSheet(w, q); w.points = pts; w.forgetRocks(); return out;
 }
 /** [closeness of the lip 0..1, foam 0..1] of a water point with surface height y. */
 function lipAt(f: Waterfall, x: number, z: number, y: number): [number, number] {

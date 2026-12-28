@@ -80,6 +80,18 @@ export const tornTex = (() => {
   const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 })();
 
+/** Falling water with sharp grain. r = drops, g = threads that break up, b = plumes with a sharp front below and a thin tail above, a = other, larger drops. v runs down. */
+export const dropTex = (() => {
+  const N = 256, d = new Uint8Array(N * N * 4); let s = 4711; const r = () => ((s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0) / 4294967296), M = N - 1;
+  const put = (c: number, x: number, y: number, v: number) => { const o = ((y & M) * N + (x & M)) * 4 + c, q = Math.min(255, v * 255); if (q > d[o]) d[o] = q; };
+  const drop = (c: number, x: number, y: number, w: number, l: number, v: number) => { for (let j = Math.floor(y - l); j <= y + l; j++) for (let i = Math.floor(x - w); i <= x + w; i++) { const b = (j - y) / l, q = ((i - x) / w) ** 2 * (1.6 - b * 0.6) + b * b; if (q < 1) put(c, i, j, v * Math.min(1, (1 - q) * 2.4)); } };
+  for (let k = 0; k < 2100; k++) { const w = 0.9 + 2.3 * r() ** 3; drop(0, r() * N, r() * N, w, w * (1.3 + 2.4 * r()), 0.3 + 0.7 * r()); }
+  for (let k = 0; k < 520; k++) { const w = 1.4 + 5 * r() ** 3; drop(3, r() * N, r() * N, w, w * (1.2 + 2 * r()), 0.3 + 0.7 * r()); }
+  for (let k = 0; k < 110; k++) { let x = r() * N, vx = 0; const y0 = r() * N, l = 40 + 190 * r(), w = 0.7 + 1.9 * r() * r(), v = 0.4 + 0.6 * r(), p = r() * 9; for (let j = 0; j < l; j++) { vx = vx * 0.94 + (r() - 0.5) * 0.12; x += vx; const t = j / l, q = w * (0.55 + 0.45 * Math.sin(j * 0.33 + p) * Math.sin(j * 0.13 + p * 2)) * Math.min(1, t * 6, (1 - t) * 3) + 0.25; for (let i = Math.floor(x - q); i <= x + q; i++) put(1, i, Math.floor(y0 + j), v * (1 - ((i - x) / (q + 0.5)) ** 2)); } }
+  for (let k = 0; k < 95; k++) { const x = r() * N, y = r() * N, w = 5 + 19 * r() * r(), l = w * (2.2 + 3 * r()), v = 0.45 + 0.55 * r(), sk = (r() - 0.5) * 0.3, p = r() * 9; for (let j = 0; j < l; j++) { const t = j / l, q = w * Math.sqrt(Math.min(1, j / (w * 0.8))) * (1 - t * 0.55); for (let i = -Math.ceil(q); i <= q; i++) { const e = 1 - Math.abs(i / q) ** 3, g = 0.72 + 0.28 * Math.sin(i * 0.9 + p + Math.sin(j * 0.21 + p) * 1.6) * Math.sin(j * 0.17 + i * 0.31); put(2, Math.round(x + i + sk * j), Math.round(y - j), v * e * g * (1 - t) ** 0.75); } } }
+  const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+})();
+
 /** Real ripples that tile: many small sine waves added up. rg = slope (0.5 = flat, full range +-1), b = height, a = light gathered on the bed below. */
 export const waveTex = (() => {
   const N = 256, K = 54, F = Array.from({ length: 6 }, () => new Float32Array(N * N)); let s = 77;
