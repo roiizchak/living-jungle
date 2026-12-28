@@ -1,79 +1,168 @@
-import { Body, M, add, type RGB, type V3 } from './sdf';
-import { beast, headSpace, paw, sight } from './beast';
-import { lerp, sat, smooth } from '../sim/rng';
+import { Body, M, add, cross, mixV, norm, sub, type RGB, type Spot, type V3 } from './sdf';
+import { beast, headSpace, sight } from './beast';
+import { lerp, rng, sat, smooth } from '../sim/rng';
 import type { Def } from './species';
 
 const mix = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
-interface Cat { sh: number; /** Head length nose to neck. */ L: number; coat: RGB; flank: RGB; white: RGB; ink: RGB; pattern: number; nose: RGB; iris: RGB; irisR?: number; earR: number; muz: number; heavy: number; tail: number; tailR: number; hair: number; ruff: number; strands: number; tiger?: boolean; tailTip: number }
-const LEGS = /^(rad|car|toe|tib|tar|pto)/;
+interface Cat {
+  sh: number; /** Head length nose to neck. */ L: number; coat: RGB; flank: RGB; white: RGB; bridge: RGB; nose: RGB; iris: RGB; irisR: number; ear: [number, number]; /** Widths: muzzle, cheeks, trunk, legs, paws. */ muz: number; /** Length of the muzzle, 1 = tiger. */ short: number; cheek: number; heavy: number; leg: number; paw: number;
+  /** Height of the head joint, pitch of the face. */ hy: number; pitch: number; tail: number; tailR: number; hair: number; ruff: number; strands: number; /** Coat marks: distance of rosettes and size of the spots, in shoulder heights; 0 = stripes. */ gap: number; blobs: [number, number]; spot: number;
+}
+const LEGS = /^(rad|car|toe|tib|tar|pto)/, HEAD = /^(head|jaw|eye|lid|ear|mouth)/;
 
+/** Soft cat foot without visible claws: four round toes, the middle ones in front. */
+function paw(b: Body, bone: string, r: number, len: number) {
+  const t = b.at(bone), y = t[1]; b.ell(bone, [t[0], y * 1.02, t[2] + r * 0.12], [r * 0.9, y * 1.02, r * 1.1 * len], [0.14, 0, 0], { k: r * 0.45 });
+  for (let i = 0; i < 4; i++) { const u = (i - 1.5) / 1.5, a = Math.abs(u); b.ell(bone, [t[0] + u * r * 0.7, y * 0.6, t[2] + r * (1.12 * len - a * 0.3)], [r * 0.3, y * 0.62, r * 0.52], [0.3, u * 0.22, 0], { k: r * 0.14 }); b.ell(bone, [t[0] + u * r * 0.74, y * 0.38, t[2] + r * (1.42 * len - a * 0.32)], [r * 0.25, y * 0.4, r * 0.26], [0, 0, 0], { k: r * 0.14 }); }
+}
 function cat(c: Cat, y: boolean): Body {
-  const b = new Body(), f = y ? 0.5 : 1, S = c.sh * f, hv = c.heavy * (y ? 0.94 : 1), leg = y ? 1.18 : 1, L = c.L * f * (y ? 1.28 : 1); b.voxel = 0.0135 * f * (c.sh / 0.7); b.furLen = c.hair;
+  const b = new Body(), f = y ? 0.5 : 1, S = c.sh * f, hv = c.heavy * (y ? 0.94 : 1), leg = c.leg * (y ? 1.16 : 1), L = c.L * f * (y ? 1.28 : 1); b.voxel = 0.0135 * f * (c.sh / 0.7); b.furLen = c.hair;
+  const zf = 0.38, zr = -0.4, hd: [number, number] = [c.hy, 0.86];
   beast(b, {
-    sh: S, zf: 0.37, zr: -0.4, hh: 0.98, tilt: 0, caps: [0.05, 0.05],
-    trunk: [['hips', -0.62, 0.86, 0.62, 0.075], ['hips', -0.52, 0.95, 0.5, 0.155], ['spine', -0.3, 0.985, 0.455, 0.18 * hv], ['spine', -0.02, 0.955, 0.425, 0.195 * hv], ['chest', 0.24, 0.965, 0.385, 0.2 * hv], ['chest', 0.44, 1.0, 0.39, 0.185 * hv], ['neck1', 0.6, 0.98, 0.47, 0.175 * hv], ['neck2', 0.74, 0.965, 0.55, 0.165 * hv], ['head', 0.86, 0.95, 0.62, 0.15 * hv]],
-    neck: [0.8, 0.54], head: [0.82, 0.84],
-    fore: [0.17 * hv, 0.125 * hv, 0.088 * leg, 0.07 * leg, 0.058 * leg, 0.06 * leg], hind: [0.195 * hv, 0.1 * leg, 0.082 * leg, 0.047 * leg, 0.052 * leg], stance: 0.155, hstance: 0.15,
-    fy: [0.45, 0.165, 0.055], hy: [0.475, 0.27, 0.055], fz: [0.09, -0.06, 0.0, 0.05], hz: [0.13, -0.12, -0.045],
-    tail: { n: 7, y: 0.8, z: -0.6, len: c.tail, r0: c.tailR * 1.15, r1: c.tailR * 0.85, dir: [0, -0.72, -0.72] },
+    sh: S, zf, zr, hh: 1.04, tilt: 0, caps: [0.045, 0.05],
+    trunk: [['hips', -0.575, 0.92, 0.64, 0.08 * hv], ['hips', -0.5, 0.995, 0.57, 0.145 * hv], ['hips', -0.36, 1.025, 0.545, 0.168 * hv], ['spine', -0.16, 0.99, 0.49, 0.176 * hv], ['spine', 0.06, 0.955, 0.43, 0.19 * hv], ['chest', 0.25, 0.965, 0.385, 0.198 * hv], ['chest', 0.4, 0.99, 0.4, 0.186 * hv], ['neck1', 0.54, 0.98, 0.47, 0.17 * hv], ['neck1', 0.66, 0.955, 0.53, 0.158 * hv], ['neck2', 0.77, 0.94, 0.555, 0.15 * hv], ['head', 0.87, 0.925, 0.59, 0.142 * hv]],
+    neck: [0.8, 0.54], head: hd,
+    fore: [0.165 * hv, 0.125 * hv, 0.093 * leg, 0.076 * leg, 0.06 * leg, 0.061 * leg], hind: [0.195 * hv, 0.112 * leg, 0.088 * leg, 0.054 * leg, 0.056 * leg], stance: 0.135, hstance: 0.13,
+    fy: [0.46, 0.17, 0.055], hy: [0.52, 0.265, 0.055], fz: [0.09, -0.055, -0.01, 0.045], hz: [0.075, -0.17, -0.085],
+    tail: { n: 7, y: 0.86, z: -0.55, len: c.tail, r0: c.tailR * 1.25, r1: c.tailR * 0.9, dir: [0, -0.8, -0.6] },
   });
-  for (const N of ['R', 'L']) { paw(b, 'toe' + N, 0.083 * S * hv * leg); paw(b, 'pto' + N, 0.074 * S * hv * leg); }
-  // ---- head: outline from side and top photos, in head lengths; origin at the skull base, nose at z = 1 ----
-  const o = add(b.at('head'), [0, 0, -0.03 * S]), hs = headSpace(o, L, 0.24), { H, R, T, D, sec } = hs, k = 0.07 * L, mz = c.muz;
-  b.loft(-0.24, [sec(-0.12, 0.27, -0.24, 0.25), sec(0.08, 0.38, -0.3, 0.345), sec(0.24, 0.415, -0.3, 0.375), sec(0.38, 0.4, -0.27, 0.365), sec(0.5, 0.345, -0.25, 0.305), sec(0.61, 0.265, -0.225, 0.23 * mz, 2.4), sec(0.74, 0.205, -0.205, 0.195 * mz, 2.6), sec(0.86, 0.16, -0.18, 0.165 * mz, 2.6)], 0.1 * L, 0.05 * L, { k: k * 1.5 });
-  b.j('jaw', 'head', H(0, -0.12, 0.2)); b.j('mouth', 'head', H(0, -0.2, 0.92));
-  b.loft(-0.24, [sec(0.1, -0.06, -0.41, 0.25, 2.2, 'jaw'), sec(0.33, -0.08, -0.42, 0.25, 2.2, 'jaw'), sec(0.56, -0.1, -0.385, 0.185 * mz, 2.2, 'jaw'), sec(0.74, -0.1, -0.365, 0.145 * mz, 2.4, 'jaw'), sec(0.83, -0.1, -0.33, 0.11 * mz, 2.3, 'jaw')], 0.1 * L, 0.05 * L, { k: 0.018 * L });
+  const Y = (v: number) => v * S, kk = 0.05 * S;
   b.both((q, N) => {
-    // whisker pads, cheek bone, jaw muscle, brow
-    b.ell('head', H(0.09 * mz * q, -0.105, 0.8), R(0.105 * mz, 0.105, 0.125), T(0.1, q * 0.12, 0), { k: k * 0.7 }); b.ell('head', H(0.26 * q, 0.02, 0.4), R(0.085, 0.07, 0.2), T(0.1, q * -0.42, 0), { k }); b.ell('head', H(0.22 * q, -0.14, 0.2), R(0.16, 0.22, 0.22), T(0, 0, 0), { k }); b.ell('head', H(0.14 * q, 0.3, 0.47), R(0.085, 0.035, 0.13), T(0.55, q * 0.25, q * -0.25), { k: k * 0.9 });
-    const er = c.earR; b.j('ear' + N, 'head', H(0.225 * q, 0.315, 0.13)); b.ell('ear' + N, H(0.215 * q, 0.31, 0.13), R(0.1, 0.07, 0.07), [0, 0, q * -0.5], { k: k * 1.2 }); b.ear('ear' + N, H(0.215 * q, 0.3, 0.13), [0.42 * q, 0.9, -0.1], [0.42 * q, 0.0, 0.9], 0.27 * er * L, 0.145 * er * L, c.ink, mix(c.coat, [0.12, 0.07, 0.055], 0.7), 0.85, 0.62, undefined, { fur: c.hair * 0.5, bend: 0.1, spot: c.white });
-    for (let i = 0; i < 90; i++) { const u = ((i * 0.618) % 1) * 2 - 1, v = ((i * 0.38) % 1); b.strand('ear' + N, H((0.215 + 0.09 * u * er) * q, 0.31 + 0.1 * v * er, 0.16), [(0.42 - 0.5 * u) * q, 0.9, 0.4], (0.1 + 0.06 * v) * er * L, 0.0006 * f, mix(c.white, c.coat, 0.45), 0.3, 0.2 * u); }
-    // whiskers in four rows
-    for (let i = 0; i < 22; i++) { const row = i % 4, u = Math.floor(i / 4) / 5, p = H((0.15 + 0.05 * (1 - u)) * mz * q, -0.06 - row * 0.032, 0.86 - u * 0.17); b.strand('head', p, [0.95 * q, -0.18 - row * 0.12, -0.05 - u * 0.5], (0.42 + 0.35 * u) * L * (0.75 + 0.35 * ((i * 7) % 5) / 5), 0.0005 * (0.6 + 0.4 * f), [0.8, 0.78, 0.74], 0.15, 0.12); }
-    for (let i = 0; i < 2; i++) b.strand('head', H(0.15 * q, 0.31, 0.52), [0.7 * q + 0.25 * i * q, 0.7, 0.4], 0.18 * L, 0.0005, [0.7, 0.78, 0.72], 0.3, 0.2);
-    // canines, hidden while the mouth is shut
-    b.tube('head', [H(0.055 * mz * q, -0.1, 0.8), H(0.056 * mz * q, -0.17, 0.805), H(0.053 * mz * q, -0.225, 0.79)], [0.022 * L, 0.017 * L, 0.003 * L], [0.78, 0.72, 0.58], M.horn, 8); b.tube('jaw', [H(0.042 * mz * q, -0.2, 0.78), H(0.043 * mz * q, -0.15, 0.785), H(0.044 * mz * q, -0.11, 0.78)], [0.018 * L, 0.014 * L, 0.003 * L], [0.78, 0.72, 0.58], M.horn, 8);
-    // nostrils: commas that open to the side
-    b.ell('head', H(0.054 * q, 0.04, 0.93), R(0.026, 0.019, 0.035), T(0, q * 0.6, q * 0.5), { cut: true, k: 0.01 * L, col: [0.015, 0.01, 0.01] });
+    const hu = b.at('hum' + N), el = b.at('rad' + N), wr = b.at('car' + N), fm = b.at('fem' + N), kn = b.at('tib' + N), ho = b.at('tar' + N);
+    // top of the shoulder blade, breast, point of the elbow, thigh down to the knee, back of the thigh, calf
+    b.ell('scap' + N, [q * Y(0.055), Y(0.93), Y(zf - 0.12)], [Y(0.055), Y(0.09), Y(0.13)], [0.3, 0, q * 0.2], { k: kk * 1.4 }); b.ell('chest', [q * Y(0.055), Y(0.56), Y(zf + 0.1)], [Y(0.1 * hv), Y(0.13), Y(0.1)], [0.2, 0, 0], { k: kk * 1.4 });
+    b.ell('rad' + N, add(el, [0, Y(0.01), -Y(0.045 * leg)]), [Y(0.045 * leg), Y(0.05), Y(0.045 * leg)], [0, 0, 0], { k: kk * 0.6 }); b.ell('hum' + N, add(mixV(hu, el, 0.6), [q * Y(0.012), 0, -Y(0.01)]), [Y(0.09 * leg), Y(0.17), Y(0.125 * leg)], [0.25, 0, 0], { k: kk });
+    b.ell('fem' + N, add(mixV(fm, kn, 0.62), [q * Y(0.02), Y(0.01), -Y(0.02)]), [Y(0.11 * hv), Y(0.215), Y(0.165)], [-0.2, 0, 0], { k: kk }); b.ell('tib' + N, add(mixV(kn, ho, 0.2), [0, Y(0.02), -Y(0.035)]), [Y(0.075 * leg), Y(0.13), Y(0.1 * leg)], [0.62, 0, 0], { k: kk * 0.8 }); b.cone('tar' + N, add(ho, [0, Y(0.012), -Y(0.018)]), add(ho, [0, -Y(0.12), Y(0.025)]), Y(0.045 * leg), Y(0.045 * leg), { k: kk * 0.4 });
+    void wr; paw(b, 'toe' + N, 0.088 * S * c.paw * (y ? 1.12 : 1), 1); paw(b, 'pto' + N, 0.08 * S * c.paw * (y ? 1.12 : 1), 1.05);
   });
-  // nose leather: a wide rounded T, and the groove down to the lip
-  b.ell('head', H(0, 0.085, 0.89), R(0.092, 0.03, 0.036), T(0.6, 0, 0), { k: 0.012 * L, mat: M.wet, col: c.nose, fur: 0 }); b.ell('head', H(0, 0.022, 0.905), R(0.054, 0.05, 0.03), T(0.1, 0, 0), { k: 0.012 * L, mat: M.wet, col: c.nose, fur: 0 }); b.cone('head', H(0, -0.03, 0.94), H(0, -0.2, 0.92), 0.006 * L, 0.008 * L, { cut: true, k: 0.014 * L, col: [0.05, 0.03, 0.028] });
+  // ---- head: outline from side and front photos, in head lengths; origin at the skull base, nose at z = 1 ----
+  const o = add(b.at('head'), [0, -0.01 * S, 0]), P = c.pitch * (y ? 0.9 : 1), hs = headSpace(o, L, P), { H, R, T, D, sec } = hs, k = 0.06 * L, mz = c.muz, ck = c.cheek, ms = c.short * (y ? 0.93 : 1);
+  b.loft(-P, [sec(-0.14, 0.27, -0.2, 0.25 * ck), sec(0.04, 0.385, -0.28, 0.33 * ck), sec(0.22, 0.43, -0.3, 0.37 * ck), sec(0.38, 0.415, -0.285, 0.365 * ck), sec(0.51, 0.35, -0.255, 0.32 * ck), sec(0.605, 0.27, -0.235, 0.24), sec(0.7, 0.205, -0.215, 0.158 * mz, 2.3), sec(0.8 * ms, 0.165, -0.195, 0.128 * mz, 2.4), sec(0.9 * ms, 0.122, -0.17, 0.108 * mz, 2.6)], 0.1 * L, 0.05 * L, { k: k * 1.5 });
+  b.j('jaw', 'head', H(0, -0.12, 0.2)); b.j('mouth', 'head', H(0, -0.2, 0.92 * ms));
+  b.loft(-P, [sec(0.06, -0.06, -0.37, 0.23 * ck, 2.2, 'jaw'), sec(0.3, -0.08, -0.395, 0.235 * ck, 2.2, 'jaw'), sec(0.54, -0.1, -0.375, 0.17 * mz, 2.2, 'jaw'), sec(0.76 * ms, -0.1, -0.36, 0.13 * mz, 2.4, 'jaw'), sec(0.87 * ms, -0.11, -0.335, 0.105 * mz, 2.3, 'jaw')], 0.1 * L, 0.05 * L, { k: 0.018 * L });
+  const eye0: V3 = [0.168, 0.195, 0.61 * ms];
+  b.both((q, N) => {
+    // whisker pads, cheek bone, jaw muscle, brow, side of the nose bridge
+    b.ell('head', H(0.092 * mz * q, -0.105, 0.82 * ms), R(0.095 * mz, 0.092, 0.125), T(0.1, q * 0.25, 0), { k: k * 0.7 }); b.ell('head', H(0.265 * ck * q, 0.02, 0.46), R(0.085, 0.08, 0.15), T(0.1, q * -0.6, 0), { k: k * 1.2 }); b.ell('head', H(0.25 * ck * q, -0.13, 0.24), R(0.14, 0.2, 0.2), T(0, 0, 0), { k: k * 1.2 });
+    b.ell('head', H(0.17 * q, 0.272, 0.545), R(0.09, 0.034, 0.07), T(0.6, q * 0.3, q * -0.22), { k: k * 1.4 });
+    const [el, ew] = c.ear, eb = H(0.265 * ck * q, 0.29, 0.1), ax = D(0.62 * q, 0.86, -0.1), fc = D(0.35 * q, 0.1, 0.92); b.j('ear' + N, 'head', eb); b.ell('ear' + N, H(0.25 * ck * q, 0.28, 0.1), R(0.11, 0.08, 0.085), T(0, 0, q * -0.6), { k: k * 1.4 });
+    b.ear('ear' + N, H(0.262 * ck * q, 0.27, 0.105), ax, fc, el * L, ew * L, INK, mix(c.white, [0.9, 0.82, 0.72], 0.7), 0.9, 0.6, undefined, { fur: c.hair * 0.35, bend: 0.06, spot: c.white, inside: 0.11 * L, edge: mix(c.coat, c.white, 0.35) });
+    // whiskers in four rows, long hairs over the eye
+    for (let i = 0; i < 24; i++) { const row = i % 4, u = Math.floor(i / 4) / 5, p = H((0.13 + 0.05 * (1 - u)) * mz * q, -0.055 - row * 0.032, (0.87 - u * 0.16) * ms); b.strand('head', p, D(0.95 * q, -0.1 - row * 0.12, -0.12 - u * 0.5), (0.4 + 0.4 * u) * L * (0.7 + 0.4 * ((i * 7) % 5) / 5), 0.0006 * (0.6 + 0.4 * f), [0.8, 0.78, 0.74], 0.12, 0.16); }
+    for (let i = 0; i < 3; i++) b.strand('head', H(0.16 * q, 0.31, 0.5), D(0.5 * q + 0.25 * i * q, 0.75, 0.35), (0.16 + 0.05 * i) * L, 0.0005, [0.7, 0.68, 0.64], 0.3, 0.2);
+    // canines, hidden while the mouth is shut
+    b.tube('head', [H(0.05 * mz * q, -0.1, 0.76 * ms), H(0.05 * mz * q, -0.17, 0.765 * ms), H(0.048 * mz * q, -0.225, 0.75 * ms)], [0.022 * L, 0.017 * L, 0.003 * L], [0.78, 0.72, 0.58], M.horn, 8); b.tube('jaw', [H(0.036 * mz * q, -0.2, 0.75 * ms), H(0.037 * mz * q, -0.15, 0.755 * ms), H(0.038 * mz * q, -0.11, 0.75 * ms)], [0.018 * L, 0.014 * L, 0.003 * L], [0.78, 0.72, 0.58], M.horn, 8);
+  });
+  const nz = 0.945 * ms; b.ell('jaw', H(0, -0.28, 0.875 * ms), R(0.085 * mz, 0.065, 0.06), T(0, 0, 0), { k: 0.03 * L });
+  b.cone('head', H(0, -0.04, nz + 0.012), H(0, -0.2, nz - 0.005), 0.006 * L, 0.008 * L, { cut: true, k: 0.014 * L, col: [0.05, 0.03, 0.028] });
   // lip line: rises a little towards the corner of the mouth
-  b.ell('head', H(0, -0.215, 0.73), R(0.24, 0.006, 0.26), T(-0.06, 0, 0), { cut: true, k: 0.012 * L, col: [0.03, 0.018, 0.018] });
-  sight(b, H(0.165, 0.2, 0.54), D(0.36, 0.06, 0.93), 0.06 * L * (y ? 1.12 : 1), { iris: c.iris, lid: c.ink, open: [0.46, 0.54], irisR: c.irisR ?? 0.74, tilt: 0.3, rim: [0.012, 0.009, 0.009], wide: 1.12 });
-  b.fine = [{ axis: 2, from: o[2] + 0.3 * L, to: o[2] + 1.1 * L, k: 0.25 }, { axis: 1, from: 0, to: 0.1 * S, k: 0.5 }, { axis: 1, from: o[1] - 0.35 * L, to: o[1] + 0.42 * L, k: 0.5 }];
+  b.ell('head', H(0, -0.215, 0.73 * ms), R(0.24, 0.006, 0.26), T(-0.06, 0, 0), { cut: true, k: 0.012 * L, col: [0.03, 0.018, 0.018] });
+  const rel = hs.rel, er = 0.06 * (y ? 1.16 : 1); let E = eye0;
+  /** Colour of the face without its dark marks. */
+  const face = (p: V3, jaw: boolean): RGB => {
+    const [x, u, z] = rel(p), dx = x - E[0], du = u - E[1], blob = (cx: number, cu: number, rx: number, ru: number) => smooth(1, 0.45, Math.hypot((dx - cx) / rx, (du - cu) / ru)), stripe = c.gap === 0; let col = mix(mix(c.coat, c.white, 0.4 * smooth(0.12, 0.17, x) * smooth(0.56, 0.68, z)), c.bridge, smooth(0.14, 0.09, x) * smooth(0.45, 0.62, z) * smooth(-0.02, 0.06, u));
+    const pad = smooth(-0.01, -0.08, u) * smooth(0.66, 0.78, z), near = smooth(0.075, 0.03, z - E[2]), under = near * blob(0.02, -0.085, 0.11, 0.045), over = blob(0.03, 0.09, stripe ? 0.13 : 0.085, stripe ? 0.085 : 0.04), cheek = smooth(-0.0, -0.14, u - 0.2 * (z - 0.4)) * smooth(0.02, 0.2, z) * smooth(0.66, 0.52, z), side = stripe ? smooth(0.24, 0.3, x) * smooth(0.55, 0.35, z) * smooth(0.3, 0.1, u) * 0.7 : 0;
+    const w = Math.max(jaw ? smooth(-0.16, -0.24, u) : 0, pad * 0.92, under * 0.9, over * (z > 0.3 ? 0.9 : 0), cheek * 0.85, side); col = mix(col, c.white, sat(w)); return mix(col, INK, 0.8 * smooth(0.028, 0.012, Math.hypot(x - 0.1, (u - 0.105) * 0.7)) * smooth(0.55, 0.62, z) * near);
+  };
+  const lidLen = 0.35; b.bare = [1.02, 0.95, 1.7];
+  leather(b, c, H, D, L, nz); b.both((q) => b.ell('head', H(0.066 * q, 0.03, nz + 0.01), R(0.03, 0.017, 0.055), T(0, 0, q * 0.3), { cut: true, k: 0.006 * L, mat: M.wet, col: [0.006, 0.004, 0.004] })); sight(b, H(...eye0), D(0.4, 0.1, 0.92), er * L, { iris: c.iris, lid: INK, open: [0.44, 0.5], irisR: c.irisR, tilt: 0.24, rim: [0.012, 0.009, 0.009], wide: 1.2, deep: 1.0, furred: { col: (p) => mix(face(p, false), c.white, 0.55), len: c.hair * lidLen, rim: 0.3 } }); E = rel(b.eyes[0].pos);
+  b.fine = [{ axis: 2, from: o[2] + 0.34 * L, to: o[2] + 1.1 * L, k: 0.3 }, { axis: 0, from: -0.2 * L, to: 0.2 * L, k: 0.7 }, { axis: 1, from: 0, to: 0.1 * S, k: 0.5 }, { axis: 1, from: o[1] - 0.7 * L, to: o[1] + 0.35 * L, k: 0.55 }];
 
-  const rel = hs.rel, q = (p: V3): V3 => [Math.abs(p[0]) / S, p[1] / S, p[2] / S], isHead = (bone: string) => /^(head|jaw|eye|lid|ear)/.test(bone);
+  const q3 = (p: V3): V3 => [Math.abs(p[0]) / S, p[1] / S, p[2] / S];
   b.paint = (p, n, bone) => {
-    if (isHead(bone)) {
-      const [x, u, z] = rel(p); let w = bone === 'jaw' ? smooth(-0.2, -0.26, u) : 0; const pad = smooth(0.02, -0.07, u) * smooth(0.6, 0.75, z), cheek = smooth(-0.02, -0.16, u) * smooth(0.05, 0.3, z);
-      w = Math.max(w, pad * 0.9, cheek * 0.9, 0.5 * smooth(0.08, 0.02, Math.hypot(x - 0.15, (u - 0.29) * 1.2, (z - 0.55) * 0.6)), 0.75 * smooth(0.06, 0.03, Math.hypot(x - 0.13, (u - 0.115) * 1.4, (z - 0.66) * 0.7))); let col = mix(c.coat, c.white, w); const eD = Math.min(9, ...b.eyes.map((e) => Math.hypot(p[0] - e.pos[0], (p[1] - e.pos[1]) * 1.15, p[2] - e.pos[2]) / e.r)); col = mix(col, c.white, 0.55 * smooth(2.3, 1.8, eD) * smooth(1.35, 1.5, eD)); col = mix(col, c.ink, smooth(1.34, 1.16, eD));
-      if (z > 0.62 && u > 0.0) col = mix(col, mix(c.coat, [0.36, 0.2, 0.1], 0.35), 0.5 * smooth(0.09, 0.05, x));
-      // dark lip edge, tear line and spots in rows on the whisker pad
-      const lip = smooth(0.016, 0.006, Math.abs(u + 0.215 - (z - 0.73) * 0.06)) * smooth(0.45, 0.6, z) * (bone === 'jaw' || u < -0.19 ? 1 : 0.6), tear = smooth(0.02, 0.008, Math.abs(x - 0.105 + (0.17 - u) * 0.1)) * smooth(0.02, 0.1, u) * smooth(0.19, 0.15, u) * (z > 0.58 ? 1 : 0), dot = smooth(0.35, 0.2, Math.abs(((u + 0.05) / 0.032) % 1 + 0.5)) * 0.35 * pad * smooth(0.06, 0.1, x);
-      return mix(mix(col, c.ink, Math.max(lip * 0.85, tear * 0.8)), c.ink, c.tiger ? 0 : dot * 0);
+    if (HEAD.test(bone)) return face(p, bone === 'jaw');
+    const [, u, z] = q3(p), belly = smooth(0.0, -0.6, n[1]) * smooth(0.72, 0.5, u), inner = LEGS.test(bone) || /^(hum|fem)/.test(bone) ? smooth(0.1, -0.7, Math.sign(p[0]) * n[0]) * 0.85 : 0, chest = /^(chest|neck)/.test(bone) ? smooth(0.45, 0.95, n[2] - n[1] * 0.6) * smooth(0.8, 0.62, u) : 0, low = smooth(0.92, 0.5, u) * 0.6;
+    let col = mix(mix(c.coat, c.flank, low), c.white, sat(Math.max(belly, inner, chest))); if (/^tail/.test(bone)) col = mix(col, c.white, 0.55 * smooth(0.2, -0.7, n[1]) + 0.3 * smooth(0.5, 0.9, Math.hypot(u - 0.86, z + 0.55) / c.tail)); return col;
+  };
+  b.mark = (_p, _n, bone) => [0, 1, /^(spine|chest|hips)/.test(bone) ? 1 : /^neck/.test(bone) ? 0.5 : 0, HEAD.test(bone) ? 0.5 : 1];
+  b.coat = (p, n, bone) => { if (HEAD.test(bone)) { const [x, u, z] = rel(p); return lerp(1, 0.3, smooth(0.3, 0.68, z)) * (/^ear/.test(bone) ? 0.6 : 1) + c.ruff * smooth(0.24, 0.32, x) * smooth(0.42, 0.18, z) * smooth(0.12, -0.08, u) + (bone === 'jaw' ? 0.5 * smooth(0.72, 0.85, z) * smooth(-0.24, -0.32, u) : 0); } const [, u] = q3(p); return (LEGS.test(bone) ? 0.5 : /^neck/.test(bone) ? 1.1 : /^tail/.test(bone) ? 1 : 0.8) + 0.9 * smooth(-0.2, -0.8, n[1]) * smooth(0.62, 0.45, u); };
+  b.comb = (p, _n, bone) => { if (!HEAD.test(bone) || /^ear/.test(bone)) return null; const [x, u, z] = rel(p); return norm(D(Math.sign(p[0]) * (0.25 + 1.2 * smooth(0.6, 0.85, z)) * Math.min(1, x * 14), z > 0.62 && u < 0.06 ? -0.5 : 0.3 - 0.8 * smooth(0.1, -0.2, u), z > 0.72 && u < 0.05 ? -0.35 : -1)); };
+  b.slim = (p, _n, bone) => (HEAD.test(bone) && !/^ear/.test(bone) ? lerp(1, 0.55, smooth(0.15, 0.55, rel(p)[2])) : 1); b.thick = (p, _n, bone) => (HEAD.test(bone) ? (onNose(rel(p), nz) ? 0 : 3) + 2 * smooth(0.45, 0.65, rel(p)[2]) : LEGS.test(bone) ? 1.2 : 1); b.hair = { n: c.strands, w: 0.00105 * (0.55 + 0.45 * f) * (c.sh / 0.7), lift: 0.2, curl: 0.06 };
+  b.stencil = (some) => { faceInk(b, c, H, L, mz, ms, E, er); tailInk(b, c, S); if (!c.gap) stripes(b, H, D, S, L, y); else spots(b, c, some, S, L, y, rel, E, er); }; return b;
+}
+/** Half width of the nose leather at height u: a wide top with round corners, narrowing to the groove of the lip. */
+const noseW = (u: number) => (u > 0.05 ? 0.106 * Math.sqrt(Math.max(0, 1 - ((u - 0.05) / 0.042) ** 2 * 0.75)) : lerp(0.106, 0.012, Math.pow(sat((0.05 - u) / 0.1), 0.8)));
+const onNose = ([x, u, z]: V3, nz: number) => z > nz - 0.09 && u < 0.09 && u > -0.05 && x < noseW(u) + 0.004;
+/** Nose leather as a fine patch of its own on the front of the muzzle, with comma nostrils that open to the side. */
+function leather(b: Body, c: Cat, H: (x: number, u: number, z: number) => V3, D: (x: number, u: number, z: number) => V3, L: number, nz: number) {
+  const N = 28, K = 18, back = D(0, 0, -1), id = b.id('head'), P: V3[] = [], C: RGB[] = [];
+  for (let k = 0; k <= K; k++) for (let i = 0; i <= N; i++) {
+    const u = lerp(0.091, -0.052, k / K), s = (i / N) * 2 - 1, x = s * noseW(u), a = Math.abs(x), edge = Math.max(Math.abs(s) ** 8, smooth(0.86, 1, k / K), smooth(0.1, 0, k / K)), nx = a - 0.064, nu = u - 0.03 - 0.35 * Math.max(0, nx), hole = Math.exp(-((nx / 0.027) ** 2 + (nu / (0.011 + 0.006 * smooth(-0.02, 0.02, nx))) ** 2)), wing = Math.exp(-(((a - 0.07) / 0.04) ** 2 + ((u - 0.056) / 0.018) ** 2));
+    P.push(add(b.hit(H(x, u, nz + 0.2), back), back, L * (0.014 * edge - 0.01 + 0.034 * hole - 0.007 * wing + 0.007 * Math.exp(-((x / 0.007) ** 2)) * smooth(0.05, 0.02, u)))); C.push(mix(mix(c.nose, INK, 0.75 * Math.max(smooth(0.7, 1, Math.abs(s)) * smooth(-0.02, 0.03, u), smooth(0.03, -0.04, u) * 0.6)), [0.006, 0.004, 0.004], smooth(0.25, 0.6, hole)));
+  }
+  const at = (k: number, i: number) => P[Math.min(K, Math.max(0, k)) * (N + 1) + Math.min(N, Math.max(0, i))], s0 = b.ex.length; P.forEach((p, q) => { const k = Math.floor(q / (N + 1)), i = q % (N + 1), n = norm(cross(sub(at(k + 1, i), at(k - 1, i)), sub(at(k, i + 1), at(k, i - 1)))); b.vert(p, n, C[q], M.wet, id, 0, 0.95, D(0, 1, 0), [0, 0, 0, 0.5]); });
+  for (let k = 0; k < K; k++) for (let i = 0; i < N; i++) { const q = s0 + k * (N + 1) + i; b.exI.push(q, q + N + 1, q + 1, q + 1, q + N + 1, q + N + 2); }
+}
+const INK: RGB = [0.014, 0.011, 0.009];
+/** Lines every big cat has: rim and corner of the eye, lips, rows of dots where the whiskers grow. */
+function faceInk(b: Body, c: Cat, H: (x: number, u: number, z: number) => V3, L: number, mz: number, ms: number, E: V3, er: number) {
+  const line = (pts: V3[], r0: number, r1: number) => { const s = pts.map((p) => b.onSkin(p)); s.slice(1).forEach((p, i) => b.ink(s[i], p, lerp(r0, r1, i / (s.length - 1)) * L, lerp(r0, r1, (i + 1) / (s.length - 1)) * L)); };
+  b.both((q) => {
+    line([H((E[0] - er * 0.95) * q, E[1] - er * 0.45, E[2] + 0.05), H((E[0] - er * 1.35) * q, E[1] - er * 1.0, E[2] + 0.075), H((E[0] - er * 1.45) * q, E[1] - er * 1.75, E[2] + 0.1)], 0.018, 0.007); line([H((E[0] + er * 0.95) * q, E[1] + er * 0.3, E[2] - 0.02), H((E[0] + er * 1.6) * q, E[1] + er * 0.42, E[2] - 0.05)], 0.013, 0.004);
+    line([H(0.004 * q, -0.215, 0.95 * ms), H(0.07 * mz * q, -0.222, 0.92 * ms), H(0.13 * mz * q, -0.215, 0.82 * ms), H(0.17 * mz * q, -0.2, 0.7 * ms), H(0.21 * mz * q, -0.185, 0.58 * ms)], 0.009, 0.02);
+    for (let row = 0; row < 4; row++) for (let i = 0; i < 6; i++) { const t = i / 5, p = b.onSkin(H((0.1 + 0.075 * Math.sqrt(t)) * mz * q, -0.045 - row * 0.034 - 0.02 * t, (0.885 - 0.19 * t) * ms)), p2 = b.onSkin(add(p, [0, 0, -0.012 * L])); b.ink(p, p2, (0.0055 + 0.003 * t) * L); }
+  });
+}
+/** Black rings on the last part of the tail, open below, and a black tip. A tiger has them all the way. */
+function tailInk(b: Body, c: Cat, S: number) {
+  const r = rng(5), a = b.at('tail1'), t = norm(sub(b.at('tail7'), a)), len = c.tail * S, e: V3 = [1, 0, 0], f = cross(t, e), n = c.gap ? 7 : 11;
+  for (let j = 0; j < n; j++) { const v = c.gap ? 0.5 + (0.4 * j) / n : 0.05 + (0.84 * j) / n, w = (c.gap ? 0.011 : 0.013) * S * (0.75 + 0.5 * r()), m = add(a, t, len * v), R = c.tailR * S * 1.05, gap = c.gap ? 0.9 : 0.35 * r(), P = Array.from({ length: 13 }, (_, i) => { const g = lerp(gap, 6.283 - gap, i / 12) + 1.571 * 2, s = Math.sin(g) * R, q = Math.cos(g) * R; return add(add(add(m, e, s), f, -q), t, 0.012 * S * Math.sin(g * 2 + j)); }); for (let i = 0; i < 12; i++) b.ink(P[i], P[i + 1], w * (i === 0 ? 0.5 : 1), w * (i === 11 ? 0.5 : 1)); }
+  b.ink(add(a, t, len * 0.955), add(a, t, len * 1.05), c.tailR * S * 1.5);
+}
+/** A smooth line through the points, laid on the skin by put, swelling in the middle. */
+function brush(b: Body, pts: number[][], put: (q: number[]) => V3, w: number, o: { a?: number; z?: number; jit?: () => number } = {}) {
+  const n = pts.length, out: V3[] = [], N = (n - 1) * 5; for (let i = 0; i <= N; i++) { const s = (i / N) * (n - 1), k = Math.min(n - 2, Math.floor(s)), t = s - k, P = (j: number) => pts[Math.min(n - 1, Math.max(0, j))]; out.push(put(P(k).map((_, d) => { const [p0, p1, p2, p3] = [P(k - 1)[d], P(k)[d], P(k + 1)[d], P(k + 2)[d]]; return 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t); }))); }
+  const rad = (i: number) => w * (0.12 + 0.88 * Math.pow(Math.sin(Math.PI * lerp(o.a ?? 0.06, o.z ?? 0.97, i / N)), 0.7)) * (1 + 0.22 * (o.jit?.() ?? 0)); let r0 = rad(0); for (let i = 0; i < N; i++) { const r1 = rad(i + 1); if (Math.hypot(...sub(out[i], out[i + 1])) < 0.12) b.ink(out[i], out[i + 1], r0, r1); r0 = r1; }
+}
+/** Tiger: marks of the face by hand from photos; stripes of the body in pairs that split and join, bars round the legs. */
+function stripes(b: Body, H: (x: number, u: number, z: number) => V3, D: (x: number, u: number, z: number) => V3, S: number, L: number, young: boolean) {
+  const r = rng(404), jit = () => r() * 2 - 1, fat = young ? 1.12 : 1; b.both((q) => {
+    const top = ([x, z]: number[]) => b.hit(H(x * q, 0.7, z), D(0, -1, 0)), side = ([z, u]: number[]) => b.hit(H(0.65 * q, u, z), D(-q, 0, 0)), head = (l: number[][], put: (p: number[]) => V3, w: number, o = {}) => brush(b, l, put, w * L * fat, { jit, ...o });
+    head([[0.004, 0.52], [0.003, 0.4], [0.004, 0.24]], top, 0.009); for (const [l, w] of [[[[0.02, 0.42], [0.08, 0.405], [0.155, 0.36]], 0.014], [[[0.018, 0.34], [0.09, 0.335], [0.18, 0.28]], 0.016], [[[0.012, 0.25], [0.1, 0.25], [0.2, 0.19]], 0.016], [[[0.01, 0.16], [0.1, 0.16], [0.2, 0.11]], 0.016], [[[0.01, 0.07], [0.12, 0.06], [0.2, 0.02]], 0.017], [[[0.014, 0.475], [0.03, 0.5], [0.05, 0.545]], 0.008], [[[0.04, 0.455], [0.062, 0.475], [0.085, 0.51]], 0.009], [[[0.1, 0.455], [0.13, 0.48], [0.15, 0.51]], 0.013]] as [number[][], number][]) head(l, top, w);
+    for (const [l, w] of [[[[0.53, 0.3], [0.49, 0.25], [0.485, 0.2]], 0.017], [[[0.5, 0.15], [0.465, 0.07], [0.465, -0.02], [0.5, -0.09]], 0.014], [[[0.42, 0.27], [0.36, 0.14], [0.35, 0], [0.39, -0.15], [0.45, -0.21]], 0.02], [[[0.29, 0.28], [0.24, 0.13], [0.22, -0.03], [0.26, -0.22]], 0.022], [[[0.13, 0.2], [0.09, 0], [0.12, -0.24]], 0.02], [[[0.57, 0.03], [0.54, 0], [0.53, -0.04]], 0.009], [[[0.56, -0.05], [0.53, -0.075], [0.49, -0.1]], 0.011], [[[0.46, -0.24], [0.4, -0.27], [0.33, -0.28]], 0.022]] as [number[][], number][]) head(l, side, w);
+    // Trunk: angle from the back line (0) down the flank (1.6 = side, 2.6 = belly), place along the body.
+    const put = ([a, z]: number[]) => { const c: V3 = [0, 0.7 * S, z * S], d: V3 = [Math.sin(a) * q, Math.cos(a), 0]; return b.hit(add(c, d, 0.6 * S), [-d[0], -d[1], 0]); }, n = 17;
+    for (let i = 0; i < n; i++) {
+      const z = lerp(0.36, -0.5, (i + 0.3 * jit()) / (n - 1)), back = smooth(-0.05, -0.5, z), lean = -0.05 - 0.06 * r() + 0.02 * back, w = (0.0085 + 0.0055 * r()) * S * fat, front = z > 0.2, a1 = front ? 1.2 + 0.5 * r() : 1.75 + 0.4 * r(), line = (o: number, a0: number, a: number) => Array.from({ length: 6 }, (_, k) => { const t = k / 5; return [lerp(a0, a, t), z + lean * t * t * 1.6 + 0.012 * Math.sin(t * 7 + i * 1.9) + o * Math.sin(Math.PI * Math.min(1, t * 1.1))]; });
+      const kind = r(); if (kind < 0.5) { const o = 0.012 + 0.008 * r(); brush(b, line(o, 0.02, a1), put, w * 0.72, { a: 0.25, jit }); brush(b, line(-o, 0.05, a1 * 0.94), put, w * 0.72, { a: 0.2, jit }); } else if (kind < 0.75) { brush(b, line(0, 0, a1 * 0.55), put, w, { a: 0.35, jit }); brush(b, line(0.018, a1 * 0.4, a1 * 1.08), put, w, { jit }); } else brush(b, line(0, 0, a1), put, w * 1.05, { a: 0.35, jit });
+      if (!front && z > -0.36) brush(b, [[2.55, z + lean - 0.02], [2.25, z + lean], [1.9 + 0.1 * r(), z + lean + 0.02]], put, w * 1.25, { jit }); }
+    // Neck: slanting lines that run down to the chest.
+    for (let i = 0; i < 6; i++) { const z = 0.44 + i * 0.066, a0 = 0.1 + 0.5 * r() + (i % 2) * 0.35; brush(b, [[a0, z], [a0 + 0.55, z - 0.02], [a0 + 1.0 + 0.4 * r(), z + 0.01]], put, 0.0085 * S * fat, { jit }); } for (let i = 0; i < 3; i++) brush(b, [[1.75, 0.47 + i * 0.07], [2.2, 0.5 + i * 0.07], [2.75, 0.53 + i * 0.06]], put, 0.0095 * S * fat, { jit });
+    // Bars round the legs: height, angle round the leg (0 = outside, 1.57 = behind).
+    const N = q > 0 ? 'R' : 'L', leg = (names: string[]) => ([h, a]: number[]) => { const J = names.map((m) => b.at(m + N)); let k = 0; while (k < J.length - 2 && J[k + 1][1] > h * S) k++; const t = (h * S - J[k][1]) / (J[k + 1][1] - J[k][1]), c = mixV(J[k], J[k + 1], t), d: V3 = [Math.cos(a) * q, 0, -Math.sin(a)]; return b.hit(add(c, d, 0.24 * S), [-d[0], 0, -d[2]], 0.24 * S); }, hind = leg(['fem', 'tib', 'tar', 'pto']), fore = leg(['hum', 'rad', 'car', 'toe']);
+    for (let i = 0; i < 9; i++) { const h = 0.7 - i * 0.05 + 0.012 * jit(), a0 = -0.9 - 0.4 * r(), a1 = 1.7 + 0.8 * r(); brush(b, [[h + 0.045, a0], [h + 0.01, lerp(a0, a1, 0.35)], [h - 0.012, lerp(a0, a1, 0.7)], [h + 0.005, a1]], hind, (0.0085 + 0.004 * r()) * S * fat * (i > 6 ? 0.7 : 1), { jit }); }
+    for (let i = 0; i < 6; i++) { const h = 0.52 - i * 0.062 + 0.01 * jit(); brush(b, [[h + 0.02, 1.5 + 0.4 * r()], [h, 2.6], [h + 0.012, 3.8], [h + 0.03, 4.5]], fore, (0.0085 + 0.003 * r()) * S * fat, { jit }); if (i < 3) brush(b, [[h + 0.03, 1.5], [h + 0.015, 0.9], [h + 0.02, 0.45]], fore, 0.0055 * S * fat, { jit }); }
+  });
+}
+/** Rosettes and spots thrown on the skin so that none overlap; distance, size and shape depend on the place. */
+function spots(b: Body, c: Cat, some: () => Spot, S: number, L: number, y: boolean, rel: (p: V3) => V3, E: V3, er: number) {
+  const r = rng(c.gap * 1e4), k = y ? 1.25 : 1, cell = 0.1 * S, grid = new Map<number, [V3, number][]>(), key = (p: V3, a = 0, e = 0, g = 0) => ((Math.floor(p[0] / cell) + a + 50) * 100 + Math.floor(p[1] / cell) + e + 50) * 100 + Math.floor(p[2] / cell) + g + 50;
+  /** distance, radius of the ink, stretch, 1 = rosette, turn (0 = along the hair, 1 = across) */
+  const kind = (s: Spot): [number, number, number, number, number] | null => {
+    if (HEAD.test(s.bone)) {
+      const [x, u, z] = rel(s.p); if (/^(ear|eye|lid)/.test(s.bone) || z > 0.76 || (x < 0.13 && z > 0.55 && u > 0) || Math.hypot((x - E[0]) / 1.35, u - E[1]) < er * 1.25 + 0.012 || (z > 0.66 && u < 0)) return null;
+      const small = smooth(0.12, 0.0, Math.hypot(x - 0.1, (u - 0.28) * 0.8, (z - 0.52) * 0.8)), low = smooth(0.0, -0.15, u), g = lerp(lerp(0.07, 0.085, low), 0.042, Math.max(small, smooth(0.62, 0.7, z))) * L, big = z < 0.3 ? 1.15 : 1; return [g * big, g * lerp(0.27, 0.25, small) * big, 0.9, 0, 0.15];
     }
-    const [x, u, z] = q(p), belly = smooth(0.1, -0.55, n[1]) * smooth(0.75, 0.52, u), inner = LEGS.test(bone) || /^(hum|fem)/.test(bone) ? smooth(0.15, -0.75, Math.sign(p[0]) * n[0]) * 0.85 : 0, chest = /^(chest|neck)/.test(bone) ? smooth(0.5, 0.95, n[2] - n[1] * 0.5) * smooth(0.9, 0.7, u) : 0, low = smooth(0.95, 0.55, u) * 0.5; void x; void z;
-    let col = mix(mix(c.coat, c.flank, low), c.white, sat(Math.max(belly, inner, chest))); if (/^tail/.test(bone)) { col = mix(col, c.white, 0.35 * smooth(0, -0.7, n[1])); const i = +bone.slice(4), v = Math.hypot(p[1] / S - 0.8, z + 0.6) / c.tail; if (!c.tiger && i > 3) col = mix(col, c.ink, Math.max(smooth(0.93, 0.96, v), smooth(0.35, 0.6, Math.sin(v * 58)) * 0.9)); else if (c.tiger) col = mix(col, c.ink, smooth(0.95, 0.98, v)); } return col;
+    const [x, u, z] = [Math.abs(s.p[0]) / S, s.p[1] / S, s.p[2] / S], sp = c.spot * S * k; void z;
+    if (/^tail/.test(s.bone)) return +s.bone.slice(4) < 5 ? [sp * 2.6, sp * 0.85, 0.9, 0, 0.8] : null; if (/^(toe|pto)/.test(s.bone)) return u < 0.03 ? null : [sp * 1.9, sp * 0.42, 0.6, 0, 0]; if (/^car/.test(s.bone)) return [sp * 2.3, sp * 0.6, 0.6, 0, 0.5]; if (/^rad/.test(s.bone)) return [sp * 2.7, sp * 0.78, 0.7, 0, 0.7]; if (/^(tib|tar)/.test(s.bone)) return [sp * 2.7, sp * (s.bone[1] === 'a' ? 0.75 : 0.95), 1.0, 0, 0.9];
+    if (s.n[1] < -0.35 && u < 0.62) return [sp * 4, sp * 1.35, 1.2, 0, 0.8]; if (/^(neck|head)/.test(s.bone)) return [sp * 2.5, sp * 0.68, 1.1, 0, 0.1]; if (x < 0.022 && s.n[1] > 0.6) return [sp * 2.7, sp * 0.75, 2.2, 0, 0];
+    const ros = smooth(0.5, 0.62, u + (r() - 0.5) * 0.08) * (/^(scap|hum)/.test(s.bone) || z > 0.42 ? smooth(0.62, 0.82, u) : 1); if (ros < 0.5) return [sp * 3, sp * 0.95, 0.9, 0, 0.3]; const g = c.gap * S * k * (0.86 + 0.3 * r()); return [g, g, 1, 1, 0];
   };
-  b.mark = (p, n, bone) => {
-    const br = /^(spine|chest|hips)/.test(bone) ? 1 : /^(neck)/.test(bone) ? 0.5 : 0; if (isHead(bone)) { const [x, u, z] = rel(p); if (c.tiger) return [-1, tigerFace(x, u, z), 0, 0.5]; const bare = smooth(0.62, 0.72, z) * smooth(0.13, 0.09, x) + smooth(0.8, 0.9, z); return [-1, sat(1 - bare) * (/^(eye|lid)/.test(bone) ? 0 : 1), 0, 0.5]; }
-    const [, u, z] = q(p); let kind = /^(spine|hips|chest)/.test(bone) ? 1 : /^(scap|fem)/.test(bone) ? smooth(0.4, 0.5, u) : /^neck/.test(bone) ? (c.tiger ? 1 : 0.45) : 0; if (!c.tiger) kind = Math.min(kind, smooth(0.42, 0.52, u)); void z; void n; return [kind, /^(toe|pto)/.test(bone) ? (c.tiger ? 0.1 : 0.7) : 1, br, 1];
-  };
-  b.coat = (p, n, bone) => { if (isHead(bone)) { const [x, u, z] = rel(p); return lerp(1, 0.22, smooth(0.35, 0.72, z)) * (/^ear/.test(bone) ? 0.6 : 1) + c.ruff * smooth(0.24, 0.32, x) * smooth(0.45, 0.2, z) * smooth(0.12, -0.08, u) + (bone === 'jaw' ? 0.35 * smooth(0.75, 0.88, z) : 0); } const [, u] = q(p); return (LEGS.test(bone) ? 0.55 : /^neck/.test(bone) ? 1.15 : /^tail/.test(bone) ? 1.1 : 0.85) + 0.7 * smooth(-0.2, -0.8, n[1]) * smooth(0.6, 0.45, u); };
-  b.comb = (p, _n, bone) => { if (!isHead(bone) || /^ear/.test(bone)) return null; const [x, u, z] = rel(p); return norm3([Math.sign(p[0]) * (0.25 + 1.2 * smooth(0.6, 0.85, z)) * Math.min(1, x * 14), z > 0.62 && u < 0.06 ? -0.55 : 0.32 - 0.8 * smooth(0.1, -0.2, u), z > 0.72 && u < 0.05 ? -0.35 : -1]); };
-  b.thick = (_p, _n, bone) => (isHead(bone) ? 2.6 : LEGS.test(bone) ? 1.2 : 1); b.hair = { n: c.strands, w: 0.00115 * (0.55 + 0.45 * f) * (c.sh / 0.7), lift: 0.2, curl: 0.06 }; return b;
+  const blob = (p: V3, a: V3, len: number, rad: number, warm = false) => b.ink(add(p, a, -len / 2), add(p, a, len / 2), rad * (0.8 + 0.4 * r()), rad * (0.8 + 0.4 * r()), warm);
+  for (let i = 0; i < 70000; i++) {
+    const s = some(), q = kind(s); if (!q) continue; if (i > 45000) { q[0] *= 0.52; q[1] = q[3] ? c.gap * S * k * 0.11 : q[1] * 0.62; q[3] = 0; } /* small ones fill the holes */ const [gap, rad, st, ros, turn] = q; let ok = true;
+    for (let a = -1; a <= 1 && ok; a++) for (let e = -1; e <= 1 && ok; e++) for (let g = -1; g <= 1 && ok; g++) for (const [p, h] of grid.get(key(s.p, a, e, g)) ?? []) if (Math.hypot(p[0] - s.p[0], p[1] - s.p[1], p[2] - s.p[2]) < (gap + h) / 2) { ok = false; break; }
+    if (!ok) continue; const kk = key(s.p); const l = grid.get(kk); if (l) l.push([s.p, gap]); else grid.set(kk, [[s.p, gap]]); const side = cross(s.n, s.d), dir = (a: number): V3 => norm(add([s.d[0] * Math.cos(a), s.d[1] * Math.cos(a), s.d[2] * Math.cos(a)], side, Math.sin(a)));
+    if (!ros) { blob(s.p, dir(turn * 1.57 + (r() - 0.5) * 0.7), rad * 2 * st * (0.6 + 0.8 * r()), rad); continue; }
+    // A rosette: strokes along an uneven ring, with gaps; the middle is a warmer brown and may hold dots.
+    const n = c.blobs[0] + Math.floor(r() * (c.blobs[1] - c.blobs[0] + 1)), R = gap * 0.345, a0 = r() * 6.28, w = gap * 0.125, el = 1 + 0.25 * r(); b.ink(add(s.p, s.d, -R * 0.2), add(s.p, s.d, R * 0.2), R * 1.0, R * 1.0, true);
+    for (let j = 0; j < n; j++) { const a = a0 + ((j + (r() - 0.5) * 0.35) / n) * 6.283, rr = R * (0.88 + 0.24 * r()), c0 = add(add(s.p, s.d, Math.cos(a) * rr * el), side, (Math.sin(a) * rr) / Math.sqrt(el)); blob(c0, dir(a + 1.571 + (r() - 0.5) * 0.5), ((6.283 * R) / n) * (0.3 + 0.5 * r()), w * (0.85 + 0.35 * r())); }
+    if (c.gap > 0.075) for (let j = Math.floor(r() * 2.7); j > 0; j--) blob(add(add(s.p, s.d, (r() - 0.5) * R * 0.8), side, (r() - 0.5) * R * 0.8), dir(r() * 6), w * 0.4, w * 0.62);
+  }
 }
-const norm3 = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-/** The stripes on a tiger's face are placed by hand: arches over the brow, bars on the cheek, clean nose bridge. */
-function tigerFace(x: number, u: number, z: number): number {
-  const bar = (d: number, w: number) => smooth(w, w * 0.45, Math.abs(d)); let k = 0;
-  if (u > 0.2) { const r = Math.hypot(x * 1.15, (z - 0.72) * 1.0); for (const [a, w] of [[0.27, 0.014], [0.36, 0.018], [0.46, 0.017], [0.56, 0.018]]) k = Math.max(k, bar(r - a + 0.02 * Math.sin(x * 40), w) * smooth(0.02, 0.05, x)); k = Math.max(k, bar(x, 0.013) * smooth(0.56, 0.5, z) * smooth(0.25, 0.32, z)); }
-  if (x > 0.17 && u < 0.24) for (const [z0, w] of [[0.44, 0.016], [0.33, 0.024], [0.2, 0.026], [0.07, 0.024]]) k = Math.max(k, bar(z - z0 - (u * u) * 0.9 - 0.02 * Math.sin(u * 25), w) * smooth(-0.3, -0.2, u));
-  return k;
-}
+const STAND: [number, number, number, number] = [-0.2, 0.08, 0.12, -0.1];
 export const CATS: Record<string, Def> = {
-  jaguar: { pattern: 1, dark: [0.012, 0.009, 0.007], gait: { spine: 1, tail: { up: 0.55, sway: 0.14, droop: 0.1 } }, build: (y) => cat({ sh: 0.7, L: 0.31, coat: [0.29, 0.17, 0.078], flank: [0.36, 0.235, 0.125], white: [0.55, 0.49, 0.4], ink: [0.014, 0.011, 0.009], pattern: 1, nose: [0.07, 0.036, 0.03], iris: [0.3, 0.21, 0.07], earR: 0.86, muz: 1.12, heavy: 1.08, tail: 0.78, tailR: 0.043, hair: 0.013, ruff: 0.4, strands: 120000, tailTip: 0 }, y) },
-  leopard: { pattern: 2, dark: [0.013, 0.01, 0.008], gait: { spine: 1.05, tail: { up: 0.85, sway: 0.16, droop: 0.15 } }, build: (y) => cat({ sh: 0.66, L: 0.25, coat: [0.36, 0.215, 0.085], flank: [0.44, 0.3, 0.155], white: [0.56, 0.52, 0.44], ink: [0.014, 0.011, 0.009], pattern: 2, nose: [0.14, 0.062, 0.05], iris: [0.28, 0.24, 0.1], earR: 0.9, muz: 1, heavy: 0.88, tail: 1.18, tailR: 0.04, hair: 0.012, ruff: 0.3, strands: 120000, tailTip: 0 }, y) },
-  tiger: { pattern: 3, dark: [0.014, 0.01, 0.008], gait: { spine: 1, tail: { up: 0.6, sway: 0.13, droop: 0.1 } }, build: (y) => cat({ sh: 0.95, L: 0.385, coat: [0.33, 0.138, 0.042], flank: [0.38, 0.195, 0.075], white: [0.58, 0.54, 0.47], ink: [0.014, 0.011, 0.009], pattern: 3, nose: [0.15, 0.075, 0.062], iris: [0.3, 0.215, 0.065], irisR: 0.7, earR: 0.8, muz: 1.06, heavy: 0.93, tail: 0.98, tailR: 0.044, hair: 0.017, ruff: 2.1, strands: 125000, tiger: true, tailTip: 0 }, y) },
+  jaguar: { pattern: 12, dark: INK, gait: { spine: 1, stand: STAND, tail: { up: 0.75, sway: 0.14, droop: 0.05 } }, build: (y) => cat({ sh: 0.7, L: 0.325, coat: [0.33, 0.19, 0.082], flank: [0.4, 0.26, 0.135], white: [0.6, 0.55, 0.46], bridge: [0.21, 0.13, 0.072], nose: [0.085, 0.045, 0.038], iris: [0.42, 0.29, 0.13], irisR: 0.84, ear: [0.275, 0.135], muz: 1.14, short: 0.94, cheek: 1.04, heavy: 1.06, leg: 1.22, paw: 1.1, hy: 0.85, pitch: 0.38, tail: 0.76, tailR: 0.046, hair: 0.0125, ruff: 0.3, strands: 126000, gap: 0.073, blobs: [4, 5], spot: 0.0165 }, y) },
+  leopard: { pattern: 12, dark: INK, gait: { spine: 1.05, stand: STAND, tail: { up: 1.05, sway: 0.16, droop: 0.05 } }, build: (y) => cat({ sh: 0.66, L: 0.265, coat: [0.4, 0.235, 0.09], flank: [0.48, 0.33, 0.165], white: [0.62, 0.58, 0.5], bridge: [0.24, 0.16, 0.09], nose: [0.17, 0.075, 0.062], iris: [0.34, 0.31, 0.14], irisR: 0.84, ear: [0.285, 0.135], muz: 1.02, short: 0.95, cheek: 1, heavy: 0.88, leg: 0.98, paw: 1, hy: 0.87, pitch: 0.36, tail: 1.1, tailR: 0.043, hair: 0.0115, ruff: 0.2, strands: 126000, gap: 0.056, blobs: [3, 4], spot: 0.014 }, y) },
+  tiger: { pattern: 12, dark: INK, gait: { spine: 1, stand: STAND, tail: { up: 0.8, sway: 0.13, droop: 0.05 } }, build: (y) => cat({ sh: 0.95, L: 0.4, coat: [0.4, 0.165, 0.045], flank: [0.46, 0.235, 0.085], white: [0.64, 0.6, 0.53], bridge: [0.36, 0.16, 0.055], nose: [0.24, 0.115, 0.095], iris: [0.33, 0.23, 0.07], irisR: 0.8, ear: [0.23, 0.13], muz: 1.16, short: 0.98, cheek: 1, heavy: 0.95, leg: 1.04, paw: 1.04, hy: 0.86, pitch: 0.36, tail: 0.98, tailR: 0.048, hair: 0.016, ruff: 1.6, strands: 128000, gap: 0, blobs: [0, 0], spot: 0 }, y) },
 };

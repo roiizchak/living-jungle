@@ -20,11 +20,13 @@ export const M = { fur: 0, skin: 1, horn: 2, eye: 3, mouth: 4, scale: 5, wet: 6,
 export interface Joint { name: string; parent: number; pos: V3 }
 /** One cross-section of a loft: centre p, half width w, height above (t) and below (b) the centre; n 2 = ellipse, 3 = boxier. */
 export interface Sec { bone: string; p: [number, number]; w: number; t: number; b: number; n?: number }
-interface Loft { a: number; s: number; cap0: number; cap1: number; u: number[]; bone: number[]; /** centre, width, top, bottom, exponent and their slopes */ y: number[][]; m: number[][] }
+interface Loft { q?: Float64Array; a: number; s: number; cap0: number; cap1: number; u: number[]; bone: number[]; /** centre, width, top, bottom, exponent and their slopes */ y: number[][]; m: number[][] }
 interface Prim { loft?: Loft; type: 0 | 1 | 2; bone: number; a: V3; b: V3; ra: number; rb: number; r: V3; m: number[] | null; k: number; mat: number; col: RGB | null; fur: number; c: V3; R: number; cut: boolean; flat: number }
 interface Extra { pos: V3; n: V3; col: RGB; mat: number; bone: number; fur: number; ao: number; d?: V3; ext?: number[] }
 /** Hair or feather growing out of the skin. Width below 0 = feather. */
 export interface Root { pos: V3; n: V3; d: V3; len: number; w: number; col: RGB; bones: number[]; wts: number[]; lift: number; curl: number; ext: number[] }
+/** A point of the furred skin: place, normal, lay of the hair, main bone. */
+export interface Spot { p: V3; n: V3; d: V3; bone: string }
 export interface Hair { /** Strands on the whole body at full detail. */ n: number; w: number; lift: number; curl?: number }
 export interface Opt { k?: number; mat?: number; col?: RGB; fur?: number; flat?: number; cut?: boolean }
 
@@ -40,7 +42,11 @@ export class Body {
   mark: (p: V3, n: V3, bone: string) => [number, number, number, number] = () => [1, 1, 0, this.defMat === M.wet ? 0.1 : 1];
   /** Strands: density factor at a point (0 = bald). */
   thick: (p: V3, n: V3, bone: string) => number = () => 1;
+  /** Width factor of the strands. */ slim: (p: V3, n: V3, bone: string) => number = () => 1;
   hair: Hair | null = null; /** Feather length at a point, 0 = none; the coat is then feathers. */ plume: ((p: V3, n: V3, bone: string) => number) | null = null; roots: Root[] = [];
+  /** Ink strokes: tapered capsules [ax, ay, az, bx, by, bz, ra, rb] in the rest pose that colour the coat (pattern 12). Radii below 0 = warm filling. */
+  inks: number[] = []; /** Places ink strokes; gets a function that returns random points of the furred skin. */ stencil: ((some: () => Spot) => void) | null = null; inkCol: RGB = [0.014, 0.011, 0.009]; private inkMap: Uint32Array | null = null; private inkHead = new Float32Array(4); private inkList: number[] = [];
+  /** Round the eye, in eye radii: no strands below, then growing to full length. */ bare: V3 = [1.28, 1.1, 2.4];
   /** Default surface kind for new shapes. */ defMat: number = M.fur;
   furLen = 0.012; voxel = 0.016; fine: { axis: 0 | 1 | 2; from: number; to: number; k: number }[] = [];
   eyes: { bone: number; pos: V3; r: number; dir: V3; iris: RGB; slit: number; lid: number }[] = [];
@@ -66,14 +72,32 @@ export class Body {
   }
   private static seg(L: Loft, u: number): [number, number] { const U = L.u, N = U.length; let i = 0; while (i < N - 2 && u > U[i + 1]) i++; return [i, clamp((u - U[i]) / (U[i + 1] - U[i]), 0, 1)]; }
   private static lofted(p: Prim, x: number, y: number, z: number): number {
-    const L = p.loft!; x -= p.a[0]; const u = y * L.s + z * L.a, v = y * L.a - z * L.s, [i, t] = Body.seg(L, u), h = L.u[i + 1] - L.u[i], t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = 3 * t2 - 2 * t3, h3 = t3 - t2;
-    const at = (k: number) => h0 * L.y[k][i] + h1 * h * L.m[k][i] + h2 * L.y[k][i + 1] + h3 * h * L.m[k][i + 1], up = v > at(0), W = Math.max(1e-4, at(1)), H = Math.max(1e-4, up ? at(2) : at(3)), n = at(4), dv = v - at(0), cap = u < L.u[0] ? L.cap0 : L.cap1, eu = u < L.u[0] ? L.u[0] - u : Math.max(0, u - L.u[L.u.length - 1]);
-    const a = Math.abs(x) / W, b = Math.abs(dv) / H, e = eu / cap, S = Math.pow(a, n) + Math.pow(b, n) + Math.pow(e, n), k0 = Math.pow(S, 1 / n); if (k0 < 0.12) return -Math.min(W, H) * 0.88;
-    const q = Math.pow(k0, 1 - n), ga = (q * Math.pow(a, n - 1)) / W, gb = (q * Math.pow(b, n - 1)) / H, ge = (q * Math.pow(e, n - 1)) / cap, d6 = 6 * t2 - 6 * t, sl = (k: number) => (d6 * L.y[k][i] - d6 * L.y[k][i + 1]) / h + (3 * t2 - 4 * t + 1) * L.m[k][i] + (3 * t2 - 2 * t) * L.m[k][i + 1];
-    const gu = eu > 0 ? ge : -ga * a * sl(1) - gb * b * sl(up ? 2 : 3) - gb * Math.sign(dv) * sl(0); return (k0 - 1) / Math.max(1e-6, Math.hypot(ga, gb, gu));
+    const L = p.loft!; x -= p.a[0]; const u = y * L.s + z * L.a, v = y * L.a - z * L.s, U = L.u, N = U.length; let i = 0; while (i < N - 2 && u > U[i + 1]) i++;
+    // The curves of every section as cubics, worked out once.
+    const Q = (L.q ??= Float64Array.from(U.slice(1).flatMap((_, j) => { const h = U[j + 1] - U[j]; return L.y.flatMap((c, k) => { const a = c[j], b = c[j + 1], m = L.m[k][j] * h, n = L.m[k][j + 1] * h; return [a, m, 3 * (b - a) - 2 * m - n, 2 * (a - b) + m + n]; }); }))), h = U[i + 1] - U[i], t = clamp((u - U[i]) / h, 0, 1), o = i * 20, at = (k: number) => Q[k] + t * (Q[k + 1] + t * (Q[k + 2] + t * Q[k + 3])), sl = (k: number) => (Q[k + 1] + t * (2 * Q[k + 2] + 3 * t * Q[k + 3])) / h;
+    const mid = at(o), up = v > mid, hk = o + (up ? 8 : 12), W = Math.max(1e-4, at(o + 4)), H = Math.max(1e-4, at(hk)), n = at(o + 16), dv = v - mid, cap = u < U[0] ? L.cap0 : L.cap1, eu = u < U[0] ? U[0] - u : Math.max(0, u - U[N - 1]);
+    const a = Math.abs(x) / W, b = Math.abs(dv) / H, e = eu / cap, pa = Math.pow(a, n - 1), pb = Math.pow(b, n - 1), pe = eu > 0 ? Math.pow(e, n - 1) : 0, S = pa * a + pb * b + pe * e, k0 = Math.pow(S, 1 / n); if (k0 < 0.12) return -Math.min(W, H) * 0.88;
+    const q = (k0 / S), ga = (q * pa) / W, gb = (q * pb) / H, gu = eu > 0 ? (q * pe) / cap : -ga * a * sl(o + 4) - gb * b * sl(hk) - gb * Math.sign(dv) * sl(o); return (k0 - 1) / Math.max(1e-6, Math.hypot(ga, gb, gu));
   }
   /** One long hair or tuft hair in the rest pose. */
   strand(bone: string, pos: V3, dir: V3, len: number, w: number, col: RGB, lift = 0.5, curl = 0) { let d = norm(dir), n: V3 = norm([d[1] * 0.3, 1, 0.2]); if (!/^(ear|tail)/.test(bone)) for (let i = 0; i < 4; i++) { const e = 0.002, g = (a: V3) => this.dist(add(pos, a, e)) - this.dist(add(pos, a, -e)); n = norm([g([1, 0, 0]), g([0, 1, 0]), g([0, 0, 1])]); pos = add(pos, n, -this.dist(pos) * 0.9); } const down = dot(d, n); if (down < 0.05 && !/^(ear|tail)/.test(bone)) d = norm(add(d, n, 0.05 - down)); this.roots.push({ pos, n, d, len, w, col, bones: [this.id(bone)], wts: [255], lift, curl, ext: [0, 0] }); }
+  ink(a: V3, b: V3, ra: number, rb = ra, warm = false) { this.inks.push(...a, ...b, warm ? -ra : ra, warm ? -rb : rb); }
+  /** Nearest point on the skin. */
+  onSkin(p: V3): V3 { for (let i = 0; i < 8; i++) { const e = 0.001, g = (a: V3) => this.dist(add(p, a, e)) - this.dist(add(p, a, -e)), d = this.dist(p); if (Math.abs(d) < 2e-4) break; p = add(p, norm([g([1, 0, 0]), g([0, 1, 0]), g([0, 0, 1])]), -d * 0.8); } return p; }
+  /** Sorts the strokes into a grid for the shader: 8 words head (origin, 1 / cell, cells in x y z), a word per cell (first stroke, count << 24), 4 words per stroke (half floats). */
+  private packInks() {
+    const I = this.inks, n = I.length / 8, g = 0.03 * clamp(this.meta.size ?? 1, 0.4, 1.4), lo: V3 = [1e9, 1e9, 1e9], hi: V3 = [-1e9, -1e9, -1e9], pad = 0.006, box = (i: number, a: number, s: number) => (s < 0 ? Math.min : Math.max)(I[i * 8 + a] + s * (Math.abs(I[i * 8 + 6]) + pad), I[i * 8 + 3 + a] + s * (Math.abs(I[i * 8 + 7]) + pad));
+    for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], box(i, a, -1)); hi[a] = Math.max(hi[a], box(i, a, 1)); } const N = [0, 1, 2].map((a) => Math.ceil((hi[a] - lo[a]) / g) + 1), cells: number[][] = Array.from({ length: N[0] * N[1] * N[2] }, () => []); let total = 0;
+    for (let i = 0; i < n; i++) { const q = [0, 1, 2].map((a) => [Math.floor((box(i, a, -1) - lo[a]) / g), Math.floor((box(i, a, 1) - lo[a]) / g)]), A: V3 = [I[i * 8], I[i * 8 + 1], I[i * 8 + 2]], D = sub([I[i * 8 + 3], I[i * 8 + 4], I[i * 8 + 5]], A), l2 = dot(D, D), r = Math.max(Math.abs(I[i * 8 + 6]), Math.abs(I[i * 8 + 7])) + pad + g * 0.87; for (let z = q[2][0]; z <= q[2][1]; z++) for (let y = q[1][0]; y <= q[1][1]; y++) for (let x = q[0][0]; x <= q[0][1]; x++) { const c: V3 = sub([lo[0] + (x + 0.5) * g, lo[1] + (y + 0.5) * g, lo[2] + (z + 0.5) * g], A), t = l2 > 0 ? clamp(dot(c, D) / l2, 0, 1) : 0, l = cells[(z * N[1] + y) * N[0] + x]; if (Math.hypot(...sub(c, [D[0] * t, D[1] * t, D[2] * t])) < r && l.length < 255) { l.push(i); total++; } } }
+    const o = (this.inkMap = new Uint32Array(8 + cells.length + total * 4)), f = new Float32Array(o.buffer); f.set([...lo, 1 / g]); this.inkHead = f.slice(0, 4); this.inkList = cells.flat(); o.set(N, 4); let s = 0; cells.forEach((l, c) => { o[8 + c] = s | (l.length << 24); for (const i of l) { const k = 8 + cells.length + s++ * 4; for (let w = 0; w < 4; w++) o[k + w] = (f16(I[i * 8 + w * 2]) | (f16(I[i * 8 + w * 2 + 1]) << 16)) >>> 0; } });
+  }
+  /** Depth inside the nearest dark and warm stroke in metres (below 0 = outside). The shader does the same. */
+  private inkAt(p: V3): [number, number] {
+    const o = this.inkMap!, f = this.inkHead, W = (a: number, b: number) => Math.sin(a * 210 + Math.sin(b * 130) * 1.5) * 0.0016, wx = p[0] + W(p[1], p[2]), wy = p[1] + W(p[2], p[0]), wz = p[2] + W(p[0], p[1]), cx = Math.floor((p[0] - f[0]) * f[3]), cy = Math.floor((p[1] - f[1]) * f[3]), cz = Math.floor((p[2] - f[2]) * f[3]); if (cx < 0 || cy < 0 || cz < 0 || cx >= o[4] || cy >= o[5] || cz >= o[6]) return [-9, -9];
+    const e = o[8 + (cz * o[5] + cy) * o[4] + cx], n = e >>> 24, s = e & 0xffffff, F = this.inkList, I = this.inks; let d = -9, m = -9;
+    for (let i = s; i < s + n; i++) { const k = F[i] * 8, ax = I[k], ay = I[k + 1], az = I[k + 2], dx = I[k + 3] - ax, dy = I[k + 4] - ay, dz = I[k + 5] - az, qx = wx - ax, qy = wy - ay, qz = wz - az, t = clamp((qx * dx + qy * dy + qz * dz) / Math.max(dx * dx + dy * dy + dz * dz, 1e-9), 0, 1), v = Math.abs(lerp(I[k + 6], I[k + 7], t)) - Math.hypot(qx - dx * t, qy - dy * t, qz - dz * t); if (I[k + 6] < 0) m = Math.max(m, v); else d = Math.max(d, v); }
+    return [d, m];
+  }
   /** Runs f for the right (+x) and left side; names get R / L. */
   both(f: (s: 1 | -1, S: 'R' | 'L') => void) { f(1, 'R'); f(-1, 'L'); }
 
@@ -121,7 +145,7 @@ export class Body {
     for (let k = 0; k < segs; k++) for (const o of [0, 1]) { const a = s0 + k * 3 + o; this.exI.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }
   }
   /** Cupped ear: base point, axis to the tip, direction it opens to; half width w. round 1 = disc, 0 = pointed. Furred outside, short hair or skin inside. */
-  ear(bone: string, base: V3, axis: V3, face: V3, len: number, w: number, out: RGB, inn: RGB, round = 0.6, cup = 0.45, tip?: RGB, o: { fur?: number; bend?: number; mat?: number; spot?: RGB } = {}) {
+  ear(bone: string, base: V3, axis: V3, face: V3, len: number, w: number, out: RGB, inn: RGB, round = 0.6, cup = 0.45, tip?: RGB, o: { fur?: number; bend?: number; mat?: number; spot?: RGB; /** Length of the hair inside. */ inside?: number; edge?: RGB } = {}) {
     const b = this.id(bone), a = norm(axis), f0 = sub(face, [a[0] * dot(face, a), a[1] * dot(face, a), a[2] * dot(face, a)]), f = norm(f0), s = cross(a, f), T = 16, U = 14, fl = o.fur ?? 0.004, bend = o.bend ?? 0.12, om = o.mat ?? M.fur;
     for (const side of [1, -1]) {
       const s0 = this.ex.length, P: V3[] = [];
@@ -132,21 +156,21 @@ export class Body {
       const at = (k: number, i: number) => P[clamp(k, 0, T) * (U + 1) + clamp(i, 0, U)];
       for (let k = 0; k <= T; k++) for (let i = 0; i <= U; i++) {
         const t = k / T, au = Math.abs((i / U) * 2 - 1); let n = norm(cross(sub(at(k + 1, i), at(k - 1, i)), sub(at(k, i + 1), at(k, i - 1)))); if (dot(n, f) * side < 0) n = [-n[0], -n[1], -n[2]];
-        const edge = Math.max(smooth(0.72, 0.98, au), smooth(0.86, 0.99, t)); let c = side > 0 ? mixV(inn, out, edge) : out; if (tip) c = mixV(c, tip, smooth(0.66, 0.84, t)); if (side < 0 && o.spot) c = mixV(c, o.spot, smooth(0.5, 0.36, Math.hypot(au, (t - 0.55) * 2)));
-        this.vert(at(k, i), n, c, side > 0 && edge < 0.3 ? M.skin : om, b, fl * (side > 0 ? 0.8 : 1) * (om === M.fur ? 1 : 0), side > 0 ? lerp(0.3, 0.95, Math.max(t, au)) : 0.95, a, [-1, 0, 0, 1]);
+        const edge = Math.max(smooth(0.72, 0.98, au), smooth(0.86, 0.99, t)); let c = side > 0 ? mixV(inn, o.edge ?? out, edge) : out; if (tip) c = mixV(c, tip, smooth(0.66, 0.84, t)); if (side < 0 && o.spot) c = mixV(c, o.spot, smooth(0.5, 0.36, Math.hypot(au, (t - 0.55) * 2)));
+        this.vert(at(k, i), n, c, side > 0 && edge < 0.3 && !o.inside ? M.skin : om, b, side > 0 && o.inside && edge < 0.3 ? o.inside * (0.35 + 0.65 * au) : fl * (side > 0 ? 0.8 : 1) * (om === M.fur ? 1 : 0), side > 0 ? lerp(o.inside ? 0.7 : 0.3, 0.95, Math.max(t, au)) : 0.95, a, [-1, 0, 0, 1]);
       }
       for (let k = 0; k < T; k++) for (let i = 0; i < U; i++) { const q = s0 + k * (U + 1) + i; this.exI.push(q, q + 1, q + U + 1, q + 1, q + U + 2, q + U + 1); }
     }
   }
   /** Eyeball at skin depth between two almond-shaped lids; the upper one moves. open = how far the lids stand open (radians up, down); iris = its share of the ball; tilt turns the slit of the eye. */
-  eye(S: 'R' | 'L', dir: V3, r: number, iris: RGB, slit: number, lidCol: RGB, open: number | [number, number] = 0.5, irisR = 0.66, tilt = 0, rim: RGB = [0.02, 0.014, 0.012], wide = 1.2, round = 1.5) {
+  eye(S: 'R' | 'L', dir: V3, r: number, iris: RGB, slit: number, lidCol: RGB, open: number | [number, number] = 0.5, irisR = 0.66, tilt = 0, rim: RGB = [0.02, 0.014, 0.012], wide = 1.2, round = 1.5, furred?: { col: (p: V3) => RGB; len: number; rim: number }) {
     const c = this.at('eye' + S), d = norm(dir), x0 = norm(cross([0, 1, 0], d)), y0 = cross(d, x0), sg = S === 'R' ? 1 : -1, ct = Math.cos(tilt * sg), st = Math.sin(tilt * sg), x = norm(add([x0[0] * ct, x0[1] * ct, x0[2] * ct], y0, st)), y = cross(d, x), eb = this.id('eye' + S), lb = this.id('lid' + S), hb = this.joints[eb].parent, [ou, ol] = Array.isArray(open) ? open : [open, open * 0.85];
     const N = 22, K = 14, s0 = this.ex.length;
     for (let k = 0; k <= K; k++) for (let i = 0; i <= N; i++) { const ph = (k / K) * 1.95, th = (i / N) * 6.28318, n = add(add([d[0] * Math.cos(ph), d[1] * Math.cos(ph), d[2] * Math.cos(ph)], x, Math.sin(ph) * Math.cos(th)), y, Math.sin(ph) * Math.sin(th)); this.vert(add(c, n, r), n, iris, M.eye + slit * 0.4, eb, ph, irisR, d); }
     for (let k = 0; k < K; k++) for (let i = 0; i < N; i++) { const a = s0 + k * (N + 1) + i; this.exI.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); }
     const lid = (sign: number, bone: number, om: number) => {
-      const s1 = this.ex.length, P = 18, ROWS: [number, number, number][] = [[0, 1.0, 1], [0.0, 1.05, 1], [0.08, 1.08, 0.4], [0.24, 1.09, 0], [0.5, 1.06, 0], [0.85, 0.98, 0], [1.2, 0.86, 0], [1.6, 0.8, 0]];
-      for (const [da, R, rk] of ROWS) for (let i = 0; i <= P; i++) { const b = lerp(-round, round, i / P), m = Math.abs(b) < wide ? Math.pow(Math.cos((b / wide) * 1.5708), 0.75) : 0, e = (om * m - (Math.abs(b) >= wide ? 0.02 : 0) + da) * sign, n = norm(add(add([x[0] * Math.sin(b), x[1] * Math.sin(b), x[2] * Math.sin(b)], d, Math.cos(b) * Math.cos(e)), y, Math.cos(b) * Math.sin(e))); const rq = rk * sat(m * 6); this.vert(add(c, n, r * R), norm(add(n, y, -sign * rq * 0.5)), mixV(lidCol, rim, rq), rk > 0.5 && rq > 0.5 ? M.wet : M.skin, bone, 0, 0.9, x, [0, 0, 0, 0.35]); }
+      const s1 = this.ex.length, P = 18, ROWS: [number, number, number][] = furred ? [[0, 1.0, 1], [0, 1.05, 1], [furred.rim, 1.08, 1], [furred.rim + 0.02, 1.08, 0], [furred.rim + 0.16, 1.1, 0], [0.55, 1.08, 0], [0.85, 1.0, 0], [1.2, 0.9, 0]] : [[0, 1.0, 1], [0.0, 1.05, 1], [0.08, 1.08, 0.4], [0.24, 1.09, 0], [0.5, 1.06, 0], [0.85, 0.98, 0], [1.2, 0.86, 0], [1.6, 0.8, 0]];
+      for (const [da, R, rk] of ROWS) for (let i = 0; i <= P; i++) { const b = lerp(-round, round, i / P), m = Math.abs(b) < wide ? Math.pow(Math.cos((b / wide) * 1.5708), 0.75) : 0, e = (om * m - (Math.abs(b) >= wide ? 0.02 : 0) + da) * sign, n = norm(add(add([x[0] * Math.sin(b), x[1] * Math.sin(b), x[2] * Math.sin(b)], d, Math.cos(b) * Math.cos(e)), y, Math.cos(b) * Math.sin(e))); const rq = furred ? rk : rk * sat(m * 6); if (furred && !rk) { const p = add(c, n, r * R); this.vert(p, n, furred.col(p), M.fur, bone, furred.len * smooth(0.1, 0.5, da), 0.95, [y[0] * sign, y[1] * sign, y[2] * sign], [0, 1, 0, 1]); continue; } this.vert(add(c, n, r * R), norm(add(n, y, -sign * rq * 0.5)), mixV(lidCol, rim, rq), rk > 0.5 && rq > 0.5 ? M.wet : M.skin, bone, 0, 0.9, x, [0, 0, 0, 0.35]); }
       for (let k = 0; k < ROWS.length - 1; k++) for (let i = 0; i < P; i++) { const a = s1 + k * (P + 1) + i; this.exI.push(a, a + 1, a + P + 1, a + 1, a + P + 2, a + P + 1); }
     };
     lid(1, lb, ou); lid(-1, hb, ol);
@@ -190,13 +214,15 @@ export class Body {
   /** Plants strands (or feathers) on the skin and packs them for the GPU. */
   private grow(data: Float32Array, bones: Uint8Array, wts: Uint8Array, index: Uint32Array, pcol: (RGB | null)[], names: string[]): Uint32Array {
     const r = rng(77), out: Root[] = [], H = this.hair, P3 = (i: number, o: number): V3 => [data[i * BV + o], data[i * BV + o + 1], data[i * BV + o + 2]], bw = (l: [number, number][]) => { const m = new Map<number, number>(); for (const [i, k] of l) for (let c = 0; c < 4; c++) if (wts[i * 4 + c]) m.set(bones[i * 4 + c], (m.get(bones[i * 4 + c]) ?? 0) + wts[i * 4 + c] * k); const t = [...m].sort((a, b) => b[1] - a[1]).slice(0, 4), s = t.reduce((a, b) => a + b[1], 0) || 1; return { bones: t.map((q) => q[0]), wts: t.map((q) => Math.round((q[1] / s) * 255)) }; };
+    if (this.stencil) { const cum: number[] = [], tri: number[] = []; let sum = 0; for (let t = 0; t < index.length; t += 3) { const [a, b, c] = [index[t], index[t + 1], index[t + 2]]; if (a >= pcol.length || data[a * BV + 10] !== M.fur) continue; const p = P3(a, 0); sum += Math.hypot(...cross(sub(P3(b, 0), p), sub(P3(c, 0), p))); cum.push(sum); tri.push(t); } const rs = rng(31); this.stencil(() => { const want = rs() * sum; let lo = 0, hi = cum.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < want) lo = m + 1; else hi = m; } const t = tri[lo], u = rs(), v = rs() * (1 - u), i = index[t]; return { p: add(add(P3(i, 0), sub(P3(index[t + 1], 0), P3(i, 0)), u), sub(P3(index[t + 2], 0), P3(i, 0)), v), n: P3(i, 3), d: norm(P3(i, 12)), bone: names[bones[i * 4]] }; }); }
+    if (this.inks.length) this.packInks();
     if (H && !this.plume) {
       const cum: number[] = [], tri: number[] = []; let sum = 0;
       for (let t = 0; t < index.length; t += 3) { const [a, b, c] = [index[t], index[t + 1], index[t + 2]]; if (data[a * BV + 10] !== M.fur || data[b * BV + 10] !== M.fur || data[c * BV + 10] !== M.fur) continue; const l = data[a * BV + 9]; if (l < 0.0006) continue; const p = P3(a, 0), n = P3(a, 3), x = cross(sub(P3(b, 0), p), sub(P3(c, 0), p)), k = this.thick(p, n, names[bones[a * 4]]); if (k <= 0) continue; sum += Math.hypot(...x) * k; cum.push(sum); tri.push(t); }
       for (let q = 0; q < H.n && sum > 0; q++) {
         const want = r() * sum; let lo = 0, hi = cum.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < want) lo = m + 1; else hi = m; } const t = tri[lo]; let u = r(), v = r(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const k = [1 - u - v, u, v], id = [index[t], index[t + 1], index[t + 2]], mx = (o: number): V3 => { let s: V3 = [0, 0, 0]; id.forEach((i, c) => (s = add(s, P3(i, o), k[c]))); return s; }, s1 = (o: number) => id.reduce((s, i, c) => s + data[i * BV + o] * k[c], 0);
-        const p = mx(0), eyeD = Math.min(9, ...this.eyes.map((e) => Math.hypot(...sub(p, e.pos)) / e.r)); if (eyeD < 1.28) continue; const n = norm(mx(3)), B = bw(id.map((i, c) => [i, k[c]])), bn = names[B.bones[0]], c = id[0] >= pcol.length || pcol[id[0]] ? mx(6) : this.paint(p, n, bn), ao = s1(11), L = s1(9) * (0.72 + 0.5 * r()) * smooth(1.1, 2.4, eyeD);
-        out.push({ pos: p, n, d: norm(mx(12)), len: L, w: H.w * (0.75 + 0.5 * r()), col: [c[0] * lerp(0.55, 1, ao), c[1] * lerp(0.55, 1, ao), c[2] * lerp(0.55, 1, ao)], ...B, lift: H.lift, curl: (H.curl ?? 0) * (r() * 2 - 1), ext: [s1(15), s1(16)] });
+        const p = mx(0), eyeD = Math.min(9, ...this.eyes.map((e) => Math.hypot(...sub(p, e.pos)) / e.r)); if (eyeD < this.bare[0]) continue; const n = norm(mx(3)), B = bw(id.map((i, c) => [i, k[c]])), bn = names[B.bones[0]], c: V3 = [...(id[0] >= pcol.length || pcol[id[0]] ? mx(6) : this.paint(p, n, bn))], ao = s1(11), L = s1(9) * (0.72 + 0.5 * r()) * smooth(this.bare[1], this.bare[2], eyeD); if (this.inkMap) { const [dk, wm] = this.inkAt(p), j = (r() - 0.5) * 0.002; if (dk > j) for (let a = 0; a < 3; a++) c[a] = this.inkCol[a]; else if (wm > j) { c[0] *= 0.87; c[1] *= 0.76; c[2] *= 0.68; } }
+        out.push({ pos: p, n, d: norm(mx(12)), len: L, w: H.w * this.slim(p, n, bn) * (0.75 + 0.5 * r()), col: [c[0] * lerp(0.55, 1, ao), c[1] * lerp(0.55, 1, ao), c[2] * lerp(0.55, 1, ao)], ...B, lift: H.lift, curl: (H.curl ?? 0) * (r() * 2 - 1), ext: [s1(15), this.inkMap ? 0 : s1(16)] });
       }
     }
     if (this.plume) {
@@ -247,11 +273,11 @@ export class Body {
     void col; void misc; void smooth;
     const all = new Uint32Array(idx.length + this.exI.length); all.set(idx); this.exI.forEach((q, k) => (all[idx.length + k] = q + n0));
     const roots = this.fine0 ? this.grow(data, bones, wts, all, pcol, names) : new Uint32Array(0);
-    return { data, bones, weights: wts, index: all, furIndex: idx.length, joints: this.joints, meta: { ...this.meta, furLen: this.furLen, feathers: this.plume ? 1 : 0 }, roots };
+    return { data, bones, weights: wts, index: all, furIndex: idx.length, joints: this.joints, meta: { ...this.meta, furLen: this.furLen, feathers: this.plume ? 1 : 0 }, roots, inks: this.inkMap ?? new Uint32Array(0) };
   }
 }
 /** Floats per vertex: position 3, normal 3, colour 3, fur length (or eye angle), material, occlusion, fur direction 3, extra 4 (pattern kind, pattern strength, breathing, detail scale; feather cards: along, across, width/length). */
 export const BV = 19;
-export interface BodyMesh { data: Float32Array; bones: Uint8Array; weights: Uint8Array; index: Uint32Array; furIndex: number; joints: Joint[]; meta: Record<string, number>; /** RW words per strand, in random order, so any first part covers the body evenly. */ roots: Uint32Array }
+export interface BodyMesh { data: Float32Array; bones: Uint8Array; weights: Uint8Array; index: Uint32Array; furIndex: number; joints: Joint[]; meta: Record<string, number>; /** RW words per strand, in random order, so any first part covers the body evenly. */ roots: Uint32Array; /** Ink strokes of pattern 12, only at full detail; see packInks. */ inks: Uint32Array }
 /** Words per strand. */
 export const RW = 10;

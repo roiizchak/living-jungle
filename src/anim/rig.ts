@@ -69,7 +69,7 @@ export interface Body3 { x: number; y: number; z: number; yaw: number; speed: nu
 export type GroundFn = (x: number, z: number) => number;
 
 export interface Leg { names: [string, string, string, string]; scap: string | null; front: boolean; s: number; off: V3; hip: V3; l1: number; l2: number; foot: V3; from: V3; plant: V3; swing: number; stance: boolean; step: number; tilt: number; ts: number; phase: number; bend: { b: V3 | null } }
-export interface GaitCfg { walkOnly?: boolean; bounce?: number; stride?: number; sprawl?: number; spine?: number; kneeOut?: number; tail?: { up: number; sway: number; droop: number; stiff?: number }; plant?: number; knuckle?: boolean; hop?: number; hands?: boolean }
+export interface GaitCfg { /** Standing feet are not side by side: shift along the body of left hind, right hind, left fore, right fore, in leg lengths. */ stand?: [number, number, number, number]; walkOnly?: boolean; bounce?: number; stride?: number; sprawl?: number; spine?: number; kneeOut?: number; tail?: { up: number; sway: number; droop: number; stiff?: number }; plant?: number; knuckle?: boolean; hop?: number; hands?: boolean }
 
 export const damp = (a: number, b: number, k: number, dt: number) => lerp(a, b, 1 - Math.exp(-k * dt));
 
@@ -134,6 +134,7 @@ export class QuadAnim {
       const S: V3 = rig.rot(l.front ? 'chest' : 'hips') as any, base = l.front ? 'chest' : 'hips', p = (this.phase + 1 - off(l) + 1) % 1; l.phase = p;
       const loose = Math.max(rest, A.sit, free ? 1 : 0, A.rear);
       const neutral: V3 = l.front ? [l.off[0], 0, l.off[2] + A.lie * L * 0.3 + A.sit * -L * 0.1] : [l.off[0] * (1 + A.lie * 0.75 + A.sit * 0.5), 0, l.off[2] + A.lie * L * 0.42 + A.sit * L * 0.32];
+      if (c.stand && !moving && loose < 0.35 && !free) neutral[2] += c.stand[(l.front ? 2 : 0) + (l.s > 0 ? 1 : 0)] * L;
       const n = w2(neutral); n[1] = gh(n); const D = v * duty * T;
       if (!this.init) { l.foot = [...n]; l.plant = [...n]; l.from = [...n]; l.stance = true; }
       let lift = 0; const before = l.foot;
