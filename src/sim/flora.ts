@@ -234,6 +234,8 @@ export function treesOf(w: World, ci: number, cj: number): ChunkFlora {
   return { trees: out.slice(0, n * STRIDE), nTrees: n, solids, spots, canopy };
 }
 
+/** Plants that hide what stands behind them. */
+const TALL = new Set(['fern', 'heliconia', 'banana', 'ginger', 'elephantear', 'sapling', 'shrub', 'dwarfpalm']);
 /** Dense low plants. Only built for chunks close to the player. */
 export function undergrowthOf(w: World, ci: number, cj: number): Float32Array {
   const out = new Float32Array(MAX_UNDER * STRIDE), g = newGround(), W = [0, 0, 0];
@@ -255,7 +257,7 @@ export function undergrowthOf(w: World, ci: number, cj: number): Float32Array {
     if (shore < 18) { w.sample(x, z, g); shore = g.shore; rock = g.rock; if (shore < 0.15) continue; if (g.big && shore < 0.75 + 0.6 * w.patch(x, z, 6, 22) && q3 > 0.14) continue; }
     if (steep && steepAt(steep, u, v) < ROCKY) continue; // plants on rock come with the rock
     const p1 = w.patch(x, z, 9, 3), p2 = w.patch(x, z, 14, 4), p3 = w.patch(x, z, 23, 5), p4 = w.patch(x, z, 5, 6);
-    const near = smooth(9, 0.5, shore), open = 1 - forest;
+    const near = smooth(9, 0.5, shore), open = 1 - forest, thick = 0.85 - 0.75 * w.glade(x, z);
     let s = 0;
     for (let k = 0; k < UNDER_KINDS.length; k++) {
       const K = UNDER_KINDS[k];
@@ -278,6 +280,7 @@ export function undergrowthOf(w: World, ci: number, cj: number): Float32Array {
         case 'dwarfpalm': a *= 0.17 * smooth(-0.1, 0.6, p3) * (1 - open * 0.8); break;
         case 'deadleaf': a *= 0.7 * forest; break;
       }
+      if (TALL.has(K.name)) a *= K.name === 'fern' ? 0.35 + 0.65 * thick : thick;
       weights[k] = a; s += a;
     }
     if (q > sat(0.93 - rock * 0.75)) continue;

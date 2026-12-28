@@ -412,6 +412,8 @@ export class World {
   }
   /** Slow variation used for species patches and density. */
   patch(x: number, z: number, scale: number, k: number): number { return this.n4.at(x / scale + k * 13.7, z / scale - k * 7.1); }
+  /** 1 = open forest floor, where little light comes down and only low plants grow: there one sees far, and animals like to walk and rest there. 0 = thicket. */
+  glade(x: number, z: number): number { return smooth(-0.2, 0.2, this.patch(x, z, 34, 41)); }
 
   private findStart() {
     let best = -1e9, res = { x: 0, z: 0, yaw: 0, clearing: { x: 0, z: 0, r: 17 } };

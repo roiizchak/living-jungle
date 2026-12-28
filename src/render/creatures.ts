@@ -6,7 +6,7 @@ import { bitcast } from './tsl';
 import { finSkin, fishEye, swimSkin, waterLight } from './swimskin';
 
 /** Under a closed crown a coat still catches light from all sides: without this, dark animals are black holes in the shade. */
-const shadeLift = (v: any) => vec2(v.x.mul(0.76).add(0.24), v.y);
+const shadeLift = (v: any) => vec2(v.x.mul(0.62).add(0.38), v.y);
 const MAXA = 320, MAXBONES = 320 * 46, MAXL = 4096, MAXD = 1200, MAXROOT = 5_300_000, STRAND = 130000, MAXINK = 3_000_000;
 export interface Look { pattern: number; dark: number[]; seed: number; scale: number; wet: number; blood: number; furK: number; tint: number; /** Metres that the belly and ribs swell with a breath. */ breath?: number }
 
