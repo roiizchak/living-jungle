@@ -177,7 +177,8 @@ export class CreatureGfx {
     if (this.meshes.has(key)) return;
     const slot = this.nSlots; this.nSlots += 3; const g = () => { const g0 = new THREE.BufferGeometry(); return g0; };
     const ib = new THREE.InterleavedBuffer(m.data, BV), at = (g0: THREE.BufferGeometry) => { [['position', 3, 0], ['nrm', 3, 3], ['col', 3, 6], ['misc', 3, 9], ['fdir', 3, 12], ['ext', 4, 15]].forEach(([n, c, o]: any) => g0.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, c, o))); g0.setAttribute('bi', bi); g0.setAttribute('bw', bw); g0.setIndex(ix); };
-    const bi = new THREE.BufferAttribute(m.bones, 4), bw = new THREE.BufferAttribute(m.weights, 4, true), ix = new THREE.BufferAttribute(m.index, 1), A = this.args.array as Uint32Array;
+    // Uint32: three.js turns smaller whole numbers into it on upload, and then every body loaded later counts as a new kind of geometry and builds the shader again (110 ms).
+    const bi = new THREE.BufferAttribute(new Uint32Array(m.bones), 4), bw = new THREE.BufferAttribute(m.weights, 4, true), ix = new THREE.BufferAttribute(m.index, 1), A = this.args.array as Uint32Array;
     const mk = (s: number, count: number, mt: THREE.Material, grp: THREE.Object3D) => { const g0 = g(); at(g0); (g0 as any).setIndirect(this.args, s * 20); A[s * 5] = count; const o = new THREE.Mesh(g0, mt); o.frustumCulled = false; o.matrixAutoUpdate = false; o.visible = false; grp.add(o); return o; };
     const o = [mk(slot, m.index.length, this.mat, this.group), mk(slot + 1, m.index.length, this.smat[0], this.shadow[0]), mk(slot + 2, m.index.length, this.smat[1], this.shadow[1])];
     if (m.inks.length) { if (this.nInk + m.inks.length > MAXINK) console.warn('no room for ink', key); else { (this.inkBuf.array as Uint32Array).set(m.inks, this.nInk); this.inkBuf.addUpdateRange(this.nInk, m.inks.length); this.inkBuf.needsUpdate = true; this.inkAt.set(strandKey(key), this.nInk); this.nInk += m.inks.length; } }
