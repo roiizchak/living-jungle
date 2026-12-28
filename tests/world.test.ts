@@ -76,6 +76,9 @@ describe('world', () => {
     expect(dry).toBeGreaterThan(3); expect(dry).toBeLessThan(FALL_C / 2); expect(lipOf(new World(1), f)).toEqual(lipOf(w, f));
     let lip = 0, foam = 0; for (let k = 1; k < a.flow.length; k += 2) { lip = Math.max(lip, a.flow[k] & 255); foam = Math.max(foam, (a.flow[k] >> 8) & 255); } expect(lip).toBeGreaterThan(200); expect(foam).toBeGreaterThan(150);
   });
+  it('the water of every fall is thrown away from the river, never into the rock', () => {
+    const g = newGround(); let n = 0, odd = 0; for (const seed of [1, 5, 9, 77, 1234, 614543863]) { const w = new World(seed), s = w.start; for (const f of w.waterfalls(s.x, s.z, 1500)) { const l = lipOf(w, f); if (!l) continue; n++; const lower = l.P.filter(([x, z], i) => { const lev = (a: number) => { w.sample(x + l.D[i][0] * a, z + l.D[i][1] * a, g); return g.water; }; return lev(2.5) < lev(-2.5) - 0.3; }).length / l.P.length; if (lower < 0.5) { odd++; if (f.width > 5) expect(lower, seed + ' ' + f.id).toBeGreaterThan(0.5); } } } expect(odd).toBeLessThan(4); /* a few tiny ones turn round a corner */ expect(n).toBeGreaterThan(100);
+  });
   it('groundHeight equals the drawn lattice', () => {
     const w = new World(3);
     for (let i = 0; i < 50; i++) expect(w.groundHeight(i * 7 - 170, i * 13 - 300)).toBeCloseTo(w.sample(i * 7 - 170, i * 13 - 300).h, 3);
