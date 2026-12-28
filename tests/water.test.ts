@@ -16,7 +16,7 @@ const depth = (s: Sim, a: { x: number; z: number }) => s.world.waterHeight(a.x, 
 describe('water animals', () => {
   it('stay in water that is deep enough, between bed and surface', () => {
     const s = make(40, 0), all = ['dolphin', 'arapaima', 'tigerfish', 'carp'].flatMap((id) => s.fauna.spawn(id, RIVER.x, RIVER.z, 3)); let least = 9;
-    run(s, 300, (_i, n) => { s.events.length = 0; if (n % 20) return; for (const a of all) { if (a.air) continue; const d = depth(s, a); least = Math.min(least, d); expect(a.y, a.sp.id).toBeGreaterThan(s.world.groundHeight(a.x, a.z)); expect(a.y, a.sp.id).toBeLessThan(s.world.waterHeight(a.x, a.z) + 0.05); } });
+    run(s, 300, (_i, n) => { s.events.length = 0; if (n % 20) return; for (const a of all) { if (a.air) continue; const d = depth(s, a); least = Math.min(least, d); expect(a.y, a.sp.id).toBeGreaterThan(s.world.stand(a.x, a.z)); expect(a.y, a.sp.id).toBeLessThan(s.world.waterHeight(a.x, a.z) + 0.05); } });
     expect(least).toBeGreaterThan(0.55); expect(new Set(all.map((a) => Math.round(a.x))).size).toBeGreaterThan(5);
   });
   it('catch fish: dolphin, giant otter, tigerfish, heron', () => {

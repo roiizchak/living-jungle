@@ -1,5 +1,6 @@
 import { CHUNK, World, newGround } from './world';
 import { hash, hash01, rng, sat, smooth } from './rng';
+import { ROCKY, steepAt } from './rock';
 
 /** Shapes the plant builder knows. */
 export type Form = 'tree' | 'palm' | 'treefern' | 'bamboo' | 'snag' | 'liana' | 'log' | 'rock' | 'stump'
@@ -114,6 +115,7 @@ export function treesOf(w: World, ci: number, cj: number): ChunkFlora {
   let n = 0;
   const X0 = ci * CHUNK, Z0 = cj * CHUNK;
   const r = rng(hash(w.seed, ci, cj, 11));
+  const steep = w.steep(ci, cj), nearSteep = (x: number, z: number) => (steep ? steepAt(steep, x - X0, z - Z0) : 9);
   const solidAt = (x: number, z: number, rad: number) => solids.some((s) => s.len === 0 && Math.hypot(s.x - x, s.z - z) < rad + s.r);
   const put = (kind: number, x: number, z: number, scale: number, sink = 0.12, flags = 0, yaw = r() * 6.2832) => {
     if (n >= MAX_TREES) return -1;
@@ -141,7 +143,7 @@ export function treesOf(w: World, ci: number, cj: number): ChunkFlora {
       if (q > prob) continue;
       const x = X0 + (i + 0.1 + 0.8 * a) * cell, z = Z0 + (j + 0.1 + 0.8 * b) * cell;
       w.sample(x, z, g); w.regions(x, z, W);
-      if (w.groundNormal(x, z, nn)[1] < 0.72) continue;
+      if (w.groundNormal(x, z, nn)[1] < 0.72 || nearSteep(x, z) < 2.6) continue;
       f(x, z, q / prob);
     }
   };
@@ -207,7 +209,7 @@ export function treesOf(w: World, ci: number, cj: number): ChunkFlora {
     put(r() < 0.6 ? KI.rock : KI.slab, x, z, 0.35 + 1.5 * r() * r() * (0.6 + g.rock), 0.18);
   });
   // Broken rock piled up on both sides of every waterfall.
-  for (const f of w.waterfalls(X0 + 32, Z0 + 32, 62)) { const q = rng(f.id); for (let i = 0; i < 60; i++) { const top = i > 50, side = q() < 0.5 ? -1 : 1, c = side * (f.width * (top ? 0.95 : 0.8) + 0.4 + 7 * q() * q()), a = top ? -1 - 2 * q() : 0.8 + 7 * q(), s = 0.5 + 1.5 * q() * q(), x = f.x + f.dx * a - f.dz * c, z = f.z + f.dz * a + f.dx * c, k = q() < 0.7 ? KI.rock : KI.slab; if (x < X0 || z < Z0 || x >= X0 + CHUNK || z >= Z0 + CHUNK || w.groundNormal(x, z, nn)[1] < 0.72) continue; put(k, x, z, s * (top ? 0.6 : 1), 0.3 * s); } }
+  for (const f of w.waterfalls(X0 + 32, Z0 + 32, 62)) { const q = rng(f.id); for (let i = 0; i < 60; i++) { const top = i > 50, side = q() < 0.5 ? -1 : 1, c = side * (f.width * (top ? 0.95 : 0.8) + 0.4 + 7 * q() * q()), a = top ? -1 - 2 * q() : 0.8 + 7 * q(), s = 0.5 + 1.5 * q() * q(), x = f.x + f.dx * a - f.dz * c, z = f.z + f.dz * a + f.dx * c, k = q() < 0.7 ? KI.rock : KI.slab; if (x < X0 || z < Z0 || x >= X0 + CHUNK || z >= Z0 + CHUNK || w.groundNormal(x, z, nn)[1] < 0.72 || nearSteep(x, z) < (top ? 2.6 : 0.4)) continue; put(k, x, z, s * (top ? 0.6 : 1), 0.3 * s); } }
   // Edge of the wide rivers: fallen trunks half in the water, and trees that lean their crowns over it. Own random numbers, so the rest of the forest stays as it is.
   { const e = rng(hash(w.seed, ci, cj, 31)), P = [0, 0]; for (let i = 0; i < 46; i++) {
     const a = e(), b = e(), q = e(), s = e(), t = e(), x = X0 + a * CHUNK, z = Z0 + b * CHUNK; w.sample(x, z, g); if (!g.big || g.shore < -1.6 || g.shore > 1.5 || g.rock > 0.2) continue;
@@ -226,7 +228,7 @@ export function treesOf(w: World, ci: number, cj: number): ChunkFlora {
 /** Dense low plants. Only built for chunks close to the player. */
 export function undergrowthOf(w: World, ci: number, cj: number): Float32Array {
   const out = new Float32Array(MAX_UNDER * STRIDE), g = newGround(), W = [0, 0, 0];
-  const r = rng(hash(w.seed, ci, cj, 12)), m = 104, cell = CHUNK / m;
+  const r = rng(hash(w.seed, ci, cj, 12)), m = 104, cell = CHUNK / m, steep = w.steep(ci, cj);
   let n = 0;
   const gx: number[] = [];
   // Slow fields are sampled on an 8 m grid and reused.
@@ -242,6 +244,7 @@ export function undergrowthOf(w: World, ci: number, cj: number): Float32Array {
     const c = ((v / 8) | 0) * 40 + ((u / 8) | 0) * 5, forest = gx[c + 3];
     let shore = gx[c + 4], rock = 0;
     if (shore < 18) { w.sample(x, z, g); shore = g.shore; rock = g.rock; if (shore < 0.15) continue; }
+    if (steep && steepAt(steep, u, v) < ROCKY) continue; // plants on rock come with the rock
     const p1 = w.patch(x, z, 9, 3), p2 = w.patch(x, z, 14, 4), p3 = w.patch(x, z, 23, 5), p4 = w.patch(x, z, 5, 6);
     const near = smooth(9, 0.5, shore), open = 1 - forest;
     let s = 0;

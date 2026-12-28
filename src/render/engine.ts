@@ -8,6 +8,7 @@ import type { Painted } from '../workers/paint';
 import type { PlantOut } from '../workers/plants';
 import { CANOPY_N, NEAR, SHADOW_R, SHADOW_SIZE, U, canopyTex, shadowRT } from './core';
 import { GroundGfx, SLOTS } from './ground';
+import { RockGfx } from './rock';
 import { frameBatch } from './batch';
 import { Post, ray } from './post';
 import { Stream } from './stream';
@@ -29,7 +30,7 @@ export async function makeRenderer(canvas: HTMLCanvasElement) {
 
 /** Owns the GPU side of the world and draws one frame. */
 export class Engine {
-  readonly pool: Pool; ground!: GroundGfx; veg!: VegGfx; stream!: Stream; post!: Post;
+  readonly pool: Pool; rocks!: RockGfx; ground!: GroundGfx; veg!: VegGfx; stream!: Stream; post!: Post;
   readonly scene = new THREE.Scene(); readonly wet = new THREE.Scene(); readonly shScene = [0, 1, 2].map(() => new THREE.Scene());
   readonly cam = new THREE.PerspectiveCamera(70, 16 / 9, NEAR, 1000); private sCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   /** Render origin in world metres, always a multiple of 256. */
@@ -54,10 +55,10 @@ export class Engine {
     this.renderer.setPixelRatio(1); this.renderer.setSize(this.W, this.H, false);
     this.post = new Post(this.renderer, this.W, this.H, this.scale);
     this.ground = new GroundGfx(M, this.post.refr); this.veg = new VegGfx(P, L, this.ground.mat, this.ground.matN);
-    this.scene.add(this.veg.group, this.ground.main, this.ground.far); this.wet.add(this.ground.water);
-    for (let i = 0; i < 3; i++) this.shScene[i].add(this.veg.shadow[i], this.ground.shadow[i]);
+    this.rocks = new RockGfx(this.ground.mat, this.ground.matN, this.world); this.scene.add(this.rocks.group, this.veg.group, this.ground.main, this.ground.far); this.wet.add(this.ground.water);
+    for (let i = 0; i < 3; i++) this.shScene[i].add(this.veg.shadow[i], this.ground.shadow[i], this.rocks.shadow[i]);
     for (const s of [this.scene, this.wet, ...this.shScene]) { s.matrixAutoUpdate = false; s.matrixWorldAutoUpdate = false; }
-    this.stream = new Stream(this.world, this.pool, this.ground, this.veg);
+    this.stream = new Stream(this.world, this.pool, this.ground, this.veg, this.rocks);
     progress(0.45, 'Planting the forest');
   }
   /** Load everything around a place; used at start and after a teleport. */
@@ -134,6 +135,7 @@ export class Engine {
     this.setPlanes(0, VP);
     // ---- data for this frame ----
     this.ground.update(this.stream.chunks.values(), this.ox, this.oz, this.seen, cx, cz);
+    this.rocks.update(this.ox, this.oz, cx, cz, this.seen);
     const slotOf = this.slotMap(); this.veg.update((s) => slotOf[s] ?? [0, 0], this.planes);
     for (const p of this.pre) p(this);
 

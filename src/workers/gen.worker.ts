@@ -14,7 +14,7 @@ self.onmessage = (e: MessageEvent) => {
   try {
     switch (type) {
       case 'seed': world = new World(args); return;
-      case 'chunk': { const c = buildChunk(world, args[0], args[1]); return post(c, [c.ground.buffer, c.flow.buffer, c.trees.buffer, c.heights.buffer, c.canopy.buffer] as Transferable[]); }
+      case 'chunk': { const c = buildChunk(world, args[0], args[1]); return post(c, [c.ground.buffer, c.flow.buffer, c.trees.buffer, c.heights.buffer, c.canopy.buffer, ...(c.rock ? [c.rock.y0, c.rock.at, c.rock.val, c.rock.low, c.rock.near, c.rock.plants, c.rock.mesh.pos, c.rock.mesh.joint, c.rock.mesh.info, c.rock.mesh.index].map((a) => a.buffer) : [])] as Transferable[]); }
       case 'under': { const u = buildUnder(world, args[0], args[1]).slice(); return post(u, [u.buffer]); }
       case 'trail': return post(trailOf(world, args[0], args[1], treesOf(world, args[0], args[1]).solids), []);
       case 'far': { const f = buildFar(world, args[0], args[1]); return post(f, [f.data.buffer]); }

@@ -12,11 +12,11 @@ const leadOf = (a: Animal) => a.g.act?.find((o) => o.lead && o.state !== 'dead' 
 export function glide(F: Fauna, a: Animal, tx: number, ty: number, tz: number, speed: number, dt: number, need: number, top: number) {
   const w = F.c.w, s = a.sp; let ux = tx - a.x, uz = tz - a.z; const q = Math.hypot(ux, uz); if (q > 0.35) { ux /= q; uz /= q; } else { ux = Math.sin(a.yaw); uz = Math.cos(a.yaw); if (speed > 0 && speed < s.walk * 1.3) speed *= 0.4; }
   const look = 0.8 + a.r + a.v * 0.7, X = a.x + Math.sin(a.yaw) * look, Z = a.z + Math.cos(a.yaw) * look, wl = w.waterHeight(a.x, a.z); let urgent = 1;
-  if (w.waterHeight(X, Z) - w.groundHeight(X, Z) < need || w.sample(X, Z, G).shore > -0.5) { const gx = w.sample(a.x + 2, a.z, G).shore - w.sample(a.x - 2, a.z, G).shore, gz = w.sample(a.x, a.z + 2, G).shore - w.sample(a.x, a.z - 2, G).shore, l = Math.hypot(gx, gz) || 1, nx = gx / l, nz = gz / l, out = ux * nx + uz * nz; if (out > 0) { ux -= nx * out; uz -= nz * out; } ux -= nx * 0.8; uz -= nz * 0.8; urgent = 2.2; speed = Math.max(speed * 0.7, 0.3); }
+  if (w.waterHeight(X, Z) - w.bed(X, Z) < need || w.sample(X, Z, G).shore > -0.5) { const gx = w.sample(a.x + 2, a.z, G).shore - w.sample(a.x - 2, a.z, G).shore, gz = w.sample(a.x, a.z + 2, G).shore - w.sample(a.x, a.z - 2, G).shore, l = Math.hypot(gx, gz) || 1, nx = gx / l, nz = gz / l, out = ux * nx + uz * nz; if (out > 0) { ux -= nx * out; uz -= nz * out; } ux -= nx * 0.8; uz -= nz * 0.8; urgent = 2.2; speed = Math.max(speed * 0.7, 0.3); }
   for (const o of a.g.act ?? []) if (o !== a && o.swim) { const ox = a.x - o.x, oz = a.z - o.z, m = Math.hypot(ox, oz), k = (a.r + o.r) * 1.3; if (m < k && m > 0.01) { ux += (ox / m) * (1 - m / k) * 1.4; uz += (oz / m) * (1 - m / k) * 1.4; } }
   const e = angDiff(a.yaw, Math.atan2(ux, uz)), rate = (0.9 + 0.55 / Math.max(0.15, a.r)) * urgent * (a.v > s.run * 0.5 ? 1.5 : 1); a.yaw += clamp(e, -rate * dt, rate * dt); speed *= Math.max(0.3, Math.cos(clamp(e, -1.5, 1.5))); a.v += clamp(speed - a.v, -1.6 * dt, (1 + s.run * 0.9) * dt);
-  const x = a.x + Math.sin(a.yaw) * a.v * dt, z = a.z + Math.cos(a.yaw) * a.v * dt, was = wl - w.groundHeight(a.x, a.z), gy = w.groundHeight(x, z), dep = w.waterHeight(x, z) - gy; if (dep > need * 0.5 || dep > was) { a.x = x; a.z = z; } else { a.v *= 0.8; a.yaw += (a.seed > 0.5 ? 1 : -1) * 2 * dt; }
-  a.vy = damp(a.vy, clamp((ty - a.y) * 1.3, -0.2 - a.v * 0.7, 0.2 + a.v * 0.7), 3.5, dt); const lo = w.groundHeight(a.x, a.z) + Math.min(a.r * 0.45, 0.3), hi = Math.max(lo, w.waterHeight(a.x, a.z) - top); a.y = clamp(a.y + a.vy * dt, lo, hi); a.swim = true; a.air = false; a.act.swim = 1; a.wet = 1; a.ground = a.y;
+  const x = a.x + Math.sin(a.yaw) * a.v * dt, z = a.z + Math.cos(a.yaw) * a.v * dt, was = wl - w.bed(a.x, a.z), gy = w.bed(x, z), dep = w.waterHeight(x, z) - gy; if (dep > need * 0.5 || dep > was) { a.x = x; a.z = z; } else { a.v *= 0.8; a.yaw += (a.seed > 0.5 ? 1 : -1) * 2 * dt; }
+  a.vy = damp(a.vy, clamp((ty - a.y) * 1.3, -0.2 - a.v * 0.7, 0.2 + a.v * 0.7), 3.5, dt); const lo = w.bed(a.x, a.z) + Math.min(a.r * 0.45, 0.3), hi = Math.max(lo, w.waterHeight(a.x, a.z) - top); a.y = clamp(a.y + a.vy * dt, lo, hi); a.swim = true; a.air = false; a.act.swim = 1; a.wet = 1; a.ground = a.y;
   if (a.v > 1.2 && a.y > hi - 0.25 && F.rnd() < dt * 5) F.c.emit({ t: 'splash', x: a.x, y: hi + top, z: a.z, k: a.v * 0.07 * (0.5 + a.r) });
 }
 /** A point of open water near the group's home. */
@@ -32,7 +32,7 @@ function fishing(F: Fauna, a: Animal, dt: number, need: number, top: number): bo
 
 // ------------------------------------------------------------ dolphins and big fish
 export function swimmer(F: Fauna, a: Animal, dt: number, d: number) {
-  const w = F.c.w, s = a.sp, A = a.act, p = F.c.p, need = s.deep!, wl = w.waterHeight(a.x, a.z), gy = w.groundHeight(a.x, a.z), dolphin = s.id === 'dolphin', L = leadOf(a), top = dolphin ? 0.02 : 0.16; reset(a); A.swim = 1; a.swim = true;
+  const w = F.c.w, s = a.sp, A = a.act, p = F.c.p, need = s.deep!, wl = w.waterHeight(a.x, a.z), gy = w.bed(a.x, a.z), dolphin = s.id === 'dolphin', L = leadOf(a), top = dolphin ? 0.02 : 0.16; reset(a); A.swim = 1; a.swim = true;
   if (a.air) { a.vy -= 9.81 * dt; a.x += Math.sin(a.yaw) * a.v * dt; a.z += Math.cos(a.yaw) * a.v * dt; a.y += a.vy * dt; if (a.y < wl - 0.1 && a.vy < 0) { a.air = false; F.c.emit({ t: 'splash', x: a.x, y: wl, z: a.z, k: 1.6 }); a.vy *= 0.5; F.set(a, 'travel', 8); } return; }
   if (!(wl > gy + 0.3)) { a.y = gy; a.v = 0; A.shake = 1; a.x += clamp(a.g.hx - a.x, -0.5 * dt, 0.5 * dt); a.z += clamp(a.g.hz - a.z, -0.5 * dt, 0.5 * dt); return; }
   if (s.breath) { a.dive -= dt; if (a.dive < 0 && a.state !== 'breathe' && a.state !== 'sprint') { a.dive = 0; F.set(a, 'breathe', 12); } }

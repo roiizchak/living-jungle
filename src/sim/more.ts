@@ -9,7 +9,7 @@ const G = newGround(), turn = (a: number, b: number, m: number) => a + clamp(ang
 // ------------------------------------------------------------ chimpanzees and orangutans
 /** At home on the ground and in the trees. A chimpanzee group moves between them together and with much noise; the orangutan stays mostly up. */
 export function ape(F: Fauna, a: Animal, dt: number, d: number) {
-  const g = a.g, s = a.sp, chimp = s.id === 'chimp', day = F.hourAct(s) > 0.4; if (a.lead && (g.modeT -= dt) < 0) { g.modeT = F.rnd(60, 150); g.mode = day && F.c.sky.rain < 0.4 && F.rnd() < (chimp ? 0.62 : 0.22) ? 'travel' : 'perch'; if (chimp && day && F.rnd() < 0.5) uproar(F, a); } if (!day) g.mode = 'perch';
+  const g = a.g, s = a.sp, chimp = s.id === 'chimp', day = F.hourAct(s) > 0.4; if (a.lead && (g.modeT -= dt) < 0) { g.mode = day && F.c.sky.rain < 0.4 && F.rnd() < (chimp ? 0.62 : 0.22) ? 'travel' : 'perch'; g.modeT = F.rnd(60, 150) * (!chimp && g.mode === 'travel' ? 0.35 : 1); /* an orangutan comes down only for short trips */ if (chimp && day && F.rnd() < 0.5) uproar(F, a); } if (!day) g.mode = 'perch';
   const down = g.mode === 'travel', air = a.state === 'leap' || a.state === 'swing', afraid = a.scare > 0.45 && F.trustOf(a) < 0.5;
   if (a.tree && !air && down && !afraid && a.state !== 'sleep' && d > 9 && a.think < 0) { const q = a.tree, w = F.c.w; for (let i = 0; i < 6; i++) { const an = a.yaw + i * 1.05, x = q.x + Math.sin(an) * (q.r + 1), z = q.z + Math.cos(an) * (q.r + 1); if (w.sample(x, z, G).shore > 0.8 && w.groundNormal(x, z)[1] > 0.8) { a.tree = null; F.jump(a, { x, y: w.groundHeight(x, z), z, yaw: an }, 4, true); return; } } }
   if (chimp && a.state === 'bluff') { drum(F, a, dt); return; }
