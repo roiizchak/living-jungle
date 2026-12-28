@@ -3,15 +3,15 @@ import { beast, headSpace, hoof, shiftX, sight } from './beast';
 import { lerp, rng, sat, smooth } from '../sim/rng';
 import type { Def } from './species';
 
-const mix = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
-const LEGS = /^(rad|car|toe|tib|tar|pto)/, HEAD = /^(head|jaw|eye|lid|ear|nose)/, TRUNK = /^(spine|chest|hips)/;
+export const mix = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+export const LEGS = /^(rad|car|toe|tib|tar|pto)/, HEAD = /^(head|jaw|eye|lid|ear|nose)/, TRUNK = /^(spine|chest|hips)/;
 export const HOOFED: Record<string, Def> = {};
 /** The flow g laid on the skin. */
-const lay = (g: V3, n: V3): V3 => norm(add(g, n, -dot(g, n)));
+export const lay = (g: V3, n: V3): V3 => norm(add(g, n, -dot(g, n)));
 /** Smooth curve through points, t = 0..1. */
-const curve = (P: V3[], t: number): V3 => { const n = P.length - 1, i = Math.min(n - 1, Math.floor(t * n)), f = t * n - i, a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(n, i + 2)]; return [0, 1, 2].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f * f * f)) as V3; };
+export const curve = (P: V3[], t: number): V3 => { const n = P.length - 1, i = Math.min(n - 1, Math.floor(t * n)), f = t * n - i, a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(n, i + 2)]; return [0, 1, 2].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f * f * f)) as V3; };
 /** Ear rolled like a leaf round a curved midrib: a closed tube at the root, open further up. face = where it opens to, w = half width, wid = outline, roll = half angle of the roll. */
-function leaf(b: Body, bone: string, rib: V3[], face: V3, w: number, wid: (t: number) => number, roll: (t: number) => number, o: { out: RGB; inn: RGB; rim: RGB; fur: number; edge?: number; thick?: number; /** Hair on the inside too. */ hairy?: boolean }) {
+export function leaf(b: Body, bone: string, rib: V3[], face: V3, w: number, wid: (t: number) => number, roll: (t: number) => number, o: { out: RGB; inn: RGB; rim: RGB; fur: number; edge?: number; thick?: number; /** Hair on the inside too. */ hairy?: boolean }) {
   b.cone(bone, rib[0], curve(rib, 0.2), w * 0.62, w * 0.34, { k: w * 0.6 }); // flesh at the root: the shell grows out of the head
   const T = 22, U = 18, id = b.id(bone), e0 = o.edge ?? 0.8, L = rib.slice(1).reduce((s, p, i) => s + Math.hypot(...sub(p, rib[i])), 0);
   const F = Array.from({ length: T + 1 }, (_, k) => { const t = k / T, a = norm(sub(curve(rib, Math.min(1, t + 0.02)), curve(rib, Math.max(0, t - 0.02)))), f = lay(face, a); return { c: curve(rib, t), a, f, s: cross(a, f) }; });
@@ -28,14 +28,20 @@ function leaf(b: Body, bone: string, rib: V3[], face: V3, w: number, wid: (t: nu
   /** Point on the edge, for a fringe: side -1 or 1. */
   return (t: number, s: number) => at(Math.round(t * T), s > 0 ? U : 0);
 }
+/** Thick ear of real flesh: flat lumps along a curved midrib, hollowed on the side it opens to. wid(t) = half width in metres, th = half thickness. */
+export function fleshEar(b: Body, bone: string, rib: V3[], face: V3, wid: (t: number) => number, th: number, mat: number = M.fur) {
+  const n = 9, len = rib.slice(1).reduce((s, p, i) => s + Math.hypot(...sub(p, rib[i])), 0), put = (t: number, w: number, d: number, l: number, off: number, cut: boolean) => { const a = norm(sub(curve(rib, Math.min(1, t + 0.03)), curve(rib, Math.max(0, t - 0.03)))), f = lay(face, a), s = cross(a, f); b.ell(bone, add(curve(rib, t), f, off), [w, d, l], [0, 0, 0.001], cut ? { cut: true, k: th * 1.2, mat } : { k: th * 1.6, mat }); b.prims[b.prims.length - 1].m = [...s, ...f, ...a]; };
+  for (let i = 0; i < n; i++) { const t = i / (n - 1); put(t * 0.95, Math.max(th * 0.8, wid(t)), th * lerp(1.15, 0.7, t), (len / n) * 1.25, 0, false); }
+  for (let i = 1; i < n - 2; i++) { const t = i / (n - 1), w = wid(t) * 0.72; if (w > th) put(t * 0.95, w, th * 1.1, (len / n) * 1.2, th * 1.15, true); }
+}
 /** Ear outline: opens from r0 at the root to full width at m, then a round tip (p = 2) or a drawn-out one (p below 1). */
-const oval = (r0: number, m: number, p = 2, end = 0) => (t: number) => (t < m ? lerp(r0, 1, Math.sin((t / m) * 1.5708)) : lerp(end, 1, p > 1 ? Math.sqrt(Math.max(0, 1 - Math.pow((t - m) / (1 - m), p))) : Math.pow(1 - (t - m) / (1 - m), 1 / p)));
+export const oval = (r0: number, m: number, p = 2, end = 0) => (t: number) => (t < m ? lerp(r0, 1, Math.sin((t / m) * 1.5708)) : lerp(end, 1, p > 1 ? Math.sqrt(Math.max(0, 1 - Math.pow((t - m) / (1 - m), p))) : Math.pow(1 - (t - m) / (1 - m), 1 / p)));
 /** Thigh and gaskin run into the heel in one line; the front arm into the knee. r in shoulder heights. */
-function taper(b: Body, S: number, h0: number, h1: number, back: number) { b.both((_s, N) => { const kn = b.at('tib' + N), ho = b.at('tar' + N), fe = b.at('fem' + N); b.cone('tib' + N, add(mixV(kn, ho, 0.12), [0, 0.02 * S, -back * S]), add(ho, [0, 0.01 * S, -0.004 * S]), h0 * S, h1 * S, { k: 0.05 * S }); b.cone('fem' + N, add(mixV(fe, kn, 0.45), [0, 0, -back * 1.25 * S]), add(mixV(kn, ho, 0.12), [0, 0.02 * S, -back * S]), h0 * 1.35 * S, h0 * S, { k: 0.07 * S }); b.cone('fem' + N, [kn[0] * 0.65, kn[1] + 0.11 * S, kn[2] - 0.05 * S], add(kn, [0, 0, -0.03 * S]), 0.1 * S, h0 * 1.05 * S, { k: 0.1 * S }); }); }
+export function taper(b: Body, S: number, h0: number, h1: number, back: number) { b.both((_s, N) => { const kn = b.at('tib' + N), ho = b.at('tar' + N), fe = b.at('fem' + N); b.cone('tib' + N, add(mixV(kn, ho, 0.12), [0, 0.02 * S, -back * S]), add(ho, [0, 0.01 * S, -0.004 * S]), h0 * S, h1 * S, { k: 0.05 * S }); b.cone('fem' + N, add(mixV(fe, kn, 0.45), [0, 0, -back * 1.25 * S]), add(mixV(kn, ho, 0.12), [0, 0.02 * S, -back * S]), h0 * 1.35 * S, h0 * S, { k: 0.07 * S }); b.cone('fem' + N, [kn[0] * 0.65, kn[1] + 0.11 * S, kn[2] - 0.05 * S], add(kn, [0, 0, -0.03 * S]), 0.1 * S, h0 * 1.05 * S, { k: 0.1 * S }); }); }
 /** Slow noise over the skin, 0..1: size = metres per blotch. */
-const mott = (p: V3, size: number) => { const x = p[0] / size, y = p[1] / size, z = p[2] / size; return 0.5 + 0.25 * Math.sin(x * 5.1 + 2.3 * Math.sin(y * 3.7 + z * 1.3)) + 0.25 * Math.sin(z * 4.7 + 1.9 * Math.sin(x * 4.1 - y * 2.9) + y * 3.1); };
+export const mott = (p: V3, size: number) => { const x = p[0] / size, y = p[1] / size, z = p[2] / size; return 0.5 + 0.25 * Math.sin(x * 5.1 + 2.3 * Math.sin(y * 3.7 + z * 1.3)) + 0.25 * Math.sin(z * 4.7 + 1.9 * Math.sin(x * 4.1 - y * 2.9) + y * 3.1); };
 /** Lower leg of a hoofed animal: bone with the tendon behind it, square knee, heel point, fetlock and a sloping pastern. r = half width of the bone, fet = height of the fetlock. */
-function shank(b: Body, S: number, r: number, fet: number) {
+export function shank(b: Body, S: number, r: number, fet: number) {
   b.both((_s, N) => { for (const [a, e, hind] of [['car', 'toe', 0], ['tar', 'pto', 1]] as [string, string, number][]) {
     const p = b.at(a + N), t = b.at(e + N), R = r * S, bone = a + N, f: V3 = [t[0], fet * S, t[2] - 0.026 * S], o = (k: number) => ({ k: k * R });
     b.cone(bone, p, f, R * 1.02, R * 0.92, o(0.5)); b.cone(bone, add(p, [0, -R * 0.4, -R * 1.25]), add(f, [0, R * 0.6, -R * 0.95]), R * 0.6, R * 0.62, o(0.35)); b.ell(bone, f, [R * 1.18, R * 1.3, R * 1.3], [0.4, 0, 0], o(0.5)); b.cone(bone, f, t, R * 0.88, R * 0.95, o(0.5));
@@ -43,7 +49,7 @@ function shank(b: Body, S: number, r: number, fet: number) {
   } });
 }
 /** Hollows and bones that show under the skin of the flank, given as [height, z, half height, half length, depth] in shoulder heights; depth below 0 = a bump. */
-function relief(b: Body, S: number, l: [string, number, number, number, number, number][]) { b.both((s) => { for (const [bone, u, z, ry, rz, d] of l) { const p = b.hit([s * 0.6 * S, u * S, z * S], [-s, 0, 0]), rx = (d > 0 ? 0.09 : 0.05) * S; b.ell(bone, [p[0] + s * (d > 0 ? rx - d * S : -rx - d * S), p[1], p[2]], [rx, ry * S, rz * S], [0, 0, 0], d > 0 ? { cut: true, k: 0.05 * S } : { k: 0.06 * S }); } }); }
+export function relief(b: Body, S: number, l: [string, number, number, number, number, number][]) { b.both((s) => { for (const [bone, u, z, ry, rz, d] of l) { const p = b.hit([s * 0.6 * S, u * S, z * S], [-s, 0, 0]), rx = (d > 0 ? 0.09 : 0.05) * S; b.ell(bone, [p[0] + s * (d > 0 ? rx - d * S : -rx - d * S), p[1], p[2]], [rx, ry * S, rz * S], [0, 0, 0], d > 0 ? { cut: true, k: 0.05 * S } : { k: 0.06 * S }); } }); }
 /** Antler branch: grooves along it, pearls near the root, a pale worn tip. */
 function horn(b: Body, pts: V3[], r0: number, r1: number, seed: number, o: { rings?: number; sides?: number; burr?: number; base?: number } = {}) {
   const N = o.rings ?? 44, S = o.sides ?? 18, id = b.id('head'), s0 = b.ex.length, len = pts.slice(1).reduce((s, p, i) => s + Math.hypot(...sub(p, pts[i])), 0), bs = o.base ?? 0; let a: V3 = [0.3, 0.1, 1];
@@ -53,19 +59,19 @@ function horn(b: Body, pts: V3[], r0: number, r1: number, seed: number, o: { rin
   for (let k = 0; k < N; k++) for (let i = 0; i < S; i++) { const p = s0 + k * S + i, q = s0 + k * S + ((i + 1) % S); b.exI.push(p, p + S, q, q, p + S, q + S); }
 }
 /** Head space with a shorter (young) muzzle: everything in front of z = 0.42 moves back. */
-function face(o: V3, L: number, pitch: number, m: number) { const h = headSpace(o, L, pitch), z1 = (z: number) => (z < 0.42 ? z : 0.42 + (z - 0.42) * m); return { ...h, H: (x: number, v: number, z: number) => h.H(x, v, z1(z)), sec: (z: number, t: number, bt: number, w: number, n = 2.2, bone = 'head') => h.sec(z1(z), t, bt, w, n, bone), rel: (p: V3): V3 => { const q = h.rel(p); return [q[0], q[1], q[2] < 0.42 ? q[2] : 0.42 + (q[2] - 0.42) / m]; } }; }
+export function face(o: V3, L: number, pitch: number, m: number) { const h = headSpace(o, L, pitch), z1 = (z: number) => (z < 0.42 ? z : 0.42 + (z - 0.42) * m); return { ...h, H: (x: number, v: number, z: number) => h.H(x, v, z1(z)), sec: (z: number, t: number, bt: number, w: number, n = 2.2, bone = 'head') => h.sec(z1(z), t, bt, w, n, bone), rel: (p: V3): V3 => { const q = h.rel(p); return [q[0], q[1], q[2] < 0.42 ? q[2] : 0.42 + (q[2] - 0.42) / m]; } }; }
 /** One random value per hair (roots never share a place); the skin gets the middle. */
-const grain = (b: Body, p: V3) => { if (!b.perHair) return 0.5; const s = Math.sin(p[0] * 9127.1 + p[1] * 4311.7 + p[2] * 7474.7) * 43758.5453; return s - Math.floor(s); };
+export const grain = (b: Body, p: V3) => { if (!b.perHair) return 0.5; const s = Math.sin(p[0] * 9127.1 + p[1] * 4311.7 + p[2] * 7474.7) * 43758.5453; return s - Math.floor(s); };
 /** A finer grid in all three directions round the face. */
-const fineFace = (b: Body, h: { H: (x: number, v: number, z: number) => V3 }, L: number, S: number, k: number, z0: number) => { const n = h.H(0, 0, 0.95), o = h.H(0, 0, 0.1); b.fine = [{ axis: 2, from: h.H(0, 0, 0.12)[2], to: 9, k: 0.28 }, { axis: 2, from: h.H(0, 0, z0)[2], to: 9, k }, { axis: 1, from: 0, to: 0.09 * S, k: 0.42 }, { axis: 0, from: -0.16 * L, to: 0.16 * L, k: 0.45 }, { axis: 1, from: n[1] - 0.16 * L, to: o[1] + 0.2 * L, k: 0.45 }]; };
+export const fineFace = (b: Body, h: { H: (x: number, v: number, z: number) => V3 }, L: number, S: number, k: number, z0: number) => { const n = h.H(0, 0, 0.95), o = h.H(0, 0, 0.1); b.fine = [{ axis: 2, from: h.H(0, 0, 0.12)[2], to: 9, k: 0.28 }, { axis: 2, from: h.H(0, 0, z0)[2], to: 9, k }, { axis: 1, from: 0, to: 0.09 * S, k: 0.42 }, { axis: 0, from: -0.16 * L, to: 0.16 * L, k: 0.45 }, { axis: 1, from: n[1] - 0.16 * L, to: o[1] + 0.2 * L, k: 0.45 }]; };
 /** Stiff hairs in a line along the middle of the back, from z0 to z1. The skin line is measured once, not per hair. */
-function crest(b: Body, r: () => number, n: number, z0: number, z1: number, wide: number, len: (u: number) => number, col: (k: number) => RGB, w: number, lift: number, d: (k: number) => V3) {
+export function crest(b: Body, r: () => number, n: number, z0: number, z1: number, wide: number, len: (u: number) => number, col: (k: number) => RGB, w: number, lift: number, d: (k: number) => V3) {
   const N = 60, y = Array.from({ length: N + 1 }, (_, i) => b.hit([0, 1.6 * b.meta.sh, lerp(z0, z1, i / N)], [0, -1, 0])[1]);
   for (let i = 0; i < n; i++) { const u = r(), z = lerp(z0, z1, u), f = u * N, j = Math.min(N - 1, Math.floor(f)), x = (r() + r() - 1) * wide, s = ((y[j + 1] - y[j]) * N) / (z1 - z0), nn = norm([x / wide * 0.3, 1, -s]); b.roots.push({ pos: [x, lerp(y[j], y[j + 1], f - j) - (x * x) / (0.3 * b.meta.sh), z], n: nn, d: norm(d(r())), len: len(u) * (0.45 + 0.8 * r()), w: w * (0.8 + 0.4 * r()), col: col(r()), bones: [], wts: [], lift, curl: (r() - 0.5) * 1.1, ext: [0, 0] }); }
 }
-const eyeDist = (b: Body, p: V3) => Math.min(9, ...b.eyes.map((e) => Math.hypot(...sub(p, e.pos)) / e.r));
+export const eyeDist = (b: Body, p: V3) => Math.min(9, ...b.eyes.map((e) => Math.hypot(...sub(p, e.pos)) / e.r));
 /** Hair by hair, with uneven length, colour and bend. */
-const tuft = (b: Body, seed: number, thin: number) => { const r = rng(seed); return { r, hair: (bone: string, p: V3, d: V3, l: number, c: RGB, w = 0.0009, lift = 0.3) => b.strand(bone, p, d, l * (0.45 + 0.8 * r()), w * thin, mix(c, [c[0] * 0.6, c[1] * 0.55, c[2] * 0.5], r() * 0.7), lift, (r() - 0.5) * 1.1) }; };
+export const tuft = (b: Body, seed: number, thin: number) => { const r = rng(seed); return { r, hair: (bone: string, p: V3, d: V3, l: number, c: RGB, w = 0.0009, lift = 0.3) => b.strand(bone, p, d, l * (0.45 + 0.8 * r()), w * thin, mix(c, [c[0] * 0.6, c[1] * 0.55, c[2] * 0.5], r() * 0.7), lift, (r() - 0.5) * 1.1) }; };
 
 /** Red river hog: deep barrel, highest over the loins, short legs, low wedge head with a broad snout, hanging leaf ears with tassels, white crest. */
 function hog(y: boolean): Body {
