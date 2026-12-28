@@ -53,7 +53,7 @@ function elephant(y: boolean): Body {
   b.both((q, N) => { const V = (x: number, u: number, z: number): V3 => [x * q * S, u * S, z * S], Q = (x: number, u: number, z: number): V3 => [x * S, u * S, z * S], s = y ? 0.72 : 1, K = 0.05 * S, sz = y ? 0.29 : 0.42, hz = y ? -0.24 : -0.32;
     b.ell('scap' + N, V(0.165, 0.78, sz - 0.03 * s), Q(0.045, 0.2, 0.07 * s), [0.28, 0, q * 0.12], { k: K }); b.ell('hum' + N, V(0.15, 0.52, sz - 0.055 * s), Q(0.055, 0.09, 0.07 * s), [-0.3, 0, 0], { k: K });
     b.ell('hips', V(0.105, 0.9, hz - 0.03 * s), Q(0.08, 0.075, 0.1 * s), [0.5, 0, 0], { k: K * 1.8 }); b.ell('fem' + N, V(0.115, 0.6, hz - 0.01 * s), Q(0.085, 0.2, 0.115 * s), [0.12, 0, 0], { k: K * 1.7 }); b.ell('tib' + N, V(0.13, 0.375, hz + 0.05 * s), Q(0.055, 0.065, 0.045), [0, 0, 0], { k: K * 0.7 });
-    b.ell('chest', V(y ? 0.262 : 0.29, 0.7, sz - 0.2 * s), Q(0.06, 0.22, 0.05 * s), [0.2, 0, 0], { cut: true, k: K * 1.3 }); b.ell('hips', V(y ? 0.27 : 0.302, 0.78, hz + 0.17 * s), Q(0.07, 0.14, 0.085 * s), [-0.3, 0, 0], { cut: true, k: K * 1.8 }); });
+    b.ell('chest', V(y ? 0.256 : 0.279, 0.7, sz - 0.2 * s), Q(0.06, 0.22, 0.05 * s), [0.2, 0, 0], { cut: true, k: K * 1.3 }); b.ell('hips', V(y ? 0.262 : 0.283, 0.78, hz + 0.165 * s), Q(0.07, 0.16, 0.075 * s), [-0.3, 0, 0], { cut: true, k: K * 1.5 }); });
   // ---- head: v and z from the head joint ----
   const hj: V3 = [0, 0.8 * S, (y ? 0.46 : 0.56) * S], hs = headSpace(hj, S, 0), { H, R, T, D } = hs, k = 0.03 * S, grey: RGB = [0.128, 0.108, 0.093], tan: RGB = [0.22, 0.17, 0.122], dark: RGB = [0.07, 0.058, 0.05], pink: RGB = [0.23, 0.135, 0.11];
   const trunkY = hj[1] - 0.12 * S;

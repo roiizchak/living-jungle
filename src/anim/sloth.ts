@@ -17,7 +17,7 @@ export class SlothAnim {
   update(b: Body3, act: Act, dt: number, ground: GroundFn) {
     const r = this.rig, A = this.A, S = this.S; this.t += dt; if (!this.init) { Object.assign(A, act); this.yaw0 = b.yaw; this.v = b.speed; }
     for (const k of ['hang', 'sleep', 'dead', 'eat', 'jaw', 'call'] as const) A[k] = damp(A[k], act[k], k === 'jaw' ? 7 : 2, dt); this.v = damp(this.v, b.speed, 4, dt); this.yaw0 += angDiff(this.yaw0, b.yaw) * (this.init ? 1 - Math.exp(-6 * dt) : 1);
-    const yaw = this.yaw0, fw: V3 = [Math.sin(yaw), 0, Math.cos(yaw)], rt: V3 = [fw[2], 0, -fw[0]], h = smooth(0.15, 0.85, A.hang), dead = A.dead, v = this.v, slope = clamp((ground(b.x + fw[0] * 0.2 * S, b.z + fw[2] * 0.2 * S) - ground(b.x - fw[0] * 0.2 * S, b.z - fw[2] * 0.2 * S)) / (0.4 * S), -0.5, 0.5);
+    const yaw = this.yaw0, fw: V3 = [Math.sin(yaw), 0, Math.cos(yaw)], rt: V3 = [fw[2], 0, -fw[0]], h = smooth(0.15, 0.85, A.hang), dead = A.dead, v = this.v, slope = (1 - h) * clamp((ground(b.x + fw[0] * 0.2 * S, b.z + fw[2] * 0.2 * S) - ground(b.x - fw[0] * 0.2 * S, b.z - fw[2] * 0.2 * S)) / (0.4 * S), -0.5, 0.5);
     // on the ground it crawls on its belly: the body turns over, the head stays level
     const over = Math.PI * (1 - h) * (1 - dead), hp = r.restOf('hips'), sway = Math.sin(this.t * 0.7) * 0.02 + Math.sin(this.t * 0.31 + 2) * 0.015, R = euler(-Math.atan(slope), yaw, over + sway * h), low = 0.115 * S, P: V3 = [b.x + fw[0] * hp[2] + rt[0] * sway * 0.2 * S, 0, b.z + fw[2] * hp[2] + rt[2] * sway * 0.2 * S];
     P[1] = lerp(b.y + low, b.y + hp[1] + slope * hp[2] + Math.sin(this.t * 1.1) * 0.0015 * S, h); r.set('hips', R, P); r.fk('spine', Math.sin(this.t * 0.45) * 0.02, sway * 0.6); r.fk('chest', 0, sway * 0.6);

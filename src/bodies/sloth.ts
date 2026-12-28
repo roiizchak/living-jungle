@@ -1,5 +1,6 @@
 import { Body, M, add, dot, norm, type RGB, type V3 } from './sdf';
 import { headSpace, sight } from './beast';
+import { lips } from './furry';
 import { ik2 } from '../anim/rig';
 import { lerp, rng, sat, smooth } from '../sim/rng';
 import type { Def } from './species';
@@ -47,9 +48,7 @@ function sloth(y: boolean): Body {
   b.ell('head', H(0, 0.005, 0.845), R(0.1, 0.05, 0.042), T(-0.25), { k: 0.03 * L }); b.kind = (p) => { const [x, u, z] = hs.rel(p); return z > 0.8 && Math.hypot(x / 0.108, (u - 0.004) / 0.066) < 1 ? M.skin : null; }; b.both((q) => b.ell('head', H(0.042 * q, -0.004, 0.89), R(0.019, 0.022, 0.032), T(0, q * 0.3, q * 0.5), { cut: true, k: 0.012 * L, col: [0.008, 0.006, 0.006] }));
   const r = rng(9), dark: RGB = [0.036, 0.027, 0.021], face: RGB = [0.36, 0.265, 0.165], tan: RGB = [0.22, 0.15, 0.085], skin: RGB = [0.055, 0.045, 0.045], brown: RGB = [0.105, 0.08, 0.057], grey: RGB = [0.18, 0.155, 0.12], pale: RGB = [0.38, 0.345, 0.28], green: RGB = [0.12, 0.175, 0.05], orange: RGB = [0.52, 0.24, 0.055];
   sight(b, H(0.2, 0.045, 0.7), D(0.5, 0.0, 0.86), 0.049 * L * (y ? 1.25 : 1), { iris: [0.018, 0.01, 0.006], lid: dark, open: [0.42, 0.44], irisR: 0.96, tilt: -0.2, wide: 1.25, deep: 0.95, furred: { col: () => dark, len: 0.0025 * f, rim: 0.12, gloss: true } }); b.bare = [1.02, 0.95, 1.8];
-  // lips: a thin wet line on the skin
-  { const pts: V3[] = [], n = 26; for (let i = 0; i <= n; i++) { const a = (i / n) * 2 - 1, x = a * 0.25, z = 0.99 - 0.35 * Math.pow(Math.abs(a), 1.7); pts.push(b.onSkin(H(x, lip(x), z - 0.09))); } b.tube('head', pts, pts.map((_, i) => L * 0.0105 * Math.pow(Math.max(0, 1 - Math.abs((i / n) * 2 - 1) ** 3), 0.5)), [0.012, 0.008, 0.008], M.wet, 6); }
-  b.hinge = (p) => { const [x, u, z] = hs.rel(p); return z > 0.2 ? smooth(0.012, -0.012, u - lip(x)) * smooth(0.45, 0.72, z) : null; };
+  lips(b, hs, L, lip, 0.25, 0.56, 0.9, [0.012, 0.008, 0.008]);
   for (let i = 0; i < 26; i++) { const q = i % 2 ? 1 : -1, u = r(); b.strand('head', H((0.11 + 0.05 * u) * q, -0.03 - 0.1 * r(), 0.79 - 0.1 * u), D(q * 0.8, -0.35 + 0.5 * r(), 0.45), (0.14 + 0.14 * r()) * L, 0.0003, brown, 0.5, 0.3 * (r() - 0.5)); }
   b.fine = [{ axis: 2, from: H(0, 0, 0.45)[2], to: 9, k: 0.33 }, { axis: 1, from: H(0, -0.32, 0.9)[1], to: H(0, 0.25, 0.9)[1], k: 0.55 }, { axis: 1, from: -0.11 * f, to: 9, k: 0.6 }];
 
