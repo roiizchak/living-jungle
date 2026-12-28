@@ -14,6 +14,9 @@ const CUT = 1.75, STEP = 0.3, REACH = 7, LOW = 2.9, SLAB = 4.1, END = 5;
 /** Bedding and joints. The shader (render/rock.ts) repeats bed() and joint() exactly, so its fine cracks lie on the real ones. */
 export const BED = 1.15, BENCH = 4.7, MAJOR = 6.3;
 export const h2 = (a: number, b: number) => { let h = Math.imul(a | 0, 0x9e3779b1) ^ Math.imul(b | 0, 0x85ebca6b); h = Math.imul(h ^ (h >>> 15), 0xc2b2ae35); h = Math.imul(h ^ (h >>> 13), 0x27d4eb2f); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+/** Some beds belong together: the same blocks run through both, so the courses are not all alike. */
+const joined = (k: number) => h2(k, 23) < 0.42;
+export const root = (k: number) => (joined(k) && !joined(k - 1) ? k - 1 : k);
 const line = (i: number, salt: number, size: number) => (i + 0.68 * h2(i, salt)) * size;
 /** Uneven cells along a line: index of the cell with v; the borders are line(i) and line(i + 1). */
 const cell = (v: number, salt: number, size: number) => { const i = Math.floor(v / size); return v < line(i, salt, size) ? i - 1 : i; };
@@ -64,13 +67,13 @@ class Beds {
   private t: Float32Array; private k0: number; private n: number;
   constructor(lo: number, hi: number) {
     this.k0 = Math.floor(lo / BED) - 2; this.n = Math.ceil((hi - lo) / BED) + 5; this.t = new Float32Array(this.n * 4);
-    for (let i = 0; i < this.n; i++) { const k = this.k0 + i, soft = h2(k, 12) < 0.2; this.t[i * 4] = line(k, 11, BED); this.t[i * 4 + 1] = soft ? 0.5 + 0.35 * h2(k, 13) : 0.3 * h2(k, 13); this.t[i * 4 + 2] = size(k); this.t[i * 4 + 3] = soft ? 1 : 0; }
+    for (let i = 0; i < this.n; i++) { const k = root(this.k0 + i), soft = h2(k, 12) < 0.2; this.t[i * 4] = line(this.k0 + i, 11, BED); this.t[i * 4 + 1] = soft ? 0.5 + 0.35 * h2(k, 13) : 0.3 * h2(k, 13); this.t[i * 4 + 2] = size(k); this.t[i * 4 + 3] = k; }
   }
   private col = -1; private q = -9; private ben = 1e9; private dM = 0; private hB = 0;
   /** Of the bed at hand [0] and the ones above [1] and below [2]: cut of the block, cut of the block across the nearest joint, metres to that joint. */
   private own = [0, 0, 0]; private side = [0, 0, 0]; private dj = [0, 0, 0]; private ta = 0; private ts = 0; private a0 = 0;
   private block(i: number, q: number, a: number, b: number) {
-    const t = this.t, k = this.k0 + q, J = t[q * 4 + 2], sa = k * 7 + 21, sb = sa + 1, ia = cell(a, sa, J), ib = cell(b, sb, J), a0 = a - line(ia, sa, J), a1 = line(ia + 1, sa, J) - a, b0 = b - line(ib, sb, J), b1 = line(ib + 1, sb, J) - b, da = Math.min(a0, a1), db = Math.min(b0, b1);
+    const t = this.t, k = t[q * 4 + 3], J = t[q * 4 + 2], sa = k * 7 + 21, sb = sa + 1, ia = cell(a, sa, J), ib = cell(b, sb, J), a0 = a - line(ia, sa, J), a1 = line(ia + 1, sa, J) - a, b0 = b - line(ib, sb, J), b1 = line(ib + 1, sb, J) - b, da = Math.min(a0, a1), db = Math.min(b0, b1);
     const of = (u: number, v: number) => { const h = h2(u * 31 + k, v * 17 + 3); return t[q * 4 + 1] + (h < 0.06 ? 0.6 : 0.5 * h); }; this.own[i] = of(ia, ib); this.dj[i] = Math.min(da, db); this.side[i] = da < db ? of(a0 < a1 ? ia - 1 : ia + 1, ib) : of(ia, b0 < b1 ? ib - 1 : ib + 1);
     if (!i) { const h = h2(ia * 13 + 7, ib * 23 + k); this.ta = (h - 0.5) * 0.5; this.ts = (h2(ib * 5 + k, ia) - 0.6) * 0.5; this.a0 = (a0 - a1) / 2 + (b0 - b1) / 2; }
   }
