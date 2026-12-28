@@ -49,7 +49,7 @@ export function shank(b: Body, S: number, r: number, fet: number, knob = 1) {
   } });
 }
 /** Hollows and bones that show under the skin of the flank, given as [height, z, half height, half length, depth] in shoulder heights; depth below 0 = a bump. */
-export function relief(b: Body, S: number, l: [string, number, number, number, number, number][]) { b.both((s) => { for (const [bone, u, z, ry, rz, d] of l) { const p = b.hit([s * 0.6 * S, u * S, z * S], [-s, 0, 0]), rx = (d > 0 ? 0.09 : 0.05) * S; b.ell(bone, [p[0] + s * (d > 0 ? rx - d * S : -rx - d * S), p[1], p[2]], [rx, ry * S, rz * S], [0, 0, 0], d > 0 ? { cut: true, k: 0.05 * S } : { k: 0.06 * S }); } }); }
+export function relief(b: Body, S: number, l: [string, number, number, number, number, number, /** Blend radius: small = the edge shows. */ number?, /** Leans forward. */ number?][]) { b.both((s) => { for (const [bone, u, z, ry, rz, d, k, lean] of l) { const p = b.hit([s * 0.6 * S, u * S, z * S], [-s, 0, 0]), rx = (d > 0 ? 0.09 : 0.05) * S; b.ell(bone, [p[0] + s * (d > 0 ? rx - d * S : -rx - d * S), p[1], p[2]], [rx, ry * S, rz * S], [lean ?? 0, 0, 0], d > 0 ? { cut: true, k: (k ?? 0.05) * S } : { k: (k ?? 0.06) * S }); } }); }
 /** Antler branch: grooves along it, pearls near the root, a pale worn tip. */
 function horn(b: Body, pts: V3[], r0: number, r1: number, seed: number, o: { rings?: number; sides?: number; burr?: number; base?: number } = {}) {
   const N = o.rings ?? 44, S = o.sides ?? 18, id = b.id('head'), s0 = b.ex.length, len = pts.slice(1).reduce((s, p, i) => s + Math.hypot(...sub(p, pts[i])), 0), bs = o.base ?? 0; let a: V3 = [0.3, 0.1, 1];
