@@ -1,0 +1,25 @@
+// Numbers that describe a call: length, rhythm, pitch, tone against noise, roughness, spectrum in third octaves.
+const med = (l, q = 0.5) => (l.length ? [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(q * l.length))] : 0);
+/** In place, n a power of two. */
+export function fft(re, im) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } } for (let l = 2; l <= n; l <<= 1) { const w = (-2 * Math.PI) / l, h = l >> 1; for (let k = 0; k < h; k++) { const c = Math.cos(w * k), s = Math.sin(w * k); for (let i = k; i < n; i += l) { const j = i + h, x = re[j] * c - im[j] * s, y = re[j] * s + im[j] * c; re[j] = re[i] - x; im[j] = im[i] - y; re[i] += x; im[i] += y; } } } }
+export const BANDS = Array.from({ length: 24 }, (_, i) => 63 * 2 ** (i / 3));
+/** [lo, hi] = where the pitch may be. */
+export function measure(o, SR, [lo, hi] = [60, 2000]) {
+  const hop = Math.floor(SR / 200), env = []; for (let i = 0; i + hop * 3 < o.length; i += hop) { let s = 0; for (let k = 0; k < hop * 3; k++) s += o[i + k] ** 2; env.push(Math.sqrt(s / hop / 3)); }
+  const top = med(env, 0.98), on = env.map((e) => e > top * 0.056), a = on.indexOf(true), b = on.lastIndexOf(true), notes = []; let s = -1, off = 0;
+  for (let i = 0; i <= env.length; i++) { if (i < env.length && env[i] > top * 0.2) { if (s < 0) s = i; off = 0; } else if (s >= 0 && (++off > 6 || i === env.length)) { if (i - off - s >= 2) notes.push([s, i - off]); s = -1; off = 0; } }
+  const N = 4096, W = Math.min(N / 2, Math.max(Math.floor(SR * 0.025), Math.floor((SR / lo) * 3))), pit = [], tone = [], track = [], P = new Float64Array(N / 2); let nb = 0;
+  for (let i = a * hop; i + W < Math.min(o.length, b * hop + W); i += hop * 2) {
+    if (env[Math.floor(i / hop)] < top * 0.12) continue; const re = new Float64Array(N), im = new Float64Array(N); let wss = 0; for (let k = 0; k < W; k++) { const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * k) / W); re[k] = o[i + k] * w; wss += w * w; } fft(re, im); for (let k = 0; k < N / 2; k++) P[k] += re[k] ** 2 + im[k] ** 2; nb++;
+    for (let k = 0; k < N; k++) { const f = (Math.min(k, N - k) * SR) / N, q = f < lo * 0.7 ? 0 : re[k] ** 2 + im[k] ** 2; re[k] = q; im[k] = 0; } fft(re, im); const r0 = re[0]; let best = 0, at = 0; const L0 = Math.floor(SR / hi), L1 = Math.min(W - 2, Math.ceil(SR / lo)), nac = (l) => { const x = l / W, c = (1 - x) * (2 / 3 + Math.cos(2 * Math.PI * x) / 3) + Math.sin(2 * Math.PI * x) / (2 * Math.PI); return re[l] / r0 / Math.max(0.15, c); };
+    const pk = []; for (let l = L0; l <= L1; l++) { const u = nac(l - 1), v = nac(l), w = nac(l + 1); if (v > u && v >= w) { const d = (0.5 * (u - w)) / (u - 2 * v + w || 1), h = v - 0.25 * (u - w) * d; pk.push([l + d, h]); best = Math.max(best, h); } } at = pk.find((q) => q[1] > best * 0.88)?.[0] ?? 0; tone.push(Math.min(1, best)); if (best > 0.45) pit.push(SR / at); track.push([(i / SR).toFixed(2), best > 0.45 ? Math.round(SR / at) : 0, Math.round(20 * Math.log10(env[Math.floor(i / hop)] / top))]);
+  }
+  // Roughness: how much the loudness beats between 20 and 160 times a second.
+  let e1 = 0, e2 = 0, e3 = 0, rs = 0, ms = 0; const kf = 1 - Math.exp((-2 * Math.PI * 160) / SR), ks = 1 - Math.exp((-2 * Math.PI * 20) / SR); for (let i = a * hop; i < b * hop; i++) { e1 += (Math.abs(o[i]) - e1) * kf; e2 += (e1 - e2) * kf; e3 += (e2 - e3) * ks; rs += (e2 - e3) ** 2; ms += e3 * e3; }
+  const bands = BANDS.map((f) => { const k0 = Math.max(1, Math.round((f * 0.891 * N) / SR)), k1 = Math.max(k0 + 1, Math.round((f * 1.122 * N) / SR)); let q = 0; for (let k = k0; k < k1 && k < N / 2; k++) q += P[k]; return 10 * Math.log10(q / Math.max(1, nb) + 1e-12); }), mb = Math.max(...bands), gaps = notes.slice(1).map((n, i) => (n[0] - notes[i][0]) / 200);
+  let c = 0, cw = 0; bands.forEach((q, i) => { const p = 10 ** (q / 10); c += Math.log2(BANDS[i]) * p; cw += p; });
+  return { length: (b - a) / 200, notes: notes.length, note: med(notes.map((n) => (n[1] - n[0]) / 200)), every: med(gaps), pitch: med(pit), low: med(pit, 0.1), high: med(pit, 0.9), tone: med(tone), rough: Math.sqrt(rs / (ms + 1e-12)), centre: 2 ** (c / cw), bands: bands.map((q) => Math.max(-50, q - mb)), track };
+}
+const oct = (a, b) => (a > 0 && b > 0 ? Math.abs(Math.log2(a / b)) : a === b ? 0 : 2);
+/** length, notes, note, every: octaves (1 = twice as long); pitch, range: semitones; tone, rough: plain; spectrum: mean dB per third octave. */
+export function diff(r, o) { let s = 0, n = 0; r.bands.forEach((b, i) => { if (b > -35) { s += Math.abs(b - Math.max(-45, o.bands[i])); n++; } }); return { length: oct(r.length, o.length), notes: oct(r.notes, o.notes), note: oct(r.note, o.note), every: r.notes > 1 && o.notes > 1 ? oct(r.every, o.every) : 0, pitch: r.tone < 0.45 && o.tone < 0.5 ? 0 : 12 * oct(r.pitch, o.pitch), range: r.tone < 0.45 && o.tone < 0.5 ? 0 : Math.abs(12 * oct(r.high, r.low) - 12 * oct(o.high, o.low)), tone: Math.abs(r.tone - o.tone), rough: Math.abs(r.rough - o.rough), spectrum: s / Math.max(1, n) }; }

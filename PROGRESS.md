@@ -67,6 +67,19 @@ Butterflies and fish are only decoration today and are not counted.
 
 (R1 = before commit 56a05b1, R2 = commit 56a05b1.)
 
+**Calls (Part 5).** `node tools/calls.mjs get` fetches the recordings (`refs/calls`, git-ignored, with credits), `node tools/calls.mjs [name]` compares: picture `shots/calls/<name>.jpg` (recording above, ours below) and numbers. Allowed difference per measure, written down before tuning (2026-12-28); each is about the upper quarter of the difference between two takes of the same real animal (16 pairs: deer, macaw, elephant, bear, jaguar, hornbill, chimpanzee):
+
+| Measure | Allowed | Two real takes, median / upper quarter |
+|---|---|---|
+| length, length of a note, time from note to note | 0.35, 0.6, 0.35 octaves (1 = twice as long) | 0.20 / 0.31, 0.27 / 0.68 |
+| number of notes | 0.6 octaves | 0 / 1 |
+| pitch (middle) and pitch range | 3 and 5 semitones | 2.0 / 5.2 and 2.1 / 5.2 |
+| tone (1 = pure, 0 = noise) | 0.2 | 0.09 / 0.23 |
+| roughness (loudness beating 20-160 times a second) | 0.08 | 0.02 / 0.03 |
+| spectrum (mean over third octaves) | 6 dB | 4.1 / 5.9 dB |
+
+"fits" = all inside (middle of three of our animals), "partly" = one or two outside, "NO" = more. The old calls: 0 of 20 fit, 1 partly (macaque). Main fault of the old cats and bears: their energy sat at 120-220 Hz, in the recordings it is at 700-1100 Hz.
+
 ## First build (2026-12-26)
 
 Start: `npm start` (builds, serves on http://localhost:5180 and opens the browser).
