@@ -1,4 +1,4 @@
-import type { V3 } from '../bodies/sdf';
+import type { V3, Wing } from '../bodies/sdf';
 import { angDiff, clamp, lerp, sat, smooth } from '../sim/rng';
 import { QuadAnim, Rig, app, damp, euler, frame, ik2, mul3, mulT, newAct, type Act, type Body3, type GaitCfg, type GroundFn, type Leg } from './rig';
 
@@ -59,42 +59,61 @@ export class CrocAnim extends QuadAnim {
   protected extra(A: Act, _a: Act, _b: Body3, dt: number) { if (A.swim < 0.05) return; this.ph += dt * (1.6 + this.sp * 2.6); const k = A.swim * (0.05 + Math.min(0.2, this.sp * 0.13)); for (let i = 1; this.rig.has('tail' + i); i++) this.rig.fk('tail' + i, i < 4 ? -0.02 : 0, Math.sin(this.ph - i * 0.62) * k * (0.5 + i * 0.13), 0); }
 }
 
-/** Birds: folded and beating wings built from feather groups, perching legs, quick head turns. */
+/** Birds: every flight feather hangs on its own joint, folded as modelled or fanned out on a beating arm; perching legs, quick head turns. */
 export class BirdAnim {
-  private t: number; private A = newAct(); private ph = 0; private last: V3 | null = null; private vy = 0; private bank = 0; private yaw0 = 0; private gaze: [number, number] = [0, 0]; private want: [number, number] = [0, 0]; private next = 0; private blink = 1; private nb = 2; private toe: Record<string, V3> = {}; slide = 0; private pitch = -0.9; private f: number; mouth: V3; private glide = 0;
-  constructor(readonly rig: Rig, private wing: number, seed = 0) { this.t = seed * 10; this.f = 2.05 / Math.sqrt(Math.max(0.12, wing * rig.scale)); this.mouth = rig.restOf('mouth'); this.wing *= rig.scale; }
+  private t: number; private A = newAct(); private ph = 0; private last: V3 | null = null; private vy = 0; private bank = 0; private yaw0 = 0; private gaze: [number, number] = [0, 0]; private want: [number, number] = [0, 0]; private next = 0; private blink = 1; private nb = 2; slide = 0; private pitch: number; private f: number; mouth: V3; private glide = 0;
+  /** Slope of the trunk and of the neck in the rest pose, which is the standing pose. */ private readonly slope: number; private readonly rise: number; private readonly parts: { n: string; w: Wing; s: number; rest: number[]; par: string }[];
+  constructor(readonly rig: Rig, private wing: number, seed = 0, slope = 0.44, rise = 1.1) {
+    this.t = seed * 10; this.ph = seed * 40; /* a flock does not beat as one */ this.f = 1.87 / Math.max(0.3, wing * rig.scale); /* beats per second: grey parrot 5.5, macaw 3.6, hornbill 2.5 */ this.mouth = rig.restOf('mouth'); this.wing *= rig.scale; this.slope = slope; this.rise = rise; this.pitch = -slope;
+    this.parts = rig.joints.filter((j) => j.wing).map((j) => ({ n: j.name, w: j.wing!, s: j.name.endsWith('R') ? 1 : -1, rest: frame(j.wing!.d, crossV(j.wing!.n, j.wing!.d)), par: rig.joints[j.parent].name }));
+  }
   update(b: Body3, act: Act, dt: number, ground: GroundFn) {
     const r = this.rig, A = this.A; this.t += dt; if (!this.last) { this.last = [b.x, b.y, b.z]; this.yaw0 = b.yaw; Object.assign(A, act); }
     for (const k of ['fly', 'headDown', 'eat', 'sleep', 'dead', 'jaw', 'call', 'groom'] as const) A[k] = damp(A[k], act[k], k === 'fly' ? 7 : k === 'jaw' ? 14 : 4, dt);
     if (dt > 0) { this.vy = damp(this.vy, clamp((b.y - this.last[1]) / dt, -9, 9), 6, dt); this.bank = damp(this.bank, clamp(angDiff(this.yaw0, b.yaw) / dt, -3, 3), 5, dt); } this.last = [b.x, b.y, b.z]; this.yaw0 = b.yaw;
-    const fly = A.fly, sp = Math.max(1, b.speed), climb = clamp(this.vy / sp, -0.7, 0.9), leg = -r.restOf('toeR')[1]; this.glide = damp(this.glide, this.vy < -0.6 ? 0.85 : Math.max(0, Math.sin(this.t * 0.7) - 0.72) * 3, 3, dt); const beat = 1 - sat(this.glide) * 0.9; this.ph += dt * this.f * 6.28318 * (0.65 + 0.35 * beat) * (1 + Math.max(0, climb) * 0.5);
-    const a = Math.sin(this.ph) * 0.82 * beat + 0.12, up = Math.cos(this.ph) > 0 ? Math.cos(this.ph) * beat : 0; this.pitch = damp(this.pitch, fly > 0.5 ? -climb * 0.65 - 0.06 - (sp < 3 ? 0.5 : 0) : act.headDown > 0.4 ? -0.25 : -0.82, 6, dt);
-    const roll = -this.bank * 0.32 * fly + A.dead * 2.9, bob = -Math.sin(this.ph) * 0.05 * this.wing * fly * beat, hop = fly < 0.5 && b.speed > 0.15 ? Math.abs(Math.sin(this.t * 9)) * leg * 0.35 : 0, R = euler(this.pitch * (1 - A.dead), b.yaw, roll);
-    const hy = b.y + lerp(leg * 0.86 + hop + Math.sin(this.t * 2.2) * 0.002, bob, fly) * (1 - A.dead) + A.dead * leg * 0.7; r.set('hips', R, [b.x, hy, b.z]); r.fk('chest', 0, 0, 0, 1 + Math.sin(this.t * 3) * 0.006);
+    const fly = A.fly, sp = Math.max(1, b.speed), climb = clamp(this.vy / sp, -0.7, 0.9), hipY = r.restOf('hips')[1], leg = hipY * 0.5; this.glide = damp(this.glide, this.vy < -0.6 ? 0.85 : Math.max(0, Math.sin(this.t * 0.7) - 0.72) * 3, 3, dt); const beat = 1 - sat(this.glide) * 0.9; this.ph += dt * this.f * 6.28318 * (0.65 + 0.35 * beat) * (1 + Math.max(0, climb) * 0.5);
+    // trunk angle against the horizon, minus = breast up
+    this.pitch = damp(this.pitch, fly > 0.5 ? -climb * 0.65 - 0.24 - (sp < 3 ? 0.42 : 0) : act.headDown > 0.4 ? 0.1 : -this.slope, 6, dt); const tip = this.pitch + this.slope;
+    const roll = -this.bank * 0.32 * fly + A.dead * 2.9, bob = -Math.sin(this.ph) * 0.05 * this.wing * fly * beat, hop = fly < 0.5 && b.speed > 0.15 ? Math.abs(Math.sin(this.t * 9)) * leg * 0.35 : 0, R = euler(tip * (1 - A.dead), b.yaw, roll);
+    const hy = b.y + lerp(hipY + hop + Math.sin(this.t * 2.2) * 0.001, bob, fly) * (1 - A.dead) + A.dead * hipY * 0.42; r.set('hips', R, [b.x + Math.sin(b.yaw) * r.restOf('hips')[2] * (1 - fly), hy, b.z + Math.cos(b.yaw) * r.restOf('hips')[2] * (1 - fly)]); r.fk('chest', 0, 0, 0, 1 + Math.sin(this.t * 3) * 0.004);
     // head: still, then a sudden turn
-    this.next -= dt; if (this.next < 0) { this.next = 0.4 + ((this.t * 5.7) % 1) * 2.6; this.want = [(((this.t * 13.1) % 1) - 0.5) * 2.2, (((this.t * 7.7) % 1) - 0.5) * 0.7]; }
+    this.next -= dt; if (this.next < 0) { this.next = 0.4 + ((this.t * 5.7) % 1) * 2.6; this.want = [(((this.t * 13.1) % 1) - 0.5) * 1.5, (((this.t * 7.7) % 1) - 0.5) * 0.4]; }
     let gy = this.want[0] * (1 - fly), gp = this.want[1] * (1 - fly); if (act.look) { const h = r.pos('chest'), dx = act.look[0] - h[0], dz = act.look[2] - h[2]; gy = clamp(angDiff(b.yaw, Math.atan2(dx, dz)), -2, 2) * 0.85; gp = clamp(-Math.atan2(act.look[1] - h[1], Math.hypot(dx, dz)), -0.8, 0.9); } if (A.sleep > 0.5) { gy = 2.7; gp = 0.3; } if (A.groom > 0.4) { gy = 1.6 + 0.3 * Math.sin(this.t * 7); gp = 0.8; }
-    this.gaze[0] = damp(this.gaze[0], gy, 16, dt); this.gaze[1] = damp(this.gaze[1], gp, 14, dt); const lev = -this.pitch * (1 - A.dead) * (fly > 0.5 ? 0.9 : 1), dn = A.headDown * 1.5 + A.eat * Math.max(0, Math.sin(this.t * 4)) * 0.8, st = fly * 0.62; r.fk('neck1', lev * 0.25 + st + dn * 0.4, this.gaze[0] * 0.25, 0); r.fk('neck2', lev * 0.3 + dn * 0.35, this.gaze[0] * 0.3, 0); r.fk('head', lev * 0.45 - st + dn * 0.25 + this.gaze[1], this.gaze[0] * 0.45, 0); r.fk('jaw', Math.max(A.jaw, A.call) * 0.5 + (A.eat > 0.4 ? Math.max(0, Math.sin(this.t * 11)) * 0.2 : 0));
+    this.gaze[0] = damp(this.gaze[0], gy, 16, dt); this.gaze[1] = damp(this.gaze[1], gp, 14, dt); const lev = -tip * (1 - A.dead), dn = A.headDown * 1.1 + A.eat * Math.max(0, Math.sin(this.t * 4)) * 0.6, st = fly * (this.rise - this.slope - 0.28);
+    r.fk('neck1', lev * 0.2 * (1 - fly) + st * 0.6 + dn * 0.45, this.gaze[0] * 0.2, 0); r.fk('neck2', lev * 0.3 * (1 - fly) + st * 0.4 + dn * 0.35, this.gaze[0] * 0.3, 0); r.fk('head', lev * lerp(0.5, 1, fly) - st + dn * 0.2 + this.gaze[1], this.gaze[0] * 0.5, 0); r.fk('jaw', Math.max(A.jaw, A.call) * 0.5 + (A.eat > 0.4 ? Math.max(0, Math.sin(this.t * 11)) * 0.2 : 0));
     this.nb -= dt; if (this.nb < 0) { this.nb = 2 + ((this.t * 3.3) % 1) * 5; this.blink = 0; } this.blink = Math.min(1, this.blink + dt * 6); const shut = Math.max(1 - Math.abs(this.blink * 2 - 1), A.sleep, A.dead * 0.7);
-    for (const S of ['R', 'L']) { r.fk('eye' + S); const n = 'lid' + S, ax: V3 = (r.joints[r.ix[n]] as any).axis; r.fk(n); const m = mul3(r.rot(n), axis(ax, shut * 1.15)), i = r.ix[n] * 9; for (let k = 0; k < 9; k++) r.R[i + k] = m[k]; }
-    r.fk('tail1', -0.25 * fly * climb + (fly > 0.5 && sp < 3 ? 0.4 : 0) + (1 - fly) * 0.06 * Math.sin(this.t * 1.7), this.bank * 0.1 * fly);
-    // wings
-    const C = r.rot('chest'), W = this.wing; for (const [S, s] of [['R', 1], ['L', -1]] as [string, number][]) {
-      r.fk('wA' + S, 0, 0, 0, 1 - 0.35 * fly); const sh = r.point('chest', r.restOf('wA' + S)), a2 = a * 0.55 - up * 0.15, d1 = nz([s * Math.cos(a), Math.sin(a), -0.28 + up * -0.25]), d2 = nz([s * Math.cos(a2), Math.sin(a2), 0.24 - up * 0.2]), d3 = nz([s * Math.cos(a2 - up * 0.7 + Math.max(0, -Math.cos(this.ph)) * 0.25 * beat), Math.sin(a2 - up * 0.7 + Math.max(0, -Math.cos(this.ph)) * 0.25 * beat), -0.12]);
-      const E = addV(sh, app(C, d1), W * 0.26), Wr = addV(E, app(C, d2), W * 0.3), T = addV(Wr, app(C, d3), W * 0.17);
-      for (let g = 1; g <= 7; g++) { const n = 'f' + g + S, u = (g - 1) / 6, open = g <= 3 ? mixV(E, Wr, (g - 1) / 2.6 - 0.12) : mixV(Wr, T, (g - 4) / 3), bk: V3 = [0, 0, -1], dl = g <= 3 ? nz([s * 0.1 * g, 0, -1]) : nz(mixV([s * 0.42, 0, -1], [d3[0], d3[1], d3[2]], Math.pow((g - 3) / 4, 1.1) * 0.95)), tilt = g <= 3 ? a2 : a2 - up * 0.5; dl[1] += (g <= 3 ? -0.1 : 0) - Math.sin(this.ph + 1.5) * -0.12 * beat * u;
-        const pf = r.point('chest', r.restOf(n)), p = mixV(pf, open, fly), d = app(C, nz(mixV(bk, dl, smooth(0, 0.9, fly)))), side = app(C, nz(mixV([0, 1, 0], nz([-Math.sin(tilt) * 0.0 + s * 0.0, 0.02, 1]), smooth(0.05, 0.6, fly)))); const sd: V3 = g > 3 ? nz(mixV(side, app(C, [-s * 0.9, 0, 0.5]), fly * 0.8 * ((g - 3) / 4))) : side;
-        // The blade's sideways axis is +y at rest and the leading edge in flight.
-        r.set(n, mulT(frame(d, sd), REST), p); }
-    }
+    for (const S of ['R', 'L']) { r.fk('eye' + S); const n = 'lid' + S, ax: V3 = (r.joints[r.ix[n]] as any).axis; r.fk(n); const m = mul3(r.rot(n), axis(ax, shut * 1.6)), i = r.ix[n] * 9; for (let k = 0; k < 9; k++) r.R[i + k] = m[k]; }
+    r.fk('tail1', -0.25 * fly * climb + (fly > 0.5 && sp < 3 ? 0.4 : 0) - fly * 0.12 + (1 - fly) * 0.03 * Math.sin(this.t * 1.7), this.bank * 0.1 * fly);
+    this.wings(fly, beat);
     // legs
-    this.slide = 0; for (const S of ['R', 'L']) { const h = r.point('hips', r.restOf('fem' + S)), l1 = dist(r.restOf('fem' + S), r.restOf('tib' + S)), l2 = dist(r.restOf('tib' + S), r.restOf('toe' + S)), s = S === 'R' ? 1 : -1, w = Math.abs(r.restOf('toeR')[0]), cy = Math.cos(b.yaw), sy = Math.sin(b.yaw), H = r.rot('hips');
-      const per: V3 = [b.x + cy * s * w, b.y + 0.004 + hop, b.z - sy * s * w]; let tk = addV(h, app(H, [s * 0.1, -0.5, -0.8]), (l1 + l2) * 0.75); if (A.dead > 0.3) { tk = addV(h, app(H, [s * 0.2, -1, 0.1]), (l1 + l2) * 0.9); } const land = fly > 0.4 && act.fly < 0.5 ? 0.6 : 0, tg = mixV(per, tk, Math.max(fly * (1 - land), A.dead)); this.toe[S] = this.toe[S] ? tg : tg;
-      const k = ik2(h, tg, l1, l2, app(H, [0, -0.2, -1])); r.aim('fem' + S, 'tib' + S, h, [k.mid[0] - h[0], k.mid[1] - h[1], k.mid[2] - h[2]], app(H, [1, 0, 0])); r.aim('tib' + S, 'toe' + S, k.mid, [k.end[0] - k.mid[0], k.end[1] - k.mid[1], k.end[2] - k.mid[2]], app(H, [1, 0, 0])); r.set('toe' + S, euler(fly * 1.1, b.yaw, 0), k.end); }
+    const F = euler(0, b.yaw, 0); this.slide = 0; for (const S of ['R', 'L']) { const h = r.point('hips', r.restOf('fem' + S)), l1 = dist(r.restOf('fem' + S), r.restOf('tib' + S)), l2 = dist(r.restOf('tib' + S), r.restOf('toe' + S)), s = S === 'R' ? 1 : -1, H = r.rot('hips'), o = app(F, r.restOf('toe' + S));
+      const per: V3 = [b.x + o[0], b.y + o[1] + hop, b.z + o[2]]; let tk = addV(h, app(H, [0, -0.52, -0.85]), (l1 + l2) * 0.8); if (A.dead > 0.3) tk = addV(h, app(H, [s * 0.2, -1, 0.1]), (l1 + l2) * 0.9); const land = fly > 0.4 && act.fly < 0.5 ? 0.6 : 0, away = Math.max(fly * (1 - land), A.dead), tg = mixV(per, tk, away);
+      const k = ik2(h, tg, l1, l2, app(H, [0, -0.2, -1])); r.aim('fem' + S, 'tib' + S, h, [k.mid[0] - h[0], k.mid[1] - h[1], k.mid[2] - h[2]], app(H, [1, 0, 0])); r.aim('tib' + S, 'toe' + S, k.mid, [k.end[0] - k.mid[0], k.end[1] - k.mid[1], k.end[2] - k.mid[2]], app(H, [1, 0, 0])); r.set('toe' + S, mul3(F, euler(lerp(away * 2.3, away * 1.5, A.dead), 0, 0)), k.end); r.fk('tcF' + S, away * 0.6); r.fk('tcB' + S, away * -0.9); }
     void ground;
   }
+  /** The open wing: shoulder, elbow and wrist from the beat, then each feather from its place on the arm. */
+  private wings(fly: number, beat: number) {
+    const r = this.rig, k = smooth(0.02, 0.98, fly), C = r.rot('chest'); if (k <= 0) { for (const p of this.parts) r.set(p.n, r.rot(p.par), r.point(p.par, r.restOf(p.n))); return; }
+    const B = mul3(C, euler(-this.slope, 0, 0)), ph = this.ph, up = Math.max(0, Math.cos(ph)) * beat, dw = Math.max(0, -Math.cos(ph)) * beat, el = Math.sin(ph) * 0.74 * beat + 0.24, e = 1 - 0.32 * up * up, tw = 0.12 * dw - 0.14 * up, A3 = [el, el * 0.9 + up * 0.1 - 0.05, el * 0.85 - up * 0.2 + dw * 0.2 - 0.04], c = this.wing / 1.5; let D: V3 = [0, 0, 1], N: V3 = [0, 1, 0];
+    for (const s of [1, -1]) {
+      const S = s > 0 ? 'R' : 'L', basis = (a: number): [V3, V3, V3] => { const ca = Math.cos(a), sa = Math.sin(a), n0: V3 = [-s * sa, ca, 0], ct = Math.cos(tw), st = Math.sin(tw); return [[s * ca, sa, 0], [n0[0] * ct, n0[1] * ct, st], [n0[0] * st, n0[1] * st, -ct]]; }, along = (i: number, q: number): V3 => { const [l, , bk] = basis(A3[i]); return addV([0, 0, 0], [l[0] * Math.cos(q) + bk[0] * Math.sin(q), l[1] * Math.cos(q) + bk[1] * Math.sin(q), l[2] * Math.cos(q) + bk[2] * Math.sin(q)]); };
+      const len = (n: string) => r.joints[r.ix[n]].wing!.back * r.scale, P0 = r.point('chest', r.restOf('wA' + S)), dir = [along(0, lerp(1.0, 0.5, e)), along(1, lerp(-0.75, -0.34, e)), along(2, lerp(0.6, 0.08, e))], P1 = addV(P0, app(B, dir[0]), len('wA' + S)), P2 = addV(P1, app(B, dir[1]), len('wB' + S)), P3 = addV(P2, app(B, dir[2]), len('wC' + S)), knots = [P0, P1, P2, P3];
+      for (const p of this.parts) {
+        const w = p.w; if (p.s !== s) continue; if (w.seg === 6) { r.fk(p.n, 0, -s * w.phi * w.t * 5 * fly * (0.7 + 0.5 * sat(1 - beat)), 0); continue; }
+        let d: V3, n: V3, at: V3;
+        if (w.seg === 5) { const be = k * (0.42 * dw - 0.16 * up + 0.05) * (0.6 + 0.6 * w.t), cb = Math.cos(be), sb = Math.sin(be); r.fk(p.n); const D1: V3 = [D[0] * cb + N[0] * sb, D[1] * cb + N[1] * sb, D[2] * cb + N[2] * sb], N1: V3 = [N[0] * cb - D[0] * sb, N[1] * cb - D[1] * sb, N[2] * cb - D[2] * sb]; r.set(p.n, mulT(frame(D1, crossV(N1, D1)), p.rest), r.pos(p.n)); continue; }
+        if (w.seg === 4) { const i = w.t; d = dir[i]; n = basis(A3[i])[1]; at = knots[i]; }
+        else {
+          const a = w.seg === 0 ? lerp(A3[0], A3[1], w.t * 0.45) : w.seg === 1 ? lerp(A3[1], A3[2], 0.4 * smooth(0.4, 1, w.t)) : w.seg === 2 ? lerp(A3[1], A3[2], 0.45 + 0.55 * smooth(0, 0.6, w.t)) : lerp(A3[0], A3[1], 0.5), [l, n0, bk] = basis(a), q = w.phi * (w.seg === 2 ? lerp(0.45, 1, e) : 1), cq = Math.cos(q), sq = Math.sin(q);
+          d = [bk[0] * cq + l[0] * sq, bk[1] * cq + l[1] * sq, bk[2] * cq + l[2] * sq]; const ld: V3 = [l[0] * cq - bk[0] * sq, l[1] * cq - bk[1] * sq, l[2] * cq - bk[2] * sq]; n = w.seg === 3 ? n0 : nz(addV(n0, ld, -0.06));
+          at = w.seg === 3 ? [0, 1, 2].map((i) => P0[i] * (1 - w.t - w.u!) + P1[i] * w.t + P2[i] * w.u!) as V3 : mixV(knots[w.seg], knots[w.seg + 1], w.t); at = addV(at, app(B, n0), w.lay * c);
+        }
+        const rest = r.point('chest', r.restOf(p.n)); D = nz(mixV(app(C, w.d), app(B, d), k)); N = nz(mixV(app(C, w.n), app(B, n), k)); r.set(p.n, mulT(frame(D, crossV(N, D)), p.rest), mixV(rest, at, k));
+      }
+    }
+  }
 }
-const REST = frame([0, 0, -1], [0, 1, 0]);
+const crossV = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dist = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const axis = (x: V3, k: number): number[] => { const c = Math.cos(k), q = Math.sin(k), t = 1 - c; return [t * x[0] * x[0] + c, t * x[0] * x[1] - q * x[2], t * x[0] * x[2] + q * x[1], t * x[0] * x[1] + q * x[2], t * x[1] * x[1] + c, t * x[1] * x[2] - q * x[0], t * x[0] * x[2] - q * x[1], t * x[1] * x[2] + q * x[0], t * x[2] * x[2] + c]; };
 
