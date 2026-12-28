@@ -90,6 +90,28 @@
   "softshell": { "walk": 0.15, "face": 0.5, "photo": "African softshell turtle, Trionyx triunguis"
   },
   "terrapin": { "walk": 0.15, "face": 0.45, "photo": "river terrapin, Batagur"
+  },
+  "otter": { "walk": 0.9, "face": 0.75, "photo": "giant otter, Pteronura brasiliensis"
+  },
+  "otter2": { "walk": 0.9, "face": 0.65, "photo": "smooth-coated otter, Lutrogale perspicillata"
+  },
+  "hippo": { "walk": 0.85, "face": 2, "photo": "hippopotamus"
+  },
+  "okapi": { "walk": 1, "face": 1.6, "photo": "okapi, Okapia johnstoni"
+  },
+  "buffalo": { "walk": 0.95, "face": 1.7, "photo": "water buffalo, Bubalus arnee"
+  },
+  "chimp": { "walk": 1.1, "face": 1, "photo": "chimpanzee, Pan troglodytes"
+  },
+  "orang": { "walk": 0.7, "face": 1.05, "photo": "orangutan, Pongo"
+  },
+  "sloth": { "walk": 0.07, "face": 0.7, "photo": "brown-throated sloth, Bradypus variegatus", "act": "hang:1", "up": 1.3, "branch": 1
+  },
+  "toucan": { "face": 0.42, "photo": "toco toucan, Ramphastos toco", "act": "fly:1", "up": 1.2, "speed": 7, "k": 0.65
+  },
+  "heron": { "walk": 0.4, "face": 0.7, "photo": "grey heron, Ardea cinerea"
+  },
+  "lizard": { "walk": 0.6, "face": 0.24, "photo": "agama or ground lizard"
   }
  },
  "young": [
