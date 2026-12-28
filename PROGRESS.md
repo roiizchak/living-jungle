@@ -26,9 +26,7 @@ Current stage: **build 2 (`JUNGLE_PROMPT_2.md`), before Part 1** (2026-12-27). T
 | macaque | 4 | | | macaque~ | 3 | |
 | deer | 5 | | | deer~ | 4 | |
 | bear | 4 | | | bear~ | 5 | |
-| hornbill | 3 | | | toucan | new | 6 | | | | | |
-| heron | new | 5 | | | | | |
-| waterfall | 5 | |
+| hornbill | 3 | | | waterfall | 5 | |
 | cobra | 4 | | |  |  | |
 
 (`~` = young.) Cliffs are scored as soon as their photos are here. Faults that nearly every judge named: eyes stuck on the head, cracked-tile skin, flat polygon ears, sausage torso on stick legs, felt instead of hair, wings and feathers as cards.
@@ -85,19 +83,30 @@ Butterflies and fish are only decoration today and are not counted.
 | parrot | 3 | 5 | 6 | | | | |
 | hornbill | 3 | 4 | 6 | | | | |
 | hog / young | 3 / 2 | 4 | 4 | 6 / 5 | | | |
-| cobra | 4 | 5 | 5 | 6 | | | |
-| greenfrog | 3 | 4 | 4 | 5 | | | |
-| brownfrog | 3 | 5 | | | | | |
-| dartfrog | 3 | 5 | | | | | |
-| dartfrog2 | 3 | 5 | | | | | |
-| viper | 3 | 6 | | | | | |
-| croc | 4 | 6 | | | | | |
+| cobra | 4 | 5 | 5 | 6 | 6 | | |
+| greenfrog | 3 | 4 | 4 | 5 | 5 | | |
+| brownfrog | 3 | 5 | 6 | | | | |
+| dartfrog | 3 | 5 | 6 | | | | |
+| dartfrog2 | 3 | 5 | 5 | | | | |
+| viper | 3 | 6 | 6 | | | | |
+| croc | 4 | 6 | 6 | | | | |
 | bear / young | 4 / 5 | 5 / 4 | | | | | |
 | capybara / young | 5 / 4 | 6 / 5 | | | | | |
 | elephant / young | 3 / 3 | 5 / 5 | | | | | |
-| waterfall | 5 | | | | | | |
+| toucan | new | 6 | | | | | |
+| heron | new | 5 | | | | | |
+| dolphin / young | new | 5 / 5 | | | | | |
+| piranha | new | 6 | | | | | |
+| arapaima | new | 6 | | | | | |
+| tigerfish | new | 5 | | | | | |
+| carp | new | 6 | | | | | |
+| podocnemis | new | 5 | | | | | |
+| softshell | new | 6 | | | | | |
+| terrapin / young | new | 5 / 4 | | | | | |
+| lizard (Congo) | new | 5 | | | | | |
+| waterfall (new, bigger fall) | 5 | 3 | | | | | |
 | cliff | 4 | | | | | | |
-| wide river | (none) | 5 | | | | | |
+| wide river | (none) | 5 | 5 | | | | |
 
 (R1 = before commit 56a05b1, R2 = commit 56a05b1.)
 
