@@ -271,7 +271,9 @@ export class CreatureGfx {
               const rg = fam(g.y.add(abs(g.x).mul(0.22)), 0.023, w2.mul(1.7).add(w3.mul(0.5)), float(0.45)), lg = fam(g.z.mul(0.92).sub(g.y.mul(0.32)), 0.055, w1.mul(1.8).add(w3.mul(0.6)), float(0.26)), gr = n3(g.mul(9)).w;
               return mix(1, pl, net.mul(ring.mul(-0.5).add(1)).mul(dep.mul(0.35).add(0.2))).mul(mix(1, n1, net.mul(dep).mul(0.6))).mul(mix(1, n2, net.mul(dp2).mul(0.6))).mul(mix(1, rg, ring.mul(dep.mul(0.35).add(0.45)))).mul(mix(1, lg, long.mul(dp2.mul(0.75).add(0.2)))).add(gr.sub(0.5).mul(0.3).mul(s3)); };
             alb.assign(C); n.assign(select(dot(n0, V).lessThan(-0.15), n0.negate(), n0)); const g = bump(hide, 0.002, mix(0.3, 0.95, net)), cloud = n3(O.div(ds).mul(0.55)).w, spot = n3(O.div(ds).mul(1.9).add(0.2)).w, dust = smoothstep(0.46, 0.66, cloud.mul(0.6).add(spot.mul(0.4)));
-            alb.mulAssign(saturate(g).mul(0.6).add(0.44)).mulAssign(cloud.mul(0.6).add(0.7)); alb.assign(mix(alb, vec3(0.3, 0.245, 0.18).mul(saturate(g).mul(0.5).add(0.5)), dust.mul(0.3).mul(saturate(On.y.mul(0.6).add(0.7))))); rough.assign(0.78); wrap.assign(0.2); trans.assign(0); });
+            alb.mulAssign(saturate(g).mul(0.72).add(0.34)).mulAssign(cloud.mul(0.6).add(0.7)); alb.assign(mix(alb, vec3(0.3, 0.245, 0.18).mul(saturate(g).mul(0.5).add(0.5)), dust.mul(0.3).mul(saturate(On.y.mul(0.6).add(0.7)))));
+            // dried mud: crisp splashed patches that crack along the creases; none on wet dark skin and hardly any on calves
+            const crumb = n3(O.div(ds).mul(7).add(0.7)), mud = smoothstep(0.56, 0.63, cloud.mul(0.55).add(spot.mul(0.33)).add(crumb.w.mul(0.2)).add(On.y.mul(0.09)).sub(0.03)).mul(smoothstep(0.06, 0.115, C.y)).mul(smoothstep(0.4, 0.8, ds)).mul(smoothstep(0.1, 0.45, g).mul(0.75).add(0.25)).toVar(); alb.assign(mix(alb, mix(vec3(0.29, 0.215, 0.13), vec3(0.35, 0.29, 0.21), spot).mul(saturate(g).mul(0.4).add(0.6)), mud.mul(0.62))); rough.assign(0.78); wrap.assign(0.2); trans.assign(0); });
         });
         // ---- scales ----
         If(mt.equal(5), () => {
