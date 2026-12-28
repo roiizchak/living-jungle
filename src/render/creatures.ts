@@ -4,7 +4,7 @@ import { U, canopyAt, ign, motion, mrt, shade, skyColor, sunShadow, sunShadowV }
 import { Discard, If, Loop, atan, attribute, cos, cross, dot, dFdx, dFdy, float, floor, fract, fwidth, instanceIndex, int, uint, max, min, mix, mod, normalize, pow, reflect, refract, saturate, screenCoordinate, select, sin, smoothstep, sqrt, storage, tex3, unpackHalf2x16, unpackSnorm4x8, unpackUnorm4x8, varying, vec2, vec3, vec4, vertexIndex, Fn, sign, abs } from './tsl';
 import { bitcast } from './tsl';
 
-const MAXA = 220, MAXBONES = 220 * 46, MAXL = 4096, MAXD = 1200, MAXROOT = 4_200_000, STRAND = 130000, MAXINK = 3_000_000;
+const MAXA = 320, MAXBONES = 320 * 46, MAXL = 4096, MAXD = 1200, MAXROOT = 4_200_000, STRAND = 130000, MAXINK = 3_000_000;
 export interface Look { pattern: number; dark: number[]; seed: number; scale: number; wet: number; blood: number; furK: number; tint: number; /** Metres that the belly and ribs swell with a breath. */ breath?: number }
 
 /** Hash of a 3D cell, 0..1. */

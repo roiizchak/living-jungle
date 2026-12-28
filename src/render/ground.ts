@@ -104,6 +104,8 @@ export class GroundGfx {
       // Cliffs: large light and dark areas, dark water runs, moss where water stays.
       const cw = Wt.w.mul(select(side, 1, 0.25)), hx = select(an.x.greaterThan(an.z), q.y, q.x), run1 = texture(noiseTex, vec2(hx.div(9), P.y.div(130))).r, blot = texture(noiseTex, vec2(hx.div(26), P.y.div(15))).g, tuft = texture(noiseTex, vec2(hx.div(5), P.y.div(4))).b;
       const k = max(tot, 1e-4); col.divAssign(k); nr.divAssign(k); const hgt = acc.div(k);
+      // Grains and fibres that the 2 mm texels cannot hold, seen from close by.
+      const close = smoothstep(2.2, 0.5, dist).toVar(); If(close.greaterThan(0), () => { const g1 = texture(noiseTex, q.mul(2.9)), g2 = texture(noiseTex, q.mul(9.7)); col.mulAssign(mix(1, g1.g.mul(0.5).add(g2.r.mul(0.7)).add(0.4), close)); nr.assign(vec4(nr.xy.add(g1.rg.add(g2.gb).sub(1).mul(0.16).mul(close)), nr.zw)); });
       col.mulAssign(mix(0.72, 1.28, big.r).mul(mix(0.88, 1.12, det.g)));
       col.mulAssign(mix(1, mix(0.5, 1.35, smoothstep(0.25, 0.75, blot)).mul(mix(0.42, 1.05, smoothstep(0.34, 0.6, run1))), cw)); col.assign(mix(col, vec3(0.055, 0.085, 0.022).mul(mix(0.6, 1.5, det.b)), smoothstep(0.52, 0.72, blot.mul(0.45).add(tuft.mul(0.35)).add(n0.y.mul(0.35)).add(hgt.mul(0.12))).mul(cw).mul(0.85)));
       const slopeN = nr.xy.mul(2).sub(1).mul(1.25);
