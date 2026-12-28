@@ -221,7 +221,7 @@ export class Body {
       const x1 = Math.min(nx - 1, bx + BL), y1 = Math.min(ny - 1, by + BL), z1 = Math.min(nz - 1, bz + BL), cx = (X[bx] + X[x1]) / 2, cy = (Y[by] + Y[y1]) / 2, cz = (Z[bz] + Z[z1]) / 2, r = Math.hypot(X[x1] - cx, Y[y1] - cy, Z[z1] - cz);
       const near = P.filter((p) => { const d = Math.sqrt((p.c[0] - cx) ** 2 + (p.c[1] - cy) ** 2 + (p.c[2] - cz) ** 2) - p.R; return d < r + p.k + pad * tiny; });
       let flat = 0;
-      if (!near.some((p) => !p.cut)) flat = 1; else { const c = this.eval(near, cx, cy, cz); if (Math.abs(c) > r * 1.7 + (this.aoK < 1 ? pad * 0.6 : 0.03 * tiny)) flat = Math.sign(c); }
+      if (!near.some((p) => !p.cut)) flat = 1; else { const c = this.eval(near, cx, cy, cz); if (Math.abs(c) > r * 1.7 + (this.aoK < 1 ? pad * 0.6 : /* thin webs and rims: distances are only rough there */ (this.snug ? 0.16 : 0.03) * tiny)) flat = Math.sign(c); }
       if (!flat) act.push(bx, by, bz);
       for (let k = bz; k < Math.min(nz, bz + BL); k++) for (let j = by; j < Math.min(ny, by + BL); j++) for (let i = bx; i < Math.min(nx, bx + BL); i++) F[(k * ny + j) * nx + i] = flat || this.eval(near, X[i], Y[j], Z[k]);
     }
