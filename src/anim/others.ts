@@ -61,6 +61,19 @@ export class CrocAnim extends QuadAnim {
   protected extra(A: Act, _a: Act, _b: Body3, dt: number) { if (A.swim < 0.05) return; this.ph += dt * (1.6 + this.sp * 2.6); const k = A.swim * (0.05 + Math.min(0.2, this.sp * 0.13)); for (let i = 1; this.rig.has('tail' + i); i++) this.rig.fk('tail' + i, i < 4 ? -0.02 : 0, Math.sin(this.ph - i * 0.62) * k * (0.5 + i * 0.13), 0); }
 }
 
+/** Lizards: the long tail lies on the ground in a bow, trails after turns and swings against the steps in a run. */
+export class LizardAnim extends QuadAnim {
+  private k = 0; private yaw: number[] = [];
+  protected extra(A: Act, _a: Act, b: Body3, dt: number, g: GroundFn) {
+    const r = this.rig; let n = 1; while (r.has('tail' + (n + 1))) n++; this.k = damp(this.k, sat(b.speed / 0.4) * (1 - A.dead), 7, dt); const k = this.k, side = app(r.rot('hips'), [1, 0, 0]), sl = Math.hypot(...r.restOf('tail2').map((q, i) => q - r.restOf('tail1')[i])), old = this.yaw.length > 0; let el = Math.asin(clamp(-app(r.rot('hips'), [0, 0, 1])[1], -1, 1));
+    for (let i = 1; i < n; i++) {
+      const p = r.point(i === 1 ? 'hips' : 'tail' + (i - 1), r.restOf('tail' + i)), f = i / n, aim = b.yaw + (1 - k) * 0.6 * Math.sin(f * 4 - 0.3) * smooth(0, 0.3, f), was = this.yaw[i] ?? aim, y = (this.yaw[i] = old ? was + angDiff(was, aim) * (1 - Math.exp(-(15 - 9 * f) * dt)) : aim), a = y + k * (0.16 + 0.3 * f) * Math.sin(this.phase * 6.28318 - i * 0.62 + 2.6) + Math.PI;
+      const q: V3 = [p[0] + Math.sin(a) * sl, 0, p[2] + Math.cos(a) * sl], want = Math.asin(clamp((g(q[0], q[2]) + r.restOf('tail' + (i + 1))[1] + k * 0.35 * this.L * (1 - f) - p[1]) / sl, -0.75, 0.75)), up = Math.sin((el = clamp(want, el - 0.2, el + 0.2))), c = Math.cos(el), d: V3 = [Math.sin(a) * c, up, Math.cos(a) * c]; r.aim('tail' + i, 'tail' + (i + 1), p, d, side);
+    }
+    r.fk('tail' + n, 0, 0, 0);
+  }
+}
+
 /** Birds: every flight feather hangs on its own joint, folded as modelled or fanned out on a beating arm; perching legs, quick head turns. */
 export class BirdAnim {
   protected t: number; protected A = newAct(); private ph = 0; private last: V3 | null = null; private vy = 0; private bank = 0; private yaw0 = 0; protected gaze: [number, number] = [0, 0]; private want: [number, number] = [0, 0]; private next = 0; private blink = 1; private nb = 2; slide = 0; private pitch: number; private f: number; mouth: V3; private glide = 0;
@@ -142,7 +155,7 @@ export class SnakeAnim {
     this.cur = this.cur.length ? this.cur.map((c, i) => mixV(c, pts[i], 1 - Math.exp(-30 * dt))) : pts; const P = this.cur;
     this.names.forEach((n, i) => { const p = P[i], q = P[i + 1], dv: V3 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], m = Math.hypot(...dv) || 1; const ro = A.dead * 2.7 * smooth(0.1, 0.3, i / this.n), sd: V3 = nz([-dv[2] / m, 0, dv[0] / m]), fix: V3 = [Math.cos(b.yaw), 0, -Math.sin(b.yaw)], up = smooth(0, 0.35, A.hood) * smooth(0.34, 0.27, i / this.n), side: V3 = Math.hypot(dv[0], dv[2]) < 0.02 * m ? fix : up > 0 ? nz(mixV(sd, fix, up)) : sd; const w: V3 = nz([side[0] * Math.cos(ro), Math.sin(ro), side[2] * Math.cos(ro)]); if (this.names[i + 1]) r.aim(n, this.names[i + 1], p, dv, w); else r.set(n, mulT(frame(dv, w), REST2), p);
       // Hood: neck ribs spread sideways.
-      const f = i / this.n, h = A.hood * smooth(0.0, 0.04, f) * smooth(0.17, 0.07, f); if (h > 0.01) { const o = r.ix[n] * 9; for (const k of [0, 3, 6]) { r.R[o + k] *= 1 + 2.3 * h; r.R[o + k + 1] *= 1 - 0.5 * h; } } });
+      const f = i / this.n, h = A.hood * smooth(0.0, 0.04, f) * smooth(0.17, 0.07, f); if (h > 0.01) { const o = r.ix[n] * 9; for (const k of [0, 3, 6]) { r.R[o + k] *= 1 + 2.9 * h; r.R[o + k + 1] *= 1 - 0.5 * h; } } });
     const hp = P[0]; let gy = 0, gp = 0; if (act.look) { const dx = act.look[0] - hp[0], dz = act.look[2] - hp[2]; gy = clamp(angDiff(b.yaw, Math.atan2(dx, dz)), -1, 1); gp = clamp(-Math.atan2(act.look[1] - hp[1], Math.hypot(dx, dz)), -0.6, 0.6); } this.gaze = damp(this.gaze, gy, 4, dt); r.set('head', euler(gp * Math.max(A.hood, coil) - coil * 0.25 * (1 - A.hood) - this.jaw * 0.5, b.yaw + this.gaze, A.dead * 2.4), hp); r.fk('jaw', this.jaw * 1.1); for (const s of ['R', 'L']) { r.fk('eye' + s); r.fk('lid' + s); }
   }
 }
