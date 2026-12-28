@@ -31,7 +31,7 @@ interface Extra { /** Own bone weights, up to three. */ bw?: [number, number][];
 export interface Root { pos: V3; n: V3; d: V3; len: number; w: number; col: RGB; bones: number[]; wts: number[]; lift: number; curl: number; ext: number[] }
 /** A point of the furred skin: place, normal, lay of the hair, main bone. */
 export interface Spot { p: V3; n: V3; d: V3; bone: string }
-export interface Hair { /** Strands on the whole body at full detail. */ n: number; w: number; lift: number; curl?: number; /** How much thinner short hair is, 0..1. */ fine?: number; /** Size of the locks in metres and how strongly their tips draw together. */ clump?: [number, number]; }
+export interface Hair { /** Strands on the whole body at full detail. */ n: number; w: number; lift: number; curl?: number; /** How much thinner short hair is, 0..1. */ fine?: number; /** Size of the locks in metres and how strongly their tips draw together. */ clump?: [number, number]; /** Thin hair on bare skin too (buffalo). */ hide?: boolean }
 export interface Opt { k?: number; mat?: number; col?: RGB; fur?: number; flat?: number; cut?: boolean }
 
 export class Body {
@@ -253,7 +253,7 @@ export class Body {
     if (this.inks.length) this.packInks();
     if (H && !this.plume) {
       const cum: number[] = [], tri: number[] = []; let sum = 0;
-      for (let t = 0; t < index.length; t += 3) { const [a, b, c] = [index[t], index[t + 1], index[t + 2]]; if (![a, b, c].every((i) => data[i * BV + 10] === M.fur || (this.surf && data[i * BV + 10] === M.skin))) continue; const l = data[a * BV + 9]; if (l < 0.0006) continue; const p = P3(a, 0), n = P3(a, 3), x = cross(sub(P3(b, 0), p), sub(P3(c, 0), p)), k = this.thick(p, n, names[bones[a * 4]]); if (k <= 0) continue; sum += Math.hypot(...x) * k; cum.push(sum); tri.push(t); }
+      for (let t = 0; t < index.length; t += 3) { const [a, b, c] = [index[t], index[t + 1], index[t + 2]]; if (![a, b, c].every((i) => data[i * BV + 10] === M.fur || ((this.surf || H.hide) && data[i * BV + 10] === M.skin))) continue; const l = data[a * BV + 9]; if (l < 0.0006) continue; const p = P3(a, 0), n = P3(a, 3), x = cross(sub(P3(b, 0), p), sub(P3(c, 0), p)), k = this.thick(p, n, names[bones[a * 4]]); if (k <= 0) continue; sum += Math.hypot(...x) * k; cum.push(sum); tri.push(t); }
       for (let q = 0; q < H.n && sum > 0; q++) {
         const want = r() * sum; let lo = 0, hi = cum.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < want) lo = m + 1; else hi = m; } const t = tri[lo]; let u = r(), v = r(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const k = [1 - u - v, u, v], id = [index[t], index[t + 1], index[t + 2]], mx = (o: number): V3 => { let s: V3 = [0, 0, 0]; id.forEach((i, c) => (s = add(s, P3(i, o), k[c]))); return s; }, s1 = (o: number) => id.reduce((s, i, c) => s + data[i * BV + o] * k[c], 0);
         const p = mx(0), eyeD = Math.min(9, ...this.eyes.map((e) => Math.hypot(...sub(p, e.pos)) / e.r)); if (eyeD < this.bare[0]) continue; const n = norm(mx(3)), B = bw(id.map((i, c) => [i, k[c]])), bn = names[B.bones[0]], c: V3 = [...(id[0] >= pcol.length || pcol[id[0]] ? mx(6) : (this.tint ?? this.paint)(p, n, bn))], ao = s1(11), L = s1(9) * (0.72 + 0.5 * r()) * smooth(this.bare[1], this.bare[2], eyeD); if (this.inkMap) { const [dk, wm] = this.inkAt(add(p, norm(mx(12)), L * 0.35)), j = (r() - 0.5) * 2 * this.inkFuzz; if (dk > j) for (let a = 0; a < 3; a++) c[a] = this.inkCol[a]; else if (wm > j) { c[0] *= 0.87; c[1] *= 0.76; c[2] *= 0.68; } }
@@ -300,7 +300,7 @@ export class Body {
     }
     // Spread weights over the skin so limbs blend widely into the body.
     const nb: number[][] = Array.from({ length: n0 }, () => []); for (let t = 0; t < idx.length; t += 3) for (let a = 0; a < 3; a++) nb[idx[t + a]].push(idx[t + ((a + 1) % 3)]);
-    const rounds = Math.round(clamp((0.05 * (this.meta.size ?? 1)) / h, 1, 10)), used = [...new Set(P.flatMap((p) => p.loft?.bone ?? p.slab?.bones.map((b) => b[0]) ?? [p.bone]))]; /* a bird has a hundred joints, but few carry skin */ let A = W, B = new Float32Array(W.length);
+    const rounds = Math.round(clamp((0.05 * (this.meta.size ?? 1)) / h, 1, 10)), used = [...new Set([...P.flatMap((p) => p.loft?.bone ?? p.slab?.bones.map((b) => b[0]) ?? [p.bone]), ...(this.hinge ? [this.id('head'), this.id('jaw')] : [])])]; /* a bird has a hundred joints, but few carry skin */ let A = W, B = new Float32Array(W.length);
     for (let r = 0; r < rounds; r++) { for (let i = 0; i < n0; i++) { const q = nb[i], f = 1 / (q.length + 1); for (const b of used) { let s = A[i * NB + b]; for (const m of q) s += A[m * NB + b]; B[i * NB + b] = s * f; } } [A, B] = [B, A]; }
     if (this.hinge) { const hd = this.id('head'), jw = this.id('jaw'); for (let i = 0; i < n0; i++) { const h = this.hinge([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]); if (h === null) continue; const s = A[i * NB + hd] + A[i * NB + jw]; A[i * NB + jw] = s * h; A[i * NB + hd] = s * (1 - h); }
       // Triangles across the lips stay with the upper lip on copies of their lower corners: shut without a gap, open without a stretched skin.
@@ -313,7 +313,7 @@ export class Body {
       const p: V3 = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], n: V3 = [nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]], bn = names[top[0]?.[1] ?? 0], c = pcol[i] ?? this.paint(p, n, bn);
       let f: V3 = [0, 0, 0]; const cb = this.comb(p, n, bn); if (cb) f = cb; else for (const [w, b] of top) f = add(f, flow[b], w / s); f = norm(sub(f, [n[0] * dot(f, n), n[1] * dot(f, n), n[2] * dot(f, n)]));
       if (this.surf && !pcol[i]) mat[i] = this.surf(p, n, bn) ?? mat[i];
-      data.set([...p, ...n, ...c, mat[i] === M.fur || (this.surf && mat[i] === M.skin) ? fur[i] * this.coat(p, n, bn) * this.furLen : 0, mat[i], ao[i], ...f, ...this.mark(p, n, bn)], i * BV);
+      data.set([...p, ...n, ...c, mat[i] === M.fur || (this.surf && mat[i] === M.skin) || (mat[i] === M.skin && this.hair?.hide) ? fur[i] * this.coat(p, n, bn) * this.furLen : 0, mat[i], ao[i], ...f, ...this.mark(p, n, bn)], i * BV);
     }
     let fa: V3 | undefined, fi = 0; const follow = (at: V3) => { if (at !== fa) { fa = at; let m = 1e9; for (let i = 0; i < n0; i++) { const d = (pos[i * 3] - at[0]) ** 2 + (pos[i * 3 + 1] - at[1]) ** 2 + (pos[i * 3 + 2] - at[2]) ** 2; if (d < m) { m = d; fi = i; } } } return fi; };
     this.ex.forEach((e, k) => { const i = n0 + k; if (e.at) { const q = follow(e.at) * 4; bones.copyWithin(i * 4, q, q + 4); wts.copyWithin(i * 4, q, q + 4); } else if (e.bw) { let left = 255; for (let c = e.bw.length - 1; c >= 0; c--) { const q = c ? Math.min(left, Math.round(e.bw[c][1] * 255)) : left; bones[i * 4 + c] = e.bw[c][0]; wts[i * 4 + c] = q; left -= q; } } else { bones[i * 4] = e.bone; wts[i * 4] = 255; } e.more?.forEach(([o, w], q) => { bones[i * 4 + 1 + q] = o; wts[i * 4 + 1 + q] = Math.round(w * 255); wts[i * 4] -= wts[i * 4 + 1 + q]; }); data.set([...e.pos, ...e.n, ...e.col, e.fur, e.mat, e.ao, ...(e.d ?? [0, 0, 0]), ...(e.ext ?? [0, 0, 0, 1])], i * BV); });

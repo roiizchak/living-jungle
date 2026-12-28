@@ -71,9 +71,9 @@ Butterflies and fish are only decoration today and are not counted.
 
 | Body | Before | R1 | R2 | R3 | R4 | R5 | R6 |
 |---|---|---|---|---|---|---|---|
-| jaguar / young | 4 / 4 | 4 | 5 | 5 / 4 | | | |
-| leopard / young | 4 / 3 | 5 / 4 | | | | | |
-| tiger / young | 4 / 3 | 5 / 4 | | | | | |
+| jaguar / young | 4 / 4 | 4 | 5 | 5 / 4 | 5 / 4 | | |
+| leopard / young | 4 / 3 | 5 / 4 | 5 / 4 | | | | |
+| tiger / young | 4 / 3 | 5 / 4 | 5 / 4 | | | | |
 | deer / young | 5 / 4 | 6 / 4 | | | | | |
 | tapir / young | 5 / 4 | 6 / 6 | | | | | |
 | gorilla / young | 5 / 5 | 6 / 5 | | | | | |
@@ -93,6 +93,8 @@ Butterflies and fish are only decoration today and are not counted.
 | bear / young | 4 / 5 | 5 / 4 | | | | | |
 | capybara / young | 5 / 4 | 6 / 5 | | | | | |
 | elephant / young | 3 / 3 | 5 / 5 | | | | | |
+| giant otter / young | new | 5 / 4 | | | | | |
+| hairy-nosed otter / young | new | 5 / 4 | | | | | |
 | toucan | new | 6 | | | | | |
 | heron | new | 5 | | | | | |
 | dolphin / young | new | 5 / 5 | | | | | |

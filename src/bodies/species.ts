@@ -9,8 +9,9 @@ import { BIRDS } from './birds';
 import { PRIMATES } from './primates';
 import { SWIM } from './swim';
 import { OTTERS } from './otters';
+import { HEAVY } from './heavy';
 import type { GaitCfg } from '../anim/rig';
 
 export interface Def { build(young: boolean): Body; gait: GaitCfg; /** Coat pattern drawn by the shader. */ pattern: number; /** Pattern colour. */ dark: RGB; rough?: number }
 export const DEFS: Record<string, Def> = {};
-Object.assign(DEFS, SPECIAL, CATS, HOOFED, COLD, FURRY, GIANT, BIRDS, PRIMATES, SWIM, OTTERS);
+Object.assign(DEFS, SPECIAL, CATS, HOOFED, COLD, FURRY, GIANT, BIRDS, PRIMATES, SWIM, OTTERS, HEAVY);
