@@ -11,8 +11,8 @@ export const lay = (g: V3, n: V3): V3 => norm(add(g, n, -dot(g, n)));
 /** Smooth curve through points, t = 0..1. */
 export const curve = (P: V3[], t: number): V3 => { const n = P.length - 1, i = Math.min(n - 1, Math.floor(t * n)), f = t * n - i, a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(n, i + 2)]; return [0, 1, 2].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f * f * f)) as V3; };
 /** Ear rolled like a leaf round a curved midrib: a closed tube at the root, open further up. face = where it opens to, w = half width, wid = outline, roll = half angle of the roll. */
-export function leaf(b: Body, bone: string, rib: V3[], face: V3, w: number, wid: (t: number) => number, roll: (t: number) => number, o: { out: RGB; inn: RGB; rim: RGB; fur: number; edge?: number; thick?: number; /** Hair on the inside too. */ hairy?: boolean }) {
-  b.cone(bone, rib[0], curve(rib, 0.2), w * 0.62, w * 0.34, { k: w * 0.6 }); // flesh at the root: the shell grows out of the head
+export function leaf(b: Body, bone: string, rib: V3[], face: V3, w: number, wid: (t: number) => number, roll: (t: number) => number, o: { out: RGB; inn: RGB; rim: RGB; fur: number; edge?: number; thick?: number; /** Hair on the inside too. */ hairy?: boolean; /** Size of the fleshy root. */ root?: number }) {
+  b.cone(bone, rib[0], curve(rib, 0.2), w * (o.root ?? 0.62), w * 0.34, { k: w * 0.6 }); // flesh at the root: the shell grows out of the head
   const T = 22, U = 18, id = b.id(bone), e0 = o.edge ?? 0.8, L = rib.slice(1).reduce((s, p, i) => s + Math.hypot(...sub(p, rib[i])), 0);
   const F = Array.from({ length: T + 1 }, (_, k) => { const t = k / T, a = norm(sub(curve(rib, Math.min(1, t + 0.02)), curve(rib, Math.max(0, t - 0.02)))), f = lay(face, a); return { c: curve(rib, t), a, f, s: cross(a, f) }; });
   const at = (k: number, i: number): V3 => { const t = k / T, q = F[k], g = roll(t), W = w * wid(t), R = W / g, th = ((i / U) * 2 - 1) * g; return add(add(q.c, q.s, R * Math.sin(th)), q.f, R * (1 - Math.cos(th))); };
