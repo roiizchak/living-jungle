@@ -3,7 +3,7 @@ import { BV, RW, type BodyMesh } from '../bodies/sdf';
 import { U, canopyAt, ign, motion, mrt, shade, skyColor, sunShadow, sunShadowV } from './core';
 import { Discard, If, atan, attribute, cos, cross, dot, float, floor, fract, instanceIndex, int, max, min, mix, mod, normalize, pow, reflect, refract, saturate, screenCoordinate, select, sin, smoothstep, sqrt, storage, tex3, unpackHalf2x16, unpackSnorm4x8, unpackUnorm4x8, varying, vec2, vec3, vec4, vertexIndex, Fn, sign, abs } from './tsl';
 import { bitcast, dFdx, dFdy } from './tsl';
-import { finSkin, fishEye, swimSkin } from './swimskin';
+import { finSkin, fishEye, swimSkin, waterLight } from './swimskin';
 
 const MAXA = 220, MAXBONES = 220 * 46, MAXL = 4096, MAXD = 1200, MAXROOT = 4_200_000, STRAND = 130000;
 export interface Look { pattern: number; dark: number[]; seed: number; scale: number; wet: number; blood: number; furK: number; tint: number; /** Metres that the belly and ribs swell with a breath. */ breath?: number }
@@ -252,7 +252,7 @@ export class CreatureGfx {
         // ---- scales ----
         If(mt.equal(5), () => {
           rough.assign(0.36); f0.assign(0.045);
-          If(swims, () => { swimSkin(kit, swimAt); wet.assign(wet.mul(0.25)); }).ElseIf(pat.greaterThan(5.5).and(pat.lessThan(7.5)), () => { snakeSkin(alb, n, P, q, A1.w, On, E, pat, A1.xyz, seed, near, ao, rough, coat); }).Else(() => { crocSkin(alb, n, P, q, A1.w, E, A1.xyz, seed, near, ao, rough, coat); });
+          If(swims, () => { swimSkin(kit, swimAt); alb.mulAssign(waterLight(P, n0, wet)); wet.assign(wet.mul(0.25)); }).ElseIf(pat.greaterThan(5.5).and(pat.lessThan(7.5)), () => { snakeSkin(alb, n, P, q, A1.w, On, E, pat, A1.xyz, seed, near, ao, rough, coat); }).Else(() => { crocSkin(alb, n, P, q, A1.w, E, A1.xyz, seed, near, ao, rough, coat); });
         });
         If(mt.equal(2), () => { const h = bump((p: any) => n3(p.mul(vec3(3, 0.7, 3))).w.add(n3(p.mul(vec3(9, 1.2, 9))).y.mul(0.2)), 0.001, near.mul(0.5)); rough.assign(0.4); alb.mulAssign(h.mul(0.5).add(0.72)); });
         If(mt.equal(4), () => { rough.assign(0.22); wrap.assign(0.4); trans.assign(alb.mul(0.4)); coat.assign(0.6); alb.mulAssign(n3(O.mul(2.5)).w.mul(0.5).add(0.75)); });
