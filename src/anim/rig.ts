@@ -69,7 +69,7 @@ export interface Body3 { x: number; y: number; z: number; yaw: number; speed: nu
 export type GroundFn = (x: number, z: number) => number;
 
 export interface Leg { names: [string, string, string, string]; scap: string | null; front: boolean; s: number; off: V3; hip: V3; l1: number; l2: number; foot: V3; from: V3; plant: V3; swing: number; stance: boolean; step: number; tilt: number; ts: number; phase: number; bend: { b: V3 | null } }
-export interface GaitCfg { /** Standing feet are not side by side: shift along the body of left hind, right hind, left fore, right fore, in leg lengths. */ stand?: [number, number, number, number]; walkOnly?: boolean; bounce?: number; stride?: number; sprawl?: number; spine?: number; kneeOut?: number; tail?: { up: number; sway: number; droop: number; stiff?: number }; plant?: number; knuckle?: boolean; hop?: number; hands?: boolean }
+export interface GaitCfg { /** Walking cats carry the head lower than standing ones: extra bend of the neck. */ prowl?: number; /** Standing feet are not side by side: shift along the body of left hind, right hind, left fore, right fore, in leg lengths. */ stand?: [number, number, number, number]; walkOnly?: boolean; bounce?: number; stride?: number; sprawl?: number; spine?: number; kneeOut?: number; tail?: { up: number; sway: number; droop: number; stiff?: number }; plant?: number; knuckle?: boolean; hop?: number; hands?: boolean }
 
 export const damp = (a: number, b: number, k: number, dt: number) => lerp(a, b, 1 - Math.exp(-k * dt));
 
@@ -175,7 +175,7 @@ export class QuadAnim {
     if (lk && A.dead < 0.3) { const h = rig.point('chest', rig.restOf('head')), dx = lk[0] - h[0], dz = lk[2] - h[2], dl = Math.hypot(dx, dz) || 1; gyw = clamp(angDiff(b.yaw, Math.atan2(dx, dz)), -1.45, 1.45); gpt = clamp(-Math.atan2(lk[1] - h[1], dl), -0.8, 0.8); }
     this.gaze[0] = damp(this.gaze[0], gyw * (1 - A.headDown * 0.8) + A.groom * 1.9, 4.5, dt); this.gaze[1] = damp(this.gaze[1], gpt * (1 - A.headDown) - pitch * (1 - A.headDown) * 0.75, 4.5, dt);
     const gq = this.gaze, swg = Math.sin(th2 * (this.g[2] > 0.5 ? 1 : 2) + 0.5) * 0.035 * k2, shk = A.shake * Math.sin(this.t * 34) * 0.4;
-    const neck = (d: number) => { const nd = d + A.lie * 0.1 + A.crouch * 0.28 - A.rear * 0.25; rig.fk('neck1', nd * 0.5 + gq[1] * 0.25 + swg + A.dead * 0.1, gq[0] * 0.28, 0); rig.fk('neck2', nd * 0.4 + gq[1] * 0.3 - swg, gq[0] * 0.3, shk * 0.4); rig.fk('head', -nd * (0.24 + 0.2 * A.crouch) + gq[1] * 0.45 - swg * 0.5 - A.call * 0.45 + A.groom * 0.6, gq[0] * 0.42, shk + A.groom * 0.4); };
+    const neck = (d: number) => { const nd = d + (c.prowl ?? 0) * k2 * (1 - down) + A.lie * 0.1 + A.crouch * 0.28 - A.rear * 0.25; rig.fk('neck1', nd * 0.5 + gq[1] * 0.25 + swg + A.dead * 0.1, gq[0] * 0.28, 0); rig.fk('neck2', nd * 0.4 + gq[1] * 0.3 - swg, gq[0] * 0.3, shk * 0.4); rig.fk('head', -nd * (0.24 + 0.2 * A.crouch) + gq[1] * 0.45 - swg * 0.5 - A.call * 0.45 + A.groom * 0.6, gq[0] * 0.42, shk + A.groom * 0.4); };
     // Lower the mouth to the ground by bisection when grazing, drinking or sleeping.
     const down = Math.max(A.headDown, A.sleep * A.lie);
     if (down > 0.02) { let lo = 0, hi = 2.6; for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2; neck(m); const q = rig.point('head', this.mouth); if (q[1] > ground(q[0], q[2]) + 0.02 * L) lo = m; else hi = m; } this.neckDown = damp(this.neckDown, (lo + hi) / 2, 9, dt); neck(this.neckDown * down); } else { this.neckDown = 0; neck(0); }

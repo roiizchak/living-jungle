@@ -155,19 +155,19 @@ export class Body {
       }
       const at = (k: number, i: number) => P[clamp(k, 0, T) * (U + 1) + clamp(i, 0, U)];
       for (let k = 0; k <= T; k++) for (let i = 0; i <= U; i++) {
-        const t = k / T, au = Math.abs((i / U) * 2 - 1); let n = norm(cross(sub(at(k + 1, i), at(k - 1, i)), sub(at(k, i + 1), at(k, i - 1)))); if (dot(n, f) * side < 0) n = [-n[0], -n[1], -n[2]];
+        const t = k / T, au = Math.abs((i / U) * 2 - 1); let n = norm(cross(sub(at(k + 1, i), at(k - 1, i)), sub(at(k, i + 1), at(k, i - 1)))); if (dot(n, f) * side < 0) n = [-n[0], -n[1], -n[2]]; if (side > 0 && o.inside) n = norm(add(add(f, n, 0.5), [0, 1, 0], 0.5)); /* light falls through the thin ear */
         const edge = Math.max(smooth(0.72, 0.98, au), smooth(0.86, 0.99, t)); let c = side > 0 ? mixV(inn, o.edge ?? out, edge) : out; if (tip) c = mixV(c, tip, smooth(0.66, 0.84, t)); if (side < 0 && o.spot) c = mixV(c, o.spot, smooth(0.5, 0.36, Math.hypot(au, (t - 0.55) * 2)));
-        this.vert(at(k, i), n, c, side > 0 && edge < 0.3 && !o.inside ? M.skin : om, b, side > 0 && o.inside && edge < 0.3 ? o.inside * (0.35 + 0.65 * au) * (1 - 0.6 * t) : fl * (side > 0 ? 0.8 : 1) * (om === M.fur ? 1 : 0), side > 0 ? lerp(o.inside ? 0.7 : 0.3, 0.95, Math.max(t, au)) : 0.95, a, [-1, 0, 0, 1]);
+        this.vert(at(k, i), n, c, side > 0 && edge < 0.3 && !o.inside ? M.skin : om, b, side > 0 && o.inside && edge < 0.3 ? o.inside * (0.35 + 0.65 * au) * (1 - 0.6 * t) : fl * (side > 0 ? 0.8 : 1) * (om === M.fur ? 1 : 0), side > 0 ? lerp(o.inside ? 1 : 0.3, 0.95, Math.max(t, au)) : 0.95, a, [-1, 0, 0, 1]);
       }
       for (let k = 0; k < T; k++) for (let i = 0; i < U; i++) { const q = s0 + k * (U + 1) + i; this.exI.push(q, q + 1, q + U + 1, q + 1, q + U + 2, q + U + 1); }
     }
   }
   /** Eyeball at skin depth between two almond-shaped lids; the upper one moves. open = how far the lids stand open (radians up, down); iris = its share of the ball; tilt turns the slit of the eye. */
-  eye(S: 'R' | 'L', dir: V3, r: number, iris: RGB, slit: number, lidCol: RGB, open: number | [number, number] = 0.5, irisR = 0.66, tilt = 0, rim: RGB = [0.02, 0.014, 0.012], wide = 1.2, round = 1.5, furred?: { col: (p: V3) => RGB; len: number; rim: number; /** Where the iris points, if not to the middle of the lids. */ gaze?: V3 }) {
+  eye(S: 'R' | 'L', dir: V3, r: number, iris: RGB, slit: number, lidCol: RGB, open: number | [number, number] = 0.5, irisR = 0.66, tilt = 0, rim: RGB = [0.02, 0.014, 0.012], wide = 1.2, round = 1.5, furred?: { col: (p: V3) => RGB; len: number; rim: number; /** Where the iris points, if not to the middle of the lids. */ gaze?: V3; /** Shows a bright window of sky on the wet ball. */ gloss?: boolean }) {
     const c = this.at('eye' + S), d = norm(dir), x0 = norm(cross([0, 1, 0], d)), y0 = cross(d, x0), sg = S === 'R' ? 1 : -1, ct = Math.cos(tilt * sg), st = Math.sin(tilt * sg), x = norm(add([x0[0] * ct, x0[1] * ct, x0[2] * ct], y0, st)), y = cross(d, x), eb = this.id('eye' + S), lb = this.id('lid' + S), hb = this.joints[eb].parent, [ou, ol] = Array.isArray(open) ? open : [open, open * 0.85];
     const N = 22, K = 14, s0 = this.ex.length;
     const g = furred?.gaze ? norm(furred.gaze) : d, gx = furred?.gaze ? norm(cross(y, g)) : x, gy = furred?.gaze ? cross(g, gx) : y;
-    for (let k = 0; k <= K; k++) for (let i = 0; i <= N; i++) { const ph = (k / K) * 1.95, th = (i / N) * 6.28318, n = add(add([g[0] * Math.cos(ph), g[1] * Math.cos(ph), g[2] * Math.cos(ph)], gx, Math.sin(ph) * Math.cos(th)), gy, Math.sin(ph) * Math.sin(th)); this.vert(add(c, n, r), n, iris, M.eye + slit * 0.4, eb, ph, irisR, g); }
+    for (let k = 0; k <= K; k++) for (let i = 0; i <= N; i++) { const ph = (k / K) * 1.95, th = (i / N) * 6.28318, n = add(add([g[0] * Math.cos(ph), g[1] * Math.cos(ph), g[2] * Math.cos(ph)], gx, Math.sin(ph) * Math.cos(th)), gy, Math.sin(ph) * Math.sin(th)); this.vert(add(c, n, r), n, iris, M.eye + slit * 0.4, eb, ph, irisR + (furred?.gloss ? 2 : 0), g); }
     for (let k = 0; k < K; k++) for (let i = 0; i < N; i++) { const a = s0 + k * (N + 1) + i; this.exI.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); }
     const lid = (sign: number, bone: number, om: number) => {
       const s1 = this.ex.length, P = 18, ROWS: [number, number, number][] = furred ? [[0, 1.0, 1], [0, 1.05, 1], [furred.rim, 1.08, 1], [furred.rim + 0.02, 1.08, 0], [furred.rim + 0.16, 1.1, 0], [0.55, 1.08, 0], [0.85, 1.0, 0], [1.2, 0.9, 0]] : [[0, 1.0, 1], [0.0, 1.05, 1], [0.08, 1.08, 0.4], [0.24, 1.09, 0], [0.5, 1.06, 0], [0.85, 0.98, 0], [1.2, 0.86, 0], [1.6, 0.8, 0]];
