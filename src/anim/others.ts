@@ -63,10 +63,10 @@ export class CrocAnim extends QuadAnim {
 export class LizardAnim extends QuadAnim {
   private k = 0; private yaw: number[] = [];
   protected extra(A: Act, _a: Act, b: Body3, dt: number, g: GroundFn) {
-    const r = this.rig; let n = 1; while (r.has('tail' + (n + 1))) n++; this.k = damp(this.k, sat(b.speed / 0.4) * (1 - A.dead), 7, dt); const k = this.k, side = app(r.rot('hips'), [1, 0, 0]), sl = Math.hypot(...r.restOf('tail2').map((q, i) => q - r.restOf('tail1')[i])), old = this.yaw.length > 0;
+    const r = this.rig; let n = 1; while (r.has('tail' + (n + 1))) n++; this.k = damp(this.k, sat(b.speed / 0.4) * (1 - A.dead), 7, dt); const k = this.k, side = app(r.rot('hips'), [1, 0, 0]), sl = Math.hypot(...r.restOf('tail2').map((q, i) => q - r.restOf('tail1')[i])), old = this.yaw.length > 0; let el = Math.asin(clamp(-app(r.rot('hips'), [0, 0, 1])[1], -1, 1));
     for (let i = 1; i < n; i++) {
-      const p = r.point(i === 1 ? 'hips' : 'tail' + (i - 1), r.restOf('tail' + i)), f = i / n, aim = b.yaw + (1 - k) * 0.95 * Math.sin(f * 4.6 - 0.35) * smooth(0, 0.3, f), was = this.yaw[i] ?? aim, y = (this.yaw[i] = old ? was + angDiff(was, aim) * (1 - Math.exp(-(15 - 9 * f) * dt)) : aim), a = y + k * (0.16 + 0.3 * f) * Math.sin(this.phase * 6.28318 - i * 0.62 + 2.6) + Math.PI;
-      const q: V3 = [p[0] + Math.sin(a) * sl, 0, p[2] + Math.cos(a) * sl], up = clamp((g(q[0], q[2]) + r.restOf('tail' + (i + 1))[1] + k * 0.35 * this.L * (1 - f) - p[1]) / sl, -0.75, 0.75), c = Math.sqrt(1 - up * up), d: V3 = [Math.sin(a) * c, up, Math.cos(a) * c]; r.aim('tail' + i, 'tail' + (i + 1), p, d, side);
+      const p = r.point(i === 1 ? 'hips' : 'tail' + (i - 1), r.restOf('tail' + i)), f = i / n, aim = b.yaw + (1 - k) * 0.6 * Math.sin(f * 4 - 0.3) * smooth(0, 0.3, f), was = this.yaw[i] ?? aim, y = (this.yaw[i] = old ? was + angDiff(was, aim) * (1 - Math.exp(-(15 - 9 * f) * dt)) : aim), a = y + k * (0.16 + 0.3 * f) * Math.sin(this.phase * 6.28318 - i * 0.62 + 2.6) + Math.PI;
+      const q: V3 = [p[0] + Math.sin(a) * sl, 0, p[2] + Math.cos(a) * sl], want = Math.asin(clamp((g(q[0], q[2]) + r.restOf('tail' + (i + 1))[1] + k * 0.35 * this.L * (1 - f) - p[1]) / sl, -0.75, 0.75)), up = Math.sin((el = clamp(want, el - 0.2, el + 0.2))), c = Math.cos(el), d: V3 = [Math.sin(a) * c, up, Math.cos(a) * c]; r.aim('tail' + i, 'tail' + (i + 1), p, d, side);
     }
     r.fk('tail' + n, 0, 0, 0);
   }
