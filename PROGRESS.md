@@ -46,6 +46,15 @@ Current stage: **build 2 (`JUNGLE_PROMPT_2.md`), before Part 1** (2026-12-27). T
 
 Butterflies and fish are only decoration today and are not counted.
 
+**Small life** (`src/sim/small.ts` where, when and how it moves; `src/render/small.ts` drawing; `J.small`, `J.smallGfx`, `J.noSmall = true` switches it off for A/B):
+- Places are pure functions of (seed, cell): 16 m cells hold dragonfly waters, butterflies, drinking places and gnats; each 64 m chunk has at most one ant trail; each 64 m cell with an opening has one way for a bat flock. Movement is seeded state, run once per frame.
+- `J.small.near(x, z, r, hour, rain)` counts what can be seen, `census` the same by kind. Within 12 m at 10:00 (120 points per region): median 13 to 14, never 0. A trail within 40 m of 72 % (Amazon), 90 % (Congo), 88 % (Asia) of places.
+- No popping: size only falls to 0 with distance, in a hole or inside a crown (`tests/small.test.ts` checks every frame through dusk and rain).
+- Ant trails are found in the workers (2 to 20 ms, too long for a frame). `buildUnder` keeps plants off trails and drinking places with `clearTrail`. Feet stand still because the step depends on the way walked, not on time.
+- The butterflies in `extras.ts` are retired with `extras.zoom = 0` (delete `butterflyMat` and `wingGeo` when nobody else works there).
+- Found: a small moving speck that is blended has no motion of its own and disappears in the temporal upscale; draw it solid with motion. `Math.hypot` is slow in hot loops.
+- Cost (production build, other programs running): main thread 0.2 to 0.28 ms by day, 0.36 ms at dusk with 440 bats; GPU difference below the noise.
+
 **Known before the start:** 25 of the 30 falls within 1500 m are exactly 21 m high. What makes the bodies look like toys (own view): torso and head are blended balls without a real outline; eyes are balls with a ring; fur is a blurry shell with square noise; bare skin has a net of cracks; feathers are cells, not rows; hog tail and ear tufts float free.
 
 **The body method** (proved on the cats, hog, cobra and frogs; `src/bodies/`):
