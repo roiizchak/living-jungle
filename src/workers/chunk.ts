@@ -64,7 +64,7 @@ function fallSheet(w: World, f: Waterfall): Waterfall {
     for (let j = 0; j < FALL_R; j++) {
       const over = j >= FALL_J, tau = over ? ((j - FALL_J) / (FALL_R - 1 - FALL_J)) * T : (j - FALL_J) * 0.24; let a = tau * v0 + push, x = px + dx * a, z = pz + dz * a, y = y0 + 0.05 - (over ? 4.905 * tau * tau : 0);
       if (over) for (let n = 0; n < 30 && y > pool + 0.3 && w.groundHeight(x, z) > y - 0.15; n++) { a += 0.15; push += 0.15; x = px + dx * a; z = pz + dz * a; }
-      else { w.sample(x, z, g); y = Math.max(y, g.shore < 0.6 ? Math.min(g.water, y0 + 1) + 0.02 : y); }
+      else { w.sample(x, z, g); y = Math.max(y, g.shore < 0.6 ? Math.min(g.water, y0 + 1) + 0.05 : y); }
       const o = (j * FALL_C + i) * FALL_V; S[o] = x - f.x; S[o + 1] = y; S[o + 2] = z - f.z; S[o + 3] = s - all / 2; S[o + 4] = tau; S[o + 5] = edge; S[o + 6] = dx; S[o + 7] = dz;
       if (j === FALL_R - 1) { ix += (x - f.x) / FALL_C; iz += (z - f.z) / FALL_C; }
     }

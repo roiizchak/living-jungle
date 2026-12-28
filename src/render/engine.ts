@@ -14,7 +14,7 @@ import { Stream } from './stream';
 import { VegGfx } from './veg';
 
 /** Rivers of [Amazon, Congo, Asia]: clay, dark tea, green-brown. */
-const WATER_ALB = [[0.115, 0.077, 0.037], [0.026, 0.0145, 0.006], [0.062, 0.062, 0.027]], WATER_ABS = [[1.0, 1.35, 2.1], [0.75, 1.5, 2.8], [1.0, 0.95, 1.6]];
+const WATER_ALB = [[0.115, 0.077, 0.037], [0.026, 0.0145, 0.006], [0.046, 0.057, 0.027]], WATER_ABS = [[1.0, 1.35, 2.1], [0.75, 1.5, 2.8], [1.0, 0.95, 1.6]];
 export interface View { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; fov: number }
 
 export async function makeRenderer(canvas: HTMLCanvasElement) {

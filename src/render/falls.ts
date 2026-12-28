@@ -24,9 +24,9 @@ export class FallsGfx {
     add(g, this.sheet(), LAYERS, 12); add(quad, this.bits(), NF * BITS, 13); add(quad, this.mist(), NF * PUFFS, 14);
   }
   /** Colour is blended, its alpha keeps what shines through (the sky needs it). Where the water is thick its own motion replaces the one behind, or the temporal filter would smear it. */
-  private mat(name: string, on: any, pos: any, was: any, frag: (P: any) => any, solid = 2) {
+  private mat(name: string, on: any, pos: any, was: any, frag: (P: any) => any, solid = 2, lift: any = 1) {
     const m = new THREE.NodeMaterial(); m.name = name; m.side = THREE.DoubleSide; m.transparent = true; m.depthWrite = false; m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
-    m.vertexNode = select(on, U.jvp.mul(vec4(pos, 1)), vec4(0, 0, -1, 1)); const P = varying(pos), now = varying(U.vp.mul(vec4(pos, 1))), prev = varying(U.pvp.mul(vec4(was, 1)));
+    m.vertexNode = select(on, U.jvp.mul(vec4(pos, 1)).mul(vec4(1, 1, lift, 1)), vec4(0, 0, -1, 1)); const P = varying(pos), now = varying(U.vp.mul(vec4(pos, 1))), prev = varying(U.pvp.mul(vec4(was, 1)));
     m.fragmentNode = mrt(() => { const zb = float(NEAR).div(max(texture(this.depth, screenCoordinate.xy.div(U.res)).level(0).r, 1e-6)), c = frag({ P, gap: zb.sub(now.w) }).toVar(); Discard(c.a.lessThan(0.004)); return [c, vec4(motion(now, prev), 0, select(c.a.greaterThan(solid), 1, 0)), vec4(0, 0, 0, 0)]; });
     return m;
   }
@@ -46,20 +46,20 @@ export class FallsGfx {
       const big = texture(noiseTex, vec2(x.mul(0.085).add(sd), born.mul(0.2))).r, strand = texture(noiseTex, vec2(x.mul(0.31).add(sd), born.mul(0.34))).g;
       const k = 1.9, ph = U.time.mul(k).add(rnd(floor(L)).mul(0.5)), pa = fract(ph), pb = fract(ph.add(0.5)), ca = floor(ph), cb = floor(ph.add(0.5)), w = pa.sub(0.5).abs().mul(2);
       const tear = (sx: number, sy: number, up: number) => { const at = (h: any, c: any) => texture(noiseTex, vec2(x.div(sx).add(c.mul(0.37)).add(sd), drop.sub(up).sub(v.mul(h.sub(0.5).div(k))).div(sy).add(c.mul(0.61)))); return mix(at(pa, ca), at(pb, cb.add(0.3)), w); };
-      const c1 = tear(2.7, 7.5, 0), c2 = tear(0.95, 3.1, 0), c1u = tear(2.7, 7.5, 0.35), fast = smoothstep(0.12, 0.6, tau);
-      const early = texture(noiseTex, vec2(x.mul(0.9).sub(sd), born.mul(0.75))), clump = mix(early.b.mul(0.6).add(early.r.mul(0.4)), c1.r.mul(0.58).add(c2.g.mul(0.42)), fast), d = big.mul(0.3).add(strand.mul(0.22)).add(clump.mul(0.48));
+      const c1 = tear(2.7, 7.5, 0), c2 = tear(0.95, 3.1, 0), c1u = tear(2.7, 7.5, 0.35), c3 = tear(0.37, 1.5, 0), fast = smoothstep(0.12, 0.6, tau);
+      const early = texture(noiseTex, vec2(x.mul(0.9).sub(sd), born.mul(0.75))), clump = mix(early.b.mul(0.6).add(early.r.mul(0.4)), c1.r.mul(0.5).add(c2.g.mul(0.3)).add(c3.b.mul(0.2)), fast), d = big.mul(0.3).add(strand.mul(0.22)).add(clump.mul(0.48));
       // Holes open with the time of fall; broad falls carry more water and stay closed longer.
-      const full = smoothstep(2, 12, S.z), th = mix(mix(0.3, 0.2, full), mix(0.5, 0.385, full), smoothstep(0.1, 1, fall)).add(S.y.mul(0.075)), body = smoothstep(th, th.add(mix(0.22, 0.11, fast)), d);
-      const edge = smoothstep(0, mix(0.35, 1.5, fall), V.z.sub(strand.sub(0.35).mul(1.5).mul(fall.add(0.25)))), lip = smoothstep(-1.45, -0.55, tau.add(strand.sub(0.45).mul(0.8))), foot = smoothstep(1.0, 0.93, fall.add(clump.sub(0.5).mul(0.1)));
+      const full = smoothstep(2, 12, S.z), th = mix(mix(0.3, 0.2, full), mix(0.5, 0.36, full), smoothstep(0.1, 1, fall)).add(S.y.mul(0.075)), body = smoothstep(th, th.add(mix(0.22, 0.11, fast)), d);
+      const edge = smoothstep(0, mix(0.35, 1.5, fall), V.z.sub(strand.sub(0.35).mul(1.5).mul(fall.add(0.25)))), lip = smoothstep(-1.55, -0.85, tau.add(strand.sub(0.45).mul(0.4))), foot = smoothstep(1.0, 0.93, fall.add(clump.sub(0.5).mul(0.1)));
       // At the lip the water is still whole: smooth and dark, bending over the edge with first white threads.
       const N0 = normalize(vec3(Dr.x, float(0.35).add(smoothstep(0.35, -0.6, tau).mul(1.6)), Dr.y)), wv = texture(waveTex, vec2(x.mul(0.35), born.mul(0.8))).rg.sub(0.5), n = normalize(N0.add(vec3(Dr.y.negate(), 0, Dr.x).mul(wv.x.mul(0.8))).add(vec3(0, wv.y.mul(0.5), 0))), Vw = normalize(U.cam.sub(P)), sh = sunShadow(P, vec3(Dr.x, 0.3, Dr.y).mul(2), vis.y), sun = this.lit(P, vis, sh);
-      const fres = pow(float(1).sub(saturate(dot(n, Vw).abs())), 5).mul(0.9).add(0.04), Rf = Vw.negate().add(n.mul(dot(n, Vw).mul(2))), glass = U.waterAlb.mul(1.5).add(vec3(0.015, 0.025, 0.018)).mul(sun).add(skyColor(vec3(Rf.x, Rf.y.abs(), Rf.z)).mul(vis.x).mul(fres)).add(U.sunCol.mul(sh).mul(pow(saturate(dot(n, normalize(Vw.add(U.sunDir)))), 90)).mul(1.2));
+      const fres = pow(float(1).sub(saturate(dot(n, Vw).abs())), 5).mul(0.9).add(0.04), Rf = Vw.negate().add(n.mul(dot(n, Vw).mul(2))), glass = U.waterAlb.mul(U.sunCol.mul(mix(vis.y, sh, 0.55)).mul(U.sunDir.y.max(0.1).mul(0.75)).add(U.ambTop.mul(vis.x).mul(0.9))).add(skyColor(vec3(Rf.x, Rf.y.abs(), Rf.z)).mul(vis.x).mul(fres)).add(U.sunCol.mul(sh).mul(pow(saturate(dot(n, normalize(Vw.add(U.sunDir)))), 300)).mul(0.6));
       const torn = saturate(smoothstep(mix(0.62, 0.05, smoothstep(-0.5, 0.42, tau)), mix(0.8, 0.4, smoothstep(-0.5, 0.42, tau)), early.r.mul(0.5).add(strand.mul(0.5))).add(smoothstep(0.3, 0.75, tau)));
       // Light: thick clumps are bright on top and grey below, thin places let the dark rock through.
-      const relief = saturate(c1.r.sub(c1u.r).mul(3.2).add(0.5)), thick = smoothstep(th, th.add(0.3), d), shade = mix(0.28, 1.12, relief.mul(0.45).add(thick.mul(0.4)).add(c2.b.mul(0.15))), white = mix(mix(vec3(0.62, 0.72, 0.76), vec3(1, 1, 0.985), shade), U.waterAlb.mul(2.6).add(0.45), 0.13).mul(shade).mul(sun);
-      const al = mix(select(S.y.lessThan(0.5), 0.97, 0), body.mul(0.95).add(mix(0.1, 0.24, full).mul(S.y.mul(-0.3).add(1))), torn.mul(fast.mul(0.5).add(0.5)));
+      const relief = saturate(c1.r.sub(c1u.r).mul(3.2).add(0.5)), thick = smoothstep(th, th.add(0.3), d), shade = mix(0.24, 1.2, relief.mul(0.38).add(thick.mul(0.3)).add(c2.b.mul(0.14)).add(c3.r.mul(0.18))), white = mix(mix(vec3(0.62, 0.72, 0.76), vec3(1, 1, 0.985), shade), U.waterAlb.mul(2.6).add(0.45), 0.13).mul(shade).mul(sun);
+      const al = mix(select(S.y.lessThan(0.5), 0.97, 0), body.mul(0.95).add(mix(0.12, 0.42, full).mul(S.y.mul(-0.35).add(1)).mul(smoothstep(0.25, 0.7, c3.b.mul(0.5).add(c2.g.mul(0.5))))), torn.mul(fast.mul(0.5).add(0.5)));
       return vec4(mix(glass, white, torn), saturate(al).mul(edge).mul(lip).mul(foot).mul(smoothstep(0.0, 0.25, gap)));
-    }, 0.45);
+    }, 0.45, select(t.lessThan(0.2), 1.04, 1)); // the smooth part lies on the river: a little nearer in depth, so that the river does not cut through it
   }
   /** A place on the path of the water: column 0..1 along the lip, seconds since the lip. Gives position and direction away from the rock. */
   private path(s: any, col: any, tau: any, T: any) {
