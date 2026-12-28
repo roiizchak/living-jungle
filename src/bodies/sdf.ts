@@ -79,7 +79,7 @@ export class Body {
   private static slabbed(p: Prim, x: number, y: number, z: number): number {
     const S = p.slab!, dx = x - S.o[0], dy = y - S.o[1], dz = z - S.o[2], u = dx * S.X[0] + dy * S.X[1] + dz * S.X[2], v = dx * S.Y[0] + dy * S.Y[1] + dz * S.Y[2], w = Math.abs(dx * S.N[0] + dy * S.N[1] + dz * S.N[2] - S.bow * u * u), P = S.pts; let d = 1e9, inside = false;
     for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) { const ax = P[j], ay = P[j + 1], bx = P[i] - ax, by = P[i + 1] - ay, t = clamp(((u - ax) * bx + (v - ay) * by) / (bx * bx + by * by || 1), 0, 1), ex = u - ax - bx * t, ey = v - ay - by * t; d = Math.min(d, ex * ex + ey * ey); if (ay > v !== P[i + 1] > v && u < (bx * (v - ay)) / (by || 1e-12) + ax) inside = !inside; }
-    d = Math.sqrt(d); if (!inside) return Math.hypot(d, Math.max(0, w - S.edge)); const h = S.edge + (S.mid - S.edge) * smooth(0, S.rim, d); return Math.max(-d, (w - h) * 0.92);
+    d = inside ? -Math.sqrt(d) : Math.sqrt(d); /* round rim of radius edge, thicker towards the middle */ const a = d + S.edge, e = w - (S.mid - S.edge) * smooth(0, S.rim, -d); return a > 0 ? Math.hypot(a, Math.max(0, e)) - S.edge : Math.max(a, e) - S.edge;
   }
   private static seg(L: Loft, u: number): [number, number] { const U = L.u, N = U.length; let i = 0; while (i < N - 2 && u > U[i + 1]) i++; return [i, clamp((u - U[i]) / (U[i + 1] - U[i]), 0, 1)]; }
   private static lofted(p: Prim, x: number, y: number, z: number): number {
