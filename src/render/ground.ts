@@ -163,7 +163,7 @@ export class GroundGfx {
       // The mirror picture, or from below the bent view up through the window.
       const mirror = V.negate().add(N1.mul(dot(N1, V).mul(2))), up = V.negate().mul(eta).add(N1.mul(nv.mul(eta).sub(sin2.oneMinus().max(0).sqrt()))), R = normalize(select(below.and(total.not()), up, mirror)).toVar();
       R.y.assign(select(below, R.y, max(R.y, 0.025)));
-      const refl = forestRef(P, R, vis).toVar(), beam = saturate(dot(R, U.sunDir)); refl.assign(select(total, U.waterAlb.mul(0.35).add(vec3(0.01, 0.022, 0.016)).mul(sunv), select(below, refl.mul(1.5).add(sun.mul(pow(beam, 60).mul(0.5).add(pow(beam, 900).mul(6)))), refl)));
+      const refl = forestRef(P, R, vis, mix(F.z.mul(-3).max(4), 150, smoothstep(18, 60, dist))).toVar(), beam = saturate(dot(R, U.sunDir)); refl.assign(select(total, U.waterAlb.mul(0.35).add(vec3(0.01, 0.022, 0.016)).mul(sunv), select(below, refl.mul(1.5).add(sun.mul(pow(beam, 60).mul(0.5).add(pow(beam, 900).mul(6)))), refl)));
       const pt = (t: any) => { const c = U.jvp.mul(vec4(P.add(R.mul(t)), 1)); return vec3(c.x.div(c.w).mul(0.5).add(0.5), c.y.div(c.w).mul(-0.5).add(0.5), c.w); };
       // Coarse steps find a crossing, halving makes it exact. No random step length: it showed as grain.
       const t0 = float(0).toVar(), t1 = float(0).toVar(), found = float(0).toVar();
@@ -246,17 +246,17 @@ function U_new() { return uniform(new THREE.Vector2()); }
 import { skyColor } from './core';
 const sh2 = (s: any) => s.lessThan(0.2), step2 = (v: any, k: number) => select(v.lessThan(k), 1, 0), turn2 = (v: any, a: any) => { const c = cos(a), s = sin(a); return vec2(v.x.mul(c).sub(v.y.mul(s)), v.x.mul(s).add(v.y.mul(c))); };
 /** What a ray that leaves the water meets when the screen does not show it: tree crowns from the canopy map, else the sky. */
-const forestRef = Fn(([p, R, vis]: any) => {
+const forestRef = Fn(([p, R, vis, bank]: any) => {
   const open = float(1).toVar(), wood = vec3(0).toVar();
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 10; i++) {
     const t = 3.2 * Math.pow(1.66, i), at = p.add(R.mul(t)), c = texture(canopyTex, at.xz.add(U.org).div(CANOPY_N * 2)).level(0), top = c.g.mul(512).add(texture(noiseTex, at.xz.add(U.org).div(31)).level(0).r.mul(5).sub(3)), low = top.sub(at.y);
     const a = smoothstep(-0.5, 2.5, low).mul(smoothstep(0.12, 0.5, c.r)).mul(open), lit = smoothstep(14, 0, low);
     wood.addAssign(airy(mix(vec3(0.012, 0.018, 0.008), vec3(0.05, 0.078, 0.022), lit).mul(U.ambTop.mul(1.1).add(U.sunCol.mul(lit.mul(0.3)))), float(t)).mul(a)); open.mulAssign(a.oneMinus());
   }
   // Further out there is forest everywhere: a dark line above the horizon.
-  const line = smoothstep(0.15, 0.07, R.y).mul(open); wood.addAssign(airy(vec3(0.026, 0.04, 0.014).mul(U.ambTop.mul(1.1).add(U.sunCol.mul(0.12))), float(38)).mul(line)); open.mulAssign(line.oneMinus());
+  const line = smoothstep(0.05, 0.015, R.y).mul(open); wood.addAssign(airy(vec3(0.026, 0.04, 0.014).mul(U.ambTop.mul(1.1).add(U.sunCol.mul(0.12))), bank).mul(line)); open.mulAssign(line.oneMinus());
   void vis; return wood.add(airy(skyColor(R), float(60)).mul(open));
-}, { p: 'vec3', R: 'vec3', vis: 'vec2', return: 'vec3' } as any);
+}, { p: 'vec3', R: 'vec3', vis: 'vec2', bank: 'float', return: 'vec3' } as any);
 /** The haze between the water and what it mirrors, as in the light shafts pass (post.ts) but without the marching. */
 const airy = (c: any, t: any) => mix(U.fogCol.mul(0.6).add(U.sunCol.mul(0.02)), c, U.fogDens.mul(t).mul(-0.85).exp());
 /** Sunlight gathered by the waves on what lies `d` metres below the surface: 1 on average. */
