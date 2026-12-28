@@ -31,7 +31,7 @@ export class FallsGfx {
     return m;
   }
   /** Torn water is white; seen against the sun it glows. */
-  private lit(P: any, vis: any, shadow: any) { const V = normalize(P.sub(U.cam)); return U.ambTop.mul(vis.x).mul(0.85).add(U.sunCol.mul(shadow).mul(pow(saturate(dot(V, U.sunDir)), 4).mul(0.35).add(0.36))).add(U.flash.mul(0.5)); }
+  private lit(P: any, vis: any, shadow: any) { const V = normalize(P.sub(U.cam)); return U.ambTop.mul(vis.x).mul(0.62).add(U.sunCol.mul(shadow).mul(pow(saturate(dot(V, U.sunDir)), 4).mul(0.22).add(0.25))).add(U.flash.mul(0.5)); }
 
   private sheet() {
     const p = this.sData.element(vertexIndex.mul(2)).toVar(), q = this.sData.element(vertexIndex.mul(2).add(1)).toVar(), s = int(vertexIndex.div(N)), a = this.a.element(s), b = this.b.element(s), L = float(instanceIndex), t = q.x, f = saturate(t.div(b.y)), dir = q.zw;
@@ -56,7 +56,7 @@ export class FallsGfx {
       const fres = pow(float(1).sub(saturate(dot(n, Vw).abs())), 5).mul(0.9).add(0.04), Rf = Vw.negate().add(n.mul(dot(n, Vw).mul(2))), glass = U.waterAlb.mul(1.5).add(vec3(0.015, 0.025, 0.018)).mul(sun).add(skyColor(vec3(Rf.x, Rf.y.abs(), Rf.z)).mul(vis.x).mul(fres)).add(U.sunCol.mul(sh).mul(pow(saturate(dot(n, normalize(Vw.add(U.sunDir)))), 90)).mul(1.2));
       const torn = saturate(smoothstep(mix(0.62, 0.05, smoothstep(-0.5, 0.42, tau)), mix(0.8, 0.4, smoothstep(-0.5, 0.42, tau)), early.r.mul(0.5).add(strand.mul(0.5))).add(smoothstep(0.3, 0.75, tau)));
       // Light: thick clumps are bright on top and grey below, thin places let the dark rock through.
-      const relief = saturate(c1.r.sub(c1u.r).mul(3.2).add(0.5)), thick = smoothstep(th, th.add(0.3), d), shade = mix(0.36, 1.08, relief.mul(0.45).add(thick.mul(0.4)).add(c2.b.mul(0.15))), white = mix(mix(vec3(0.62, 0.72, 0.76), vec3(1, 1, 0.985), shade), U.waterAlb.mul(2.6).add(0.45), 0.13).mul(shade).mul(sun);
+      const relief = saturate(c1.r.sub(c1u.r).mul(3.2).add(0.5)), thick = smoothstep(th, th.add(0.3), d), shade = mix(0.28, 1.12, relief.mul(0.45).add(thick.mul(0.4)).add(c2.b.mul(0.15))), white = mix(mix(vec3(0.62, 0.72, 0.76), vec3(1, 1, 0.985), shade), U.waterAlb.mul(2.6).add(0.45), 0.13).mul(shade).mul(sun);
       const al = mix(select(S.y.lessThan(0.5), 0.97, 0), body.mul(0.95).add(mix(0.1, 0.24, full).mul(S.y.mul(-0.3).add(1))), torn.mul(fast.mul(0.5).add(0.5)));
       return vec4(mix(glass, white, torn), saturate(al).mul(edge).mul(lip).mul(foot).mul(smoothstep(0.0, 0.25, gap)));
     }, 0.45);
@@ -76,11 +76,11 @@ export class FallsGfx {
     const v0 = mix(1.5, 7.5, g(4).mul(g(4))).mul(k.mul(0.75).add(0.25)), hv = mix(0.4, 3.4, a1).mul(k.mul(0.7).add(0.3)), outV = select(fall, a1.mul(select(clumpy, 0.9, 1.7)).mul(f.mul(f)).add(0.12), hv.mul(age)), sideV = select(fall, a2.mul(select(clumpy, 0.7, 2.6)).mul(f), a2.mul(5).mul(age).mul(k)), y = select(fall, p.y.add(g(5).sub(0.4).mul(0.5).mul(f)), a.z.add(v0.mul(age)).sub(age.mul(age).mul(4.905)));
     const xz = p.xz.add(a.xy).add(dir.mul(outV)).add(side.mul(sideV)), c = vec3(xz.x, y, xz.y), vel = select(fall, vec3(dir.x.mul(1.8), tau.mul(-8.6), dir.y.mul(1.8)), vec3(dir.x.mul(hv), v0.sub(age.mul(9.81)), dir.y.mul(hv)).add(vec3(side.x, 0, side.y).mul(a2.mul(5).mul(k))));
     const cd = c.sub(U.cam), dist = cd.length(), F = cd.div(max(dist, 0.01)), sp = max(vel.length(), 0.01), up = vel.div(sp), across = normalize(cross(F, up).add(vec3(1e-4, 0, 0)));
-    const life = select(fall, float(1), age.div(span)), r0 = select(clumpy, mix(0.07, 0.3, g(6).mul(g(6))).mul(k.mul(0.6).add(0.4)), select(fall, mix(0.006, 0.02, g(6)), mix(0.03, 0.13, g(6)).mul(life.mul(2.4).add(0.7)).mul(k.mul(0.8).add(0.3)))), r = max(r0, dist.mul(0.0009)), ln = r.mul(mix(1.1, 2.1, g(7))).add(sp.mul(select(fall, 0.012, 0.018)));
+    const life = select(fall, float(1), age.div(span)), r0 = select(clumpy, mix(0.04, 0.17, g(6).mul(g(6))).mul(k.mul(0.6).add(0.4)), select(fall, mix(0.006, 0.02, g(6)), mix(0.03, 0.13, g(6)).mul(life.mul(2.4).add(0.7)).mul(k.mul(0.8).add(0.3)))), r = max(r0, dist.mul(0.0009)), ln = r.mul(select(clumpy, mix(2, 4.5, g(7)), mix(1.1, 1.8, g(7)))).add(sp.mul(select(fall, 0.012, 0.018)));
     const pos = c.add(across.mul(corner.x.mul(r))).add(up.mul(corner.y.mul(ln))), few = h(10).lessThan(saturate(b.x.mul(a.w).div(select(kind.greaterThan(1.5), 60, 260))).mul(0.95).add(0.05));
     const Q = varying(vec4(corner.xy, g(8), select(clumpy, 0, select(fall, 1, 2)))), vis = varying(canopyAt(c)), shd = varying(sunShadowV(c, vec3(dir.x, 0.2, dir.y).mul(1.5), canopyAt(c).y)), al = varying(select(fall, smoothstep(0.12, 0.4, f).mul(edge.mul(0.8).add(0.2)), smoothstep(1, 0.35, life).mul(edge)).mul(saturate(r0.div(r)).mul(0.85).add(0.1)).mul(smoothstep(0.25, 1.2, dist)));
     return this.mat('fallbits', b.z.greaterThan(0.5).and(few).and(y.greaterThan(a.z.sub(0.1))), pos, pos.sub(vel.mul(U.dt)), ({ P, gap }) => {
-      const e = saturate(float(1).sub(dot(Q.xy, Q.xy))), nz = texture(noiseTex, Q.xy.mul(vec2(0.11, 0.17)).add(Q.z.mul(7.3))), rag = smoothstep(0.3, 0.62, nz.g.mul(0.7).add(nz.b.mul(0.3)).add(e.mul(0.55)).sub(0.28)), drop = smoothstep(0, 0.5, e), soft = select(Q.w.lessThan(0.5), rag.mul(smoothstep(0, 0.35, e)), select(Q.w.lessThan(1.5), drop, rag.mul(e).mul(0.75)));
+      const e = saturate(float(1).sub(dot(Q.xy, Q.xy))), nz = texture(noiseTex, Q.xy.mul(vec2(0.12, 0.3)).add(Q.z.mul(7.3))), rag = smoothstep(0.42, 0.72, nz.g.mul(0.6).add(nz.b.mul(0.4)).add(e.mul(0.6)).sub(0.32)), drop = smoothstep(0, 0.5, e), soft = select(Q.w.lessThan(0.5), rag.mul(smoothstep(0, 0.7, e)).mul(0.8), select(Q.w.lessThan(1.5), drop, rag.mul(e).mul(0.75)));
       return vec4(this.lit(P, vis, shd).mul(mix(0.6, 1.05, nz.r.mul(0.6).add(Q.y.mul(0.2)).add(0.2))), soft.mul(al).mul(smoothstep(0, 0.15, gap)).mul(0.9));
     }, 0.6);
   }

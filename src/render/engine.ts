@@ -14,7 +14,7 @@ import { Stream } from './stream';
 import { VegGfx } from './veg';
 
 /** Rivers of [Amazon, Congo, Asia]: clay, dark tea, green-brown. */
-const WATER_ALB = [[0.2, 0.125, 0.055], [0.04, 0.021, 0.008], [0.105, 0.1, 0.042]], WATER_ABS = [[1.0, 1.35, 2.1], [0.75, 1.5, 2.8], [1.0, 0.95, 1.6]];
+const WATER_ALB = [[0.115, 0.077, 0.037], [0.026, 0.0145, 0.006], [0.062, 0.062, 0.027]], WATER_ABS = [[1.0, 1.35, 2.1], [0.75, 1.5, 2.8], [1.0, 0.95, 1.6]];
 export interface View { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; fov: number }
 
 export async function makeRenderer(canvas: HTMLCanvasElement) {
@@ -117,7 +117,7 @@ export class Engine {
     const gy = this.world.groundHeight(v.x, v.z); U.fogBase.value = this.frame === 1 ? gy : lerp(U.fogBase.value, gy, 1 - Math.exp(-dt * 0.4)); U.fogThick.value = 26;
     const ws = 1.6 + sky.wind * 5; U.pwindOff.value.set(this.windOff[0], this.windOff[1]); this.windOff[0] = (this.windOff[0] + ws * dt * 0.9) % 40960; this.windOff[1] = (this.windOff[1] + ws * dt * 0.44) % 40960; U.windOff.value.set(this.windOff[0], this.windOff[1]); U.wind.value.set(0.9, 0.44, sky.wind, 0);
     // ---- eye adapts to the shade ----
-    const cov = this.canopyCpu(v.x, v.y, v.z), lum = 0.25 * (L.ambTop[1] * (1 - cov * 0.8)) + 0.05 * L.sun[1] * (1 - cov * 0.82) + 0.008, want = clamp(0.29 / lum, 0.4, 7) * lerp(0.72, 1, smooth(-0.12, 0.05, sky.sunUp));
+    const cov = this.canopyCpu(v.x, v.y, v.z), lum = 0.25 * (L.ambTop[1] * (1 - cov * 0.8)) + 0.05 * L.sun[1] * (1 - cov * 0.82) + 0.008, want = clamp(0.29 / lum, 0.4, 7) * lerp(0.72, 1, smooth(-0.12, 0.05, sky.sunUp)) * (U.under.value ? 1.45 : 1);
     this.expo = this.expoSet ? lerp(this.expo, want, 1 - Math.exp(-dt * 0.9)) : want; this.expoSet = true; U.exposure.value = this.expo;
 
     // ---- shadow cascades follow the view ----
