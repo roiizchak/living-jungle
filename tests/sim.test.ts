@@ -30,6 +30,15 @@ describe('player', () => {
 });
 
 describe('animals', () => {
+  it('calm animals pass in front of a walker, and none wakes in the picture', () => {
+    const s = make(1), p = s.player, F = s.fauna as any, w = s.world; let front = 0, bad = 0, known = new Set(F.live.map((a: any) => a.id)), last = -99;
+    for (let i = 0; i < 60 * 240; i++) {
+      const inp = noInput(); inp.f = 1; inp.yaw = p.yaw + (w.groundHeight(p.x - Math.sin(p.yaw) * 3, p.z - Math.cos(p.yaw) * 3) - p.y > 1.5 || w.sample(p.x - Math.sin(p.yaw) * 6, p.z - Math.cos(p.yaw) * 6).shore < 1 || p.speed < 0.5 ? 0.04 : 0); s.tick(inp); s.events.length = 0;
+      for (const a of F.live) if (!known.has(a.id)) { known.add(a.id); if (i > 60 && F.seen(a.x, a.z, a.sp)) bad++; }
+      if (i % 30 === 0 && F.time - last > 15 && F.live.some((a: any) => { const [f, l] = F.ahead(a); return (a.g.cue ?? 0) > F.time - 6 && f > 3 && Math.abs(l) < f * 0.7 && Math.hypot(f, l) < 16; })) { front++; last = F.time; }
+    }
+    expect(bad).toBe(0); expect(front).toBeGreaterThan(2);
+  });
   it('live for ten minutes in every region: above ground, no NaN, busy with many things', () => {
     for (const [x, z] of [[-400, -100], [-600, 650], [150, 350]]) { const s = make(1, x, z), seen = new Set<string>(), sp = new Set<string>(); let n = 0; run(s, 600, (_i, k) => { if (k % 30) return; for (const a of s.fauna.live) { n++; seen.add(a.state); sp.add(a.sp.id); expect(Number.isFinite(a.x + a.y + a.z + a.yaw)).toBe(true); expect(a.y, a.sp.id + ' ' + a.state).toBeGreaterThan(s.world.stand(a.x, a.z) - 0.35); } }); console.log(x, z, 'mean live', (n / 1200).toFixed(1), [...sp].join(','), '|', [...seen].join(','), JSON.stringify(s.fauna.stats)); expect(sp.size).toBeGreaterThan(4); expect(seen.size).toBeGreaterThan(9); }
   });
