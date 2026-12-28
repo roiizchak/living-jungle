@@ -8,6 +8,8 @@ import { Engine, makeRenderer, type View } from './render/engine';
 import { AnimalView } from './render/animals';
 import { Extras } from './render/extras';
 import { FallsGfx } from './render/falls';
+import { Small } from './sim/small';
+import { SmallGfx } from './render/small';
 import { splashes } from './render/ground';
 import { U } from './render/core';
 import { Audio, bakeSounds } from './audio/audio';
@@ -69,8 +71,12 @@ async function main() {
     falls.update(dt, function* () { for (const k of e.stream.chunks.values()) yield* k.falls; }, p.x, p.z, e.ox, e.oz);
     extras.update(dt, e.ox, e.oz, sim.items, item, V, sky.light > 0.1 || true ? fish : [], view.x, p.y, view.z, sky.light, sky.rain, sky.wet);
   };
+  // Small life: dragonflies, butterflies, bats, ants, insects on trunks. The old butterflies in Extras are retired.
+  const small = new Small(world, sim), smallGfx = new SmallGfx(small); e.scene.add(smallGfx.solid); e.wet.add(smallGfx.clear); extras.zoom.value = 0;
+  e.pre.push((en) => { const a = performance.now(); smallGfx.warm = en.warming; if (!J.noSmall) { small.update(dtNow, view.x, p.y, view.z, sky.hour, sky.rain); smallGfx.update(en.ox, en.oz, view.x, view.y, view.z, (x, y, z, r) => en.inView(x, y, z, r)); } smallGfx.solid.visible = smallGfx.clear.visible = !J.noSmall; smallGfx.ms = performance.now() - a; });
   let dtNow = 0; e.pre.push((en) => { animals.gfx.warm = extras.warm = falls.warm = en.warming; if (en.shift[0] || en.shift[1]) for (const s of splashes) { s.x -= en.shift[0]; s.y -= en.shift[1]; } animals.update(sim, acc, dtNow, view.x, view.y, view.z, en.shift); things(dtNow); animals.end(); });
   Object.assign(J, { e, sim, world, sky, view, animals, extras, ui, settings, place: (x: number, z: number, y = yaw) => { p.place(x, z, y); yaw = y; return e.settle(x, z).then(() => { (sim.fauna as any).manage(true); }); }, look: (y: number, pt: number) => { yaw = y; pitch = pt; }, enter: () => { startAudio(); enter(); }, store, loadMs: 0 });
+  Object.assign(J, { small, smallGfx });
   const frame = (now: number) => {
     const dt = clamp((now - last) / 1000, 0, 0.05), gap = now - last; last = now; time += dt; dtNow = dt; const a = performance.now(); step(dt); e.stream.update(p.x, p.z, 1); cover = lerp(cover, e.canopyCpu(view.x, view.y, view.z), 1 - Math.exp(-dt * 2)); e.render(view, sky, dt, time, settings.calm); audio?.update(sim, view, dt, cover); if ((hintT -= dt) < 0) { hintT = 0.09; ui.hint(playing || J.auto ? (sim.use()?.hint ?? null) : null); } ui.charge(sim.charge);
     const ms = performance.now() - a; J.cpu.push(ms); if (J.cpu.length > 60000) J.cpu.splice(0, 30000); J.gaps?.push(gap); if (settings.perf) { e.recordGpu = true; perf.f.push(gap); perf.c.push(ms); if (perf.f.length >= 60) { const m = (l: number[]) => l.reduce((x, y) => x + y, 0) / l.length; ui.perf(`${(1000 / m(perf.f)).toFixed(0)} fps   gpu ${e.gpuMs.toFixed(1)} ms   cpu ${m(perf.c).toFixed(1)} ms\n${e.post.w}x${e.post.h} > ${W}x${H}   chunks ${e.stream.chunks.size}   animals ${animals.drawn}/${sim.fauna.live.length}\n${p.x.toFixed(0)}, ${p.z.toFixed(0)}   ${['Amazon', 'Congo', 'Asia'][world.regionAt(p.x, p.z)]}   seed ${world.seed}`); perf.f.length = perf.c.length = 0; if (e.gpuSamples.length > 5000) e.gpuSamples.length = 0; } } else if (!J.gpu) e.recordGpu = false; else e.recordGpu = true;

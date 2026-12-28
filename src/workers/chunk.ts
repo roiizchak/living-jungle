@@ -1,6 +1,8 @@
 import { CHUNK, World, newGround, type Waterfall } from '../sim/world';
 import { treesOf, undergrowthOf } from '../sim/flora';
 import { sat, smooth } from '../sim/rng';
+import { KINDS, STRIDE, VARIANTS } from '../sim/flora';
+import { clearTrail, trailOf } from '../sim/small';
 
 const sn = (v: number) => Math.round(Math.max(-1, Math.min(1, v)) * 32767) & 0xffff;
 const un = (v: number) => Math.round(sat(v) * 255);
@@ -62,7 +64,8 @@ function fallSheet(w: World, f: Waterfall): Waterfall {
   w.sample(f.x + ix, f.z + iz, g); return { ...f, sheet: S, ix: f.x + ix, iz: f.z + iz, iy: g.water, hw: (c1 - c0) / 2, time: T };
 }
 export type ChunkData = ReturnType<typeof buildChunk>;
-export const buildUnder = (w: World, ci: number, cj: number) => undergrowthOf(w, ci, cj);
+/** Undergrowth of a chunk; ants keep their road clear, so big leaves stay further away from it. */
+export const buildUnder = (w: World, ci: number, cj: number) => clearTrail(undergrowthOf(w, ci, cj), STRIDE, trailOf(w, ci, cj, treesOf(w, ci, cj).solids), ci, cj, (a) => 0.55 * (KINDS[(a / VARIANTS) | 0].crown ?? 0.3));
 
 /** Distant forest seen as one bumpy surface: rings around (cx, cz). Position 3 + region weights 2 + water 1. */
 export const FAR_A = 288, FAR_R = 64;
