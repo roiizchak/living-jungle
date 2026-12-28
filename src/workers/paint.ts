@@ -43,7 +43,7 @@ class Canvas {
       const vp = (s * veins - at * 0.9 * (w / len) * veins) % 1, vq = Math.min(Math.abs(vp), 1 - Math.abs(vp)), vein = smooth(0.09, 0.0, vq) * (1 - at * 0.6), net = smooth(0.62, 0.78, mo[((py * 3) & 1023) * TEX + ((px * 3 + mk) & 1023)]);
       const mid = smooth(rib, rib * 0.3, at * hw / w);
       const mott = 0.86 + 0.26 * blot;
-      const old = smooth(0.74, 0.86, blot + 0.1 * at + yel * 0.3), f = dark * mott * (0.88 + 0.2 * vein + 0.34 * mid + 0.07 * net) * (0.86 + 0.14 * (1 - at)) * (0.96 + 0.07 * Math.sin(vq * 6.28));
+      const old = smooth(0.84, 0.95, blot + 0.1 * at + yel * 0.3), f = dark * mott * (0.88 + 0.2 * vein + 0.34 * mid + 0.07 * net) * (0.86 + 0.14 * (1 - at)) * (0.96 + 0.07 * Math.sin(vq * 6.28));
       const q = ((py + TEX) % TEX) * TEX + ((px + TEX) % TEX), i = q * 4;
       if (cov < 0.5) { if (this.c[i + 3] < cov * 255) this.c[i + 3] = cov * 255; if (cov < 0.35) continue; }
       const m2 = sat(s * 0.7 + at * 0.4);
@@ -109,11 +109,11 @@ export function paintLeaf(layer: number): Painted {
       if (!sub) cv.leaf(S / 2, y, g, l, w * (0.5 + 0.5 * Math.sin(Math.PI * Math.min(1, t + 0.25))), { col: vary(col, r, 0.12), prof: LANCE, veins: 2, rib: 0.16, fold: 0.5, curve: sd * -0.12 });
       else {
         // Each pinna of a fern carries its own small lobes.
-        const m = Math.max(4, Math.round(l / 13));
+        const m = Math.max(5, Math.round(l / 9));
         cv.stem(S / 2, y, S / 2 + Math.cos(g) * l, y + Math.sin(g) * l, 1.8, 0.8, [0.13, 0.16, 0.05]);
         for (let k = 0; k < m; k++) for (const s2 of [-1, 1]) {
           const u = (k + 0.4) / m, q = w * 1.15 * Math.pow(1 - u, 0.6) * Math.min(1, 0.6 + 0.4 * Math.sin(Math.PI * Math.min(1, t + 0.3)));
-          cv.leaf(S / 2 + Math.cos(g) * l * u, y + Math.sin(g) * l * u, g + s2 * 1.12, q + 3, Math.max(2.6, q * 0.34), { col: vary(col, r, 0.1), veins: 3, fold: 0.3, rib: 0.1 });
+          cv.leaf(S / 2 + Math.cos(g) * l * u, y + Math.sin(g) * l * u, g + s2 * 1.12, q + 2, Math.max(2.8, q * 0.3), { col: vary(col, r, 0.1), veins: 3, fold: 0.3, rib: 0.1 });
         }
       }
     }
@@ -144,7 +144,7 @@ export function paintLeaf(layer: number): Painted {
       }
       break;
     }
-    case L.fern: frond(27, 80, (t) => S * 0.44 * Math.pow(Math.sin(Math.PI * (0.2 + 0.8 * Math.pow(1 - t, 0.85) * 0.62)), 1.1) * (1 - Math.pow(t, 5)), 46, () => 1.32, [0.12, 0.205, 0.05], true); break;
+    case L.fern: frond(31, 80, (t) => S * 0.44 * Math.pow(Math.sin(Math.PI * (0.2 + 0.8 * Math.pow(1 - t, 0.85) * 0.62)), 1.1) * (1 - Math.pow(t, 5)), 17, (t) => 1.36 - 0.3 * t, [0.12, 0.205, 0.05], true); break;
     case L.palm: frond(44, 60, (t) => S * 0.46 * Math.sin(Math.PI * (0.22 + 0.72 * (1 - t))) * (1 - Math.pow(t, 6)) + 40, 15, (t) => 1.25 - 0.75 * t, [0.108, 0.185, 0.055]); break;
     case L.banana: cv.leaf(S / 2, 6, Math.PI / 2, S - 14, S * 0.235, { col: [0.115, 0.215, 0.05], col2: [0.15, 0.265, 0.06], prof: (s) => Math.pow(Math.sin(Math.PI * Math.pow(s, 0.72)), 0.55), veins: 42, rib: 0.045, fold: 0.22, ragged: 0.75 }); break;
     case L.ear:
@@ -281,7 +281,7 @@ export function paintMat(layer: number): Painted {
     for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) {
       const i = y * TEX + x, u = (x / TEX) * 13 + a[i] * 0.85 + 0.16 * Math.sin((y / TEX) * 6.28318 * 3 + b[i] * 5), id = Math.floor(u), f0 = u - id, k = ((id % 13) + 13) % 13, h0 = hash(43, k) / 4294967296, v = (y / TEX) * (4 + Math.floor(h0 * 4)) + h0 * 7 + b[i] * 0.55, w0 = v - Math.floor(v), piece = hash(k, ((Math.floor(v) % 9) + 9) % 9, 5) / 4294967296;
       const side = Math.min(f0, 1 - f0) * 2, ridge = smooth(0.0, 0.62, side + 0.16 * fine[i]), cross = smooth(0.0, 0.1, Math.min(w0, 1 - w0) + 0.03 * fine[i]), top = ridge * (0.75 + 0.25 * cross), l = smooth(0.18, 0.42, li[i]) * top; H[i] = top * (0.7 + 0.25 * piece) + 0.17 * fine[i] + 0.1 * big[i];
-      const f = (0.4 + 0.6 * top) * (0.85 + 0.22 * fine[i] + 0.26 * (piece - 0.5) + 0.12 * big[i]); set(i, [lerp(0.165, 0.235, l), lerp(0.125, 0.225, l), lerp(0.092, 0.185, l)], f); R[i] = 0.92;
+      const f = (0.58 + 0.42 * top) * (0.85 + 0.22 * fine[i] + 0.26 * (piece - 0.5) + 0.12 * big[i]); set(i, [lerp(0.165, 0.235, l), lerp(0.125, 0.225, l), lerp(0.092, 0.185, l)], f); R[i] = 0.92;
     }
     bump = 8;
   } else if (layer === MAT.cane) {
