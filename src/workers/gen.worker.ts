@@ -4,6 +4,8 @@ import { paintLeaf, paintMat } from './paint';
 import { buildPlant } from './plants';
 import { call, fx, layer, song } from '../audio/synth';
 import { DEFS } from '../bodies/species';
+import { trailOf } from '../sim/small';
+import { treesOf } from '../sim/flora';
 
 let world: World;
 const post = (result: any, tr: Transferable[]) => (self as any).postMessage({ result }, tr);
@@ -14,6 +16,7 @@ self.onmessage = (e: MessageEvent) => {
       case 'seed': world = new World(args); return;
       case 'chunk': { const c = buildChunk(world, args[0], args[1]); return post(c, [c.ground.buffer, c.flow.buffer, c.trees.buffer, c.heights.buffer, c.canopy.buffer] as Transferable[]); }
       case 'under': { const u = buildUnder(world, args[0], args[1]).slice(); return post(u, [u.buffer]); }
+      case 'trail': return post(trailOf(world, args[0], args[1], treesOf(world, args[0], args[1]).solids), []);
       case 'far': { const f = buildFar(world, args[0], args[1]); return post(f, [f.data.buffer]); }
       case 'leaf': case 'mat': { const p = type === 'leaf' ? paintLeaf(args) : paintMat(args); return post(p, [p.color.buffer, p.normal.buffer] as Transferable[]); }
       case 'sound': { const [t, a, b] = args, d = t === 'layer' ? layer(a) : t === 'call' ? call(a, b, 1) : t === 'fx' ? fx(a, b) : song(a, b); return post(d, [d.buffer]); }
