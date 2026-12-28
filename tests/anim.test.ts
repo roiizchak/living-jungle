@@ -23,3 +23,22 @@ describe('animal movement', () => {
     }
   });
 });
+
+describe('water animals', () => {
+  const FISH = ['piranha', 'arapaima', 'tigerfish', 'carp'], ALL: [string, boolean][] = [...FISH.map((n) => [n, false] as [string, boolean]), ...['dolphin', 'podocnemis', 'softshell', 'terrapin'].flatMap((n) => [[n, false], [n, true]] as [string, boolean][])];
+  for (const [name, young] of ALL) it(name + (young ? ' (young)' : '') + ': own animator, every joint moves smoothly in the water', () => {
+    const m = DEFS[name].build(young).mesh(4), L = m.meta.fishL ?? m.meta.shellL;
+    for (let i = 0; i < m.weights.length; i += 4) expect(m.weights[i] + m.weights[i + 1] + m.weights[i + 2] + m.weights[i + 3]).toBe(255); // else skin drifts away from the bones far from the origin
+    for (const act of [{}, { jaw: 1, eat: 1 }, { shake: 1 }, { dead: 1 }, { crouch: 1 }, { look: [9, 2, 9] }]) {
+      const an = makeAnim(name, m, 1), a: any = Object.assign(newAct(), { swim: 1 }, act), b = { x: 0, y: 0, z: 0, yaw: 0, speed: 0 }, dt = 1 / 60; expect(an.constructor.name).toBe(FISH.includes(name) ? 'FishAnim' : name === 'dolphin' ? 'DolphinAnim' : 'TurtleAnim'); let prev: Float32Array | null = null, tail = 0, nose = 0;
+      for (let i = 0; i < 600; i++) {
+        // cruise, sudden burst, climb and dive, hard turn, glide to rest
+        const want = i < 120 ? 0.6 : i < 260 ? 3 : i < 420 ? 1.2 : 0; b.speed += (want * L - b.speed) * 0.12; b.yaw += (i > 260 && i < 400 ? 1.8 : 0) * dt; b.y += Math.sin(i / 40) * 0.5 * L * dt; b.x += Math.sin(b.yaw) * b.speed * dt; b.z += Math.cos(b.yaw) * b.speed * dt; an.update(b, a, dt, () => -9);
+        const o = an.rig.finish(b.x, b.y, b.z); if (o.some(Number.isNaN)) throw new Error('NaN ' + JSON.stringify(act) + ' ' + i);
+        if (prev && i > 30) for (let k = 0; k < an.rig.n; k++) { const r = an.rig.rest, q = (d: Float32Array, c: number) => d[k * 12 + c * 4] * r[k * 3] + d[k * 12 + c * 4 + 1] * r[k * 3 + 1] + d[k * 12 + c * 4 + 2] * r[k * 3 + 2] + d[k * 12 + c * 4 + 3], e = Math.hypot(q(o, 0) - q(prev, 0), q(o, 1) - q(prev, 1), q(o, 2) - q(prev, 2)); expect(e, 'pop ' + an.rig.joints[k].name + ' @' + i + JSON.stringify(act)).toBeLessThan(0.09 * L); }
+        prev = o.slice(); if (i > 40 && i < 120 && an.rig.has('tail5')) { const p = (n: string) => { const q = an.rig.pos(n); return name === 'dolphin' ? q[1] - b.y : q[0] - b.x; }; tail = Math.max(tail, Math.abs(p('tail5') - an.rig.restOf('tail5')[name === 'dolphin' ? 1 : 0])); nose = Math.max(nose, Math.abs(p('head') - an.rig.restOf('head')[name === 'dolphin' ? 1 : 0])); }
+      }
+      if (!Object.keys(act).length && tail) expect(tail, 'the wave grows towards the tail').toBeGreaterThan(nose);
+    }
+  }, 30000);
+});
