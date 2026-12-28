@@ -1,5 +1,6 @@
 import { Body, M, add, cross, mixV, norm, sub, type RGB, type Sec, type V3 } from './sdf';
 import { headSpace, sight } from './beast';
+import type { Lids } from './lids';
 import { lerp, rng, sat, smooth } from '../sim/rng';
 import type { Def } from './species';
 
@@ -101,7 +102,7 @@ function foot(b: Body, q: Ape, N: string, an: V3, ba: V3, s: number, o: Hand, ra
 // ------------------------------------------------------------------ the head
 interface Face {
   o: V3; L: number; pitch: number; skull: Cut[]; /** Rounding below and above. */ caps: [number, number]; /** Upper jaw with the bridge of the nose, down to the lip line. */ muz: Cut[]; jaw: Cut[]; /** Height of the lip line in the middle, rise at the corner, half width. */ lip: [number, number, number];
-  eye: { at: [number, number]; r: number; open: [number, number]; wide: number; iris: RGB; irisR: number; lid: RGB; tilt: number; rim: RGB; deep: number; dir?: number };
+  eye: { at: [number, number]; r: number; open: [number, number]; wide: number; iris: RGB; irisR: number; lid: RGB; tilt: number; rim: RGB; deep: number; dir?: number; lids?: Partial<Lids> };
   /** Half width of the bare face by height, top first; bare only in front of z0. */ bare: [number, number][]; z0: number; /** How far the hairline arches over the eyes. */ arch?: number; /** Flat cheek pads of an old male: middle and half size of the disc. */ pad?: { at: V3; r: V3; yaw: number };
 }
 /** Tools to shape a face on what is already there. */
@@ -119,12 +120,7 @@ function face(b: Body, f: Face, shape: (s: Sculpt) => void, after: (s: Sculpt) =
   b.loft(up, asc(f.skull).map(sec('head')), f.caps[0] * L, f.caps[1] * L, { k: 0.12 * L }); b.loft(up, asc(f.muz).map(sec('head')), 0.02 * L, 0.05 * L, { k: 0.07 * L });
   const J = asc(f.jaw), jf = J[J.length - 1]; b.j('jaw', 'head', H(0, f.lip[0] + 0.14, 0.08)); b.j('mouth', 'head', H(0, f.lip[0], jf[1] + 0.02));
   b.loft(up, J.map(sec('jaw')), 0.035 * L, 0.02 * L, { k: 0.014 * L });
-  shape(s); const e = f.eye; sight(b, H(e.at[0], e.at[1], 0.5), D(e.dir ?? 0.27, 0, 1), e.r * L, { slit: -1.2, iris: e.iris, irisR: e.irisR, lid: e.lid, open: e.open, wide: e.wide, tilt: e.tilt, rim: e.rim, deep: e.deep, socket: 0.98, round: 1.35 }); lidFolds(b, f); after(s); return s;
-}
-/** Folds of real skin round the eye: only the edge of the moving lid shows, so the ball sits in the face and not on it. */
-function lidFolds(b: Body, f: Face, up = 0.24, low = 0.2) {
-  const e = f.eye, [ou, ol] = e.open, w = e.wide; for (const q of b.eyes.slice()) { const d = q.dir, sg = q.pos[0] < 0 ? -1 : 1, x0 = norm(cross([0, 1, 0], d)), y0 = cross(d, x0), c = Math.cos(e.tilt * sg), s = Math.sin(e.tilt * sg), x = add([x0[0] * c, x0[1] * c, x0[2] * c], y0, s), y = cross(d, x), r = q.r, N = 9;
-    for (const [sign, op, t] of [[1, ou, up], [-1, ol, low]] as const) { const P = Array.from({ length: N + 1 }, (_, i): V3 => { const a = lerp(-w * 1.22, w * 1.22, i / N), m = Math.abs(a) < w ? Math.pow(Math.max(0, Math.cos((a / w) * 1.5708)), 0.75) : 0, el = (op * m + t * 1.12 + 0.1) * sign, k = r * 0.93; return add(add(add(q.pos, x, Math.sin(a) * k), d, Math.cos(a) * Math.cos(el) * k), y, Math.cos(a) * Math.sin(el) * k); }); for (let i = 0; i < N; i++) b.cone('head', P[i], P[i + 1], r * t * 0.92, r * t * 0.92, { k: r * 0.3 }); } }
+  shape(s); const e = f.eye; sight(b, H(e.at[0], e.at[1], 0.5), D(e.dir ?? 0.27, 0, 1), e.r * L, { slit: -1.2, iris: e.iris, irisR: e.irisR, lid: e.lid, open: e.open, wide: e.wide, tilt: e.tilt, rim: e.rim, deep: e.deep, socket: 0.98, round: 1.35, lids: { skin: e.lid, margin: 0.5, crease: 0.2, hood: 0.1, bag: 0.12, folds: [2, 3], deep: 0.06, reach: [1.9, 1.7, 2, 1.6], arch: [0.7, 0.8], ...e.lids } }); after(s); return s;
 }
 /** 1 on the bare face, 0 in the hair. */
 const bareAt = (f: Face, x: number, v: number, z: number) => { const e = 0.06, w = line(f.bare, v), top = f.bare[0][0] + (f.arch ?? 0) * (smooth(0.0, 0.09, x) * smooth(0.25, 0.15, x) - 0.5); const m = smooth(w + e, w - e, x) * smooth(f.z0 - 0.08, f.z0 + 0.08, z) * smooth(top + e * 0.8, top - e * 0.8, v), d = f.pad; return d ? Math.max(m, smooth(1.12, 0.98, Math.hypot((x - d.at[0]) / d.r[0], (v - d.at[1]) / d.r[1])) * smooth(-0.02, 0.02, z - d.at[2] + Math.tan(d.yaw) * (x - d.at[0]))) : m; };

@@ -44,7 +44,7 @@ function okapi(y: boolean): Body {
     const rim = leaf(b, 'ear' + N, [E(-0.02, -0.03, 0.0), E(0.14, 0.085, -0.06), E(0.29, 0.19, -0.12), E(0.42, 0.31, -0.165)], add(D(0.5 * q, -0.15, 0), [0, 0, 0.9]), 0.155 * L * g, oval(0.5, 0.48, 1.6, 0.02), (t) => lerp(2.2, 1.15, smooth(0, 0.5, t)), { out: mix(red, dk, 0.4), inn: [0.12, 0.075, 0.06], rim: blk, fur: 0.006 * f, edge: 0.78, thick: 0.14, root: 0.36 });
     for (let i = 0; i < 520; i++) { const t = 0.08 + 0.8 * r(), s = r() < 0.5 ? -1 : 1, a = rim(t, s), c = rim(t, -s), e = rim(Math.min(1, t + 0.2), s); hair('ear' + N, mixV(a, c, 0.05 + 0.25 * r() * r()), add(add(norm(add(e, a, -1)), norm(add(c, a, -1)), 0.5 * r()), [0, 0, 0.3]), 0.07 * L, mix(tan, dk, 0.3 + 0.7 * r()), 0.00045, 0.1); }
   });
-  sight(b, H(0.17, 0.07, 0.36), D(0.9, 0.06, 0.42), 0.05 * L * (y ? 1.05 : 1), { deep: 0.8, iris: [0.016, 0.009, 0.006], lid: [0.03, 0.022, 0.019], open: [0.66, 0.48], irisR: 1.1, round: 1.2, tilt: 0.1, furred: { col: () => [0.05, 0.035, 0.03], len: 0.002 * f, rim: 0.16, gloss: true } });
+  sight(b, H(0.17, 0.07, 0.36), D(0.9, 0.06, 0.42), 0.05 * L * (y ? 1.05 : 1), { deep: 0.8, iris: [0.016, 0.009, 0.006], lid: [0.03, 0.022, 0.019], open: [0.66, 0.48], irisR: 1.1, round: 1.2, tilt: 0.1, lids: { skin: [0.03, 0.022, 0.019], crease: 0.14, hood: 0.08, bag: 0.06, folds: [2, 2], drop: 0.18, margin: 0.26, lash: [26, 1.0, [0.014, 0.011, 0.01]] } });
   { const t = b.at('tail4'); for (let i = 0; i < 420; i++) hair('tail4', add(t, [(r() - 0.5) * 0.012, -0.09 * S * r(), (r() - 0.5) * 0.012]), [(r() - 0.5) * 0.4, -1, (r() - 0.5) * 0.4], 0.12 * S, blk, 0.001, 0.1); }
   if (y) crest(b, r, 1500, 0.72 * S * lz, 0.05 * S, 0.012 * S, () => 0.028, (q) => mix(dk, blk, q), 0.0009, 0.8, (q) => [(q - 0.5) * 0.5, 0.8, -0.8]);
   // ---- white rings, drawn on the skin round the axis of the leg ----
@@ -103,7 +103,7 @@ function buffalo(y: boolean): Body {
     for (let i = 0; i < 460; i++) { const t = 0.12 + 0.85 * r(), c = curve(EP, t), s = r() < 0.65 ? -1 : 1; hair('ear' + N, add(c, [0, s * L * 0.1 * (0.5 + 0.45 * r()) * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.8)), 0.02 * L]), [0.8 * q, s * 0.7 - 0.5, 0.3 * r()], 0.13 * L, mix([0.2, 0.175, 0.15], dk, 0.2 + 0.7 * r()), 0.0011, 0.1); }
     if (!y) for (let i = 0; i < 26; i++) hair('jaw', H(0.09 * q * r(), -0.2, 0.62 + 0.25 * r()), D(0.5 * q, -1, 0.2), 0.07 * L, dk, 0.0007, 0.5);
   });
-  sight(b, H(0.21, 0.075, 0.34), D(0.88, 0.08, 0.46), 0.042 * L * (y ? 1.15 : 1), { deep: 0.86, iris: [0.007, 0.005, 0.004], lid: mix(slate, dk, 0.6), open: [0.5, 0.42], irisR: 1.15, round: 1.25, tilt: 0.12, wide: 1.3, furred: { col: () => mix(slate, dk, 0.6), len: 0, rim: 0.16, gloss: true } });
+  sight(b, H(0.21, 0.075, 0.34), D(0.88, 0.08, 0.46), 0.042 * L * (y ? 1.15 : 1), { deep: 0.86, iris: [0.007, 0.005, 0.004], lid: mix(slate, dk, 0.6), open: [0.5, 0.42], irisR: 1.15, round: 1.25, tilt: 0.12, wide: 1.3, lids: { skin: mix(slate, dk, 0.6), crease: 0.2, hood: 0.13, bag: 0.1, folds: [3, 3], deep: 0.07, reach: [2, 1.9, 1.9, 1.7], lash: [22, 0.9, [0.02, 0.017, 0.015]] } });
   { const t = b.at('tail5'); for (let i = 0; i < 420; i++) hair('tail5', add(t, [(r() - 0.5) * 0.02, -0.09 * S * r(), (r() - 0.5) * 0.02]), [(r() - 0.5) * 0.4, -1, (r() - 0.5) * 0.4], 0.12 * S, dk, 0.0014, 0.1); }
   fineFace(b, h, L, S, 0.24, 0.86);
   b.paint = (p, n, bone) => {
@@ -158,7 +158,7 @@ function hippo(y: boolean): Body {
     for (let i = 0; i < 90; i++) { const v = -0.13 + 0.2 * r(), z = 0.74 + 0.22 * r(); hair('head', H((0.27 - 0.02 * r()) * q, v, z), D(0.9 * q, -0.2 + 0.4 * r(), 0.5), 0.05 * L, dk, 0.0015, 0.9); } for (let i = 0; i < 40; i++) hair('head', H(0.2 * r() * q, -0.04 - 0.08 * r(), 1.05), D(0.4 * q * r(), -0.2 + 0.4 * r(), 1), 0.045 * L, dk, 0.0015, 0.9);
     for (let i = 0; i < 40; i++) hair('ear' + N, E(0.03 + 0.03 * r(), 0.06 + 0.06 * r(), 0.01), [0.4 * q, 0.6, 0.6], 0.035 * L, pink, 0.0007, 0.4);
   });
-  sight(b, H(0.2, 0.352, 0.3), D(0.85, 0.12, 0.5), 0.03 * L * (y ? 1.35 : 1), { deep: 0.5, iris: [0.03, 0.016, 0.01], lid: mix(hide, dk, 0.3), open: [0.4, 0.36], irisR: 1, round: 1.35, tilt: 0.05, wide: 1.4, socket: 0.8, furred: { col: () => mix(hide, dk, 0.3), len: 0, rim: 0.16, gloss: true } });
+  sight(b, H(0.2, 0.352, 0.3), D(0.85, 0.12, 0.5), 0.03 * L * (y ? 1.35 : 1), { deep: 0.5, iris: [0.03, 0.016, 0.01], lid: mix(hide, dk, 0.3), open: [0.4, 0.36], irisR: 1, round: 1.35, tilt: 0.05, wide: 1.4, socket: 0.8, lids: { skin: mix(hide, pink, 0.4), seat: 0.56, margin: 0.5, crease: 0.26, hood: 0.18, bag: 0.14, folds: [3, 3], deep: 0.08, reach: [2.1, 1.8, 1.9, 1.45], wet: mix(hide, pink, 0.6) } });
   { const t = b.at('tail2'); for (let i = 0; i < 90; i++) hair('tail2', add(t, [(r() - 0.5) * 0.04 * f, -0.13 * S * r(), (r() - 0.5) * 0.02 * f]), [(r() - 0.5) * 0.8, -1, (r() - 0.5) * 0.3], 0.07 * S, dk, 0.0022, 0.3); }
   b.fine = [{ axis: 2, from: H(0, 0, 0.2)[2], to: H(0, 0, 0.38)[2], k: 0.36 }, { axis: 2, from: H(0, 0, 0.38)[2], to: 9, k: 0.46 }, { axis: 1, from: 0, to: 0.08 * S, k: 0.5 }, { axis: 1, from: H(0, 0.24, 0.3)[1], to: H(0, 0.44, 0.3)[1], k: 0.42 }, { axis: 0, from: -0.3 * L, to: 0.3 * L, k: 0.7 }];
   /** Inside of the shut mouth: the faces of both jaws. */
