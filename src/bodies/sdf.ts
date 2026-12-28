@@ -25,7 +25,7 @@ interface Prim { loft?: Loft; type: 0 | 1 | 2; bone: number; a: V3; b: V3; ra: n
 interface Extra { pos: V3; n: V3; col: RGB; mat: number; bone: number; fur: number; ao: number; d?: V3; ext?: number[] }
 /** Hair or feather growing out of the skin. Width below 0 = feather. */
 export interface Root { pos: V3; n: V3; d: V3; len: number; w: number; col: RGB; bones: number[]; wts: number[]; lift: number; curl: number; ext: number[] }
-export interface Hair { /** Strands on the whole body at full detail. */ n: number; w: number; lift: number; curl?: number }
+export interface Hair { /** Strands on the whole body at full detail. */ n: number; w: number; lift: number; curl?: number; /** How much thinner short hair is, 0..1. */ fine?: number }
 export interface Opt { k?: number; mat?: number; col?: RGB; fur?: number; flat?: number; cut?: boolean }
 
 export class Body {
@@ -196,7 +196,7 @@ export class Body {
       for (let q = 0; q < H.n && sum > 0; q++) {
         const want = r() * sum; let lo = 0, hi = cum.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < want) lo = m + 1; else hi = m; } const t = tri[lo]; let u = r(), v = r(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const k = [1 - u - v, u, v], id = [index[t], index[t + 1], index[t + 2]], mx = (o: number): V3 => { let s: V3 = [0, 0, 0]; id.forEach((i, c) => (s = add(s, P3(i, o), k[c]))); return s; }, s1 = (o: number) => id.reduce((s, i, c) => s + data[i * BV + o] * k[c], 0);
         const p = mx(0), eyeD = Math.min(9, ...this.eyes.map((e) => Math.hypot(...sub(p, e.pos)) / e.r)); if (eyeD < 1.28) continue; const n = norm(mx(3)), B = bw(id.map((i, c) => [i, k[c]])), bn = names[B.bones[0]], c = id[0] >= pcol.length || pcol[id[0]] ? mx(6) : this.paint(p, n, bn), ao = s1(11), L = s1(9) * (0.72 + 0.5 * r()) * smooth(1.1, 2.4, eyeD);
-        out.push({ pos: p, n, d: norm(mx(12)), len: L, w: H.w * (0.75 + 0.5 * r()), col: [c[0] * lerp(0.55, 1, ao), c[1] * lerp(0.55, 1, ao), c[2] * lerp(0.55, 1, ao)], ...B, lift: H.lift, curl: (H.curl ?? 0) * (r() * 2 - 1), ext: [s1(15), s1(16)] });
+        out.push({ pos: p, n, d: norm(mx(12)), len: L, w: H.w * (0.75 + 0.5 * r()) * (H.fine ? Math.pow(Math.min(1, s1(9) / this.furLen), H.fine) : 1), col: [c[0] * lerp(0.55, 1, ao), c[1] * lerp(0.55, 1, ao), c[2] * lerp(0.55, 1, ao)], ...B, lift: H.lift, curl: (H.curl ?? 0) * (r() * 2 - 1), ext: [s1(15), s1(16)] });
       }
     }
     if (this.plume) {
