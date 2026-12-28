@@ -33,7 +33,7 @@ export interface Animal {
 /** All animals of the world: far ones as group records, near ones as thinking individuals. */
 export class Fauna {
   readonly groups = new Map<number, Group>(); readonly live: Animal[] = []; readonly dead: Animal[] = []; private cells = new Map<number, Group[]>(); time = 0; private r: Rng; private nextId = 1; private slow = 0;
-  /** Player trust per species, -1..1. */ trust: Record<string, number> = {}; readonly stats = { hunts: 0, kills: 0, fails: 0, bluffs: 0, fed: 0 }; density = 1; private flat = [0, 0, 0]; /** Strength of a predator nearby, 0..1, for the soundscape. */ tension = 0; private solids: Solid[] = []; readonly shoals: Shoals;
+  /** Player trust per species, -1..1. */ trust: Record<string, number> = {}; readonly stats = { hunts: 0, kills: 0, fails: 0, bluffs: 0, fed: 0 }; density = 1; /** Set by the drawing side: a body that is still being built does not wake. */ hasBody: (body: string, young: boolean) => boolean = () => true; private flat = [0, 0, 0]; /** Strength of a predator nearby, 0..1, for the soundscape. */ tension = 0; private solids: Solid[] = []; readonly shoals: Shoals;
   constructor(readonly c: Ctx) { this.r = rng(hash(c.w.seed, 777)); this.shoals = new Shoals(c, (a, b) => this.rnd(a, b)); }
   rnd(a = 1, b?: number) { return b === undefined ? this.r() * a : a + this.r() * (b - a); }
 
@@ -70,7 +70,7 @@ export class Fauna {
     }
   }
   private wake(g: Group, force: boolean) {
-    const out: Animal[] = []; for (let i = 0; i < g.n + g.kids; i++) { const young = i >= g.n, a = this.make(g, i, young); let ok = false; for (let t = 0; t < 8 && !ok; t++) { const q = 2 + this.rnd(7) + i, an = this.rnd(6.283); const o = AT_BANK.includes(g.sp.home) && g.water ? g.water : g; a.x = o.x + Math.cos(an) * q; a.z = o.z + Math.sin(an) * q; ok = this.place(a); } if (!ok || (!force && this.seen(a.x, a.z, g.sp))) return; if (Math.hypot(a.x - this.c.p.x, a.z - this.c.p.z) < 6) return; out.push(a); }
+    const out: Animal[] = []; for (let i = 0; i < g.n + g.kids; i++) { const young = i >= g.n, a = this.make(g, i, young); let ok = false; for (let t = 0; t < 8 && !ok; t++) { const q = 2 + this.rnd(7) + i, an = this.rnd(6.283); const o = AT_BANK.includes(g.sp.home) && g.water ? g.water : g; a.x = o.x + Math.cos(an) * q; a.z = o.z + Math.sin(an) * q; ok = this.place(a); } if (!this.hasBody(a.body, young)) return; if (!ok || (!force && this.seen(a.x, a.z, g.sp))) return; if (Math.hypot(a.x - this.c.p.x, a.z - this.c.p.z) < 6) return; out.push(a); }
     if (!out.length) return; out[0].lead = true; for (const a of out) if (a.young) a.mother = out[0]; g.act = out; g.tT = 0; this.live.push(...out);
   }
   private sleep(g: Group) { const l = g.act!.filter((a) => a.state !== 'dead' && a.state !== 'dying'); g.n = l.filter((a) => !a.young).length; g.kids = l.length - g.n; if (l.length) { g.x = l[0].x; g.z = l[0].z; if (Math.hypot(g.x - g.hx, g.z - g.hz) > 120) { g.hx = lerp(g.hx, g.x, 0.5); g.hz = lerp(g.hz, g.z, 0.5); } } for (const a of l) { const i = this.live.indexOf(a); if (i >= 0) this.live.splice(i, 1); } g.act = null; }

@@ -23,13 +23,17 @@ export const bodyKey = (b: string, young: boolean, lod: number) => b + (young ? 
 
 /** Turns simulated animals into posed, drawn bodies. */
 export class AnimalView {
-  readonly gfx = new CreatureGfx(); /** Caught fish to draw: x, y, z, length, direction x, z. */ mouths: number[][] = []; /** Piranhas nearer than this have full bodies. */ nearPiranha = 0; private pup = new Map<number, Puppet>(); private frame = 0; drawn = 0; private joints = new Map<string, Pick<BodyMesh, 'joints' | 'meta'>>();
+  readonly gfx = new CreatureGfx(); /** Caught fish to draw: x, y, z, length, direction x, z. */ mouths: number[][] = []; /** Piranhas nearer than this have full bodies. */ nearPiranha = 0; private pup = new Map<number, Puppet>(); private frame = 0; drawn = 0; private done = new Map<string, number>(); private joints = new Map<string, Pick<BodyMesh, 'joints' | 'meta'>>();
   constructor(private e: Engine) { e.scene.add(this.gfx.group); e.shScene[0].add(this.gfx.shadow[0]); e.shScene[1].add(this.gfx.shadow[1]); }
-  /** Builds every body in the workers. */
-  async load(pool: Pool, progress: (f: number) => void) {
-    const list = new Map<string, [string, boolean]>(); for (const s of SPECIES) if (s.id !== 'frog' && DEFS[s.body]) { list.set(bodyKey(s.body, false, 9), [s.body, false]); if (s.kids) list.set(bodyKey(s.young, true, 9), [s.young, true]); } for (const f of ['dartfrog', 'dartfrog2', 'greenfrog', 'brownfrog', 'hands', 'piranha', 'lizardA', 'lizardB']) if (DEFS[f]) list.set(f + '9', [f, false]);
-    let n = 0; const all = [...list.values()], total = all.length * 3; await Promise.all(all.flatMap(([b, y]) => LOD.map((l, i) => pool.run<BodyMesh>('body', [b, y, l], i === 0 ? 40 : 30).then((m) => { this.gfx.add(bodyKey(b, y, i), m); this.joints.set(b + (y ? '~' : ''), { joints: m.joints, meta: m.meta }); progress(++n / total); }))));
+  /** Builds the bodies in the workers. The result waits only for the animals that can live near the start; the others follow while the game runs. */
+  async load(pool: Pool, progress: (f: number) => void, near: number[]) {
+    const list = new Map<string, [string, boolean, boolean]>(); for (const s of SPECIES) if (s.id !== 'frog' && DEFS[s.body]) { const now = s.reg.some((k, i) => k > 0 && near[i] > 0); list.set(bodyKey(s.body, false, 9), [s.body, false, now]); if (s.kids) list.set(bodyKey(s.young, true, 9), [s.young, true, now]); } for (const f of ['dartfrog', 'dartfrog2', 'greenfrog', 'brownfrog', 'hands', 'piranha', 'lizardA', 'lizardB']) if (DEFS[f]) list.set(f + '9', [f, false, true]);
+    let n = 0; const all = [...list.values()], first = all.filter((q) => q[2]), total = first.length * 3, build = ([b, y]: [string, boolean, boolean], i: number, pri: number) => pool.run<BodyMesh>('body', [b, y, LOD[i]], pri).then((m) => { this.gfx.add(bodyKey(b, y, i), m); this.joints.set(b + (y ? '~' : ''), { joints: m.joints, meta: m.meta }); this.done.set(b + (y ? '~' : ''), (this.done.get(b + (y ? '~' : '')) ?? 0) + 1); });
+    await Promise.all(first.flatMap((q) => LOD.map((_l, i) => build(q, i, i === 0 ? 40 : 30).then(() => progress(++n / total)))));
+    const rest = all.filter((q) => !q[2]).flatMap((q) => LOD.map((_l, i) => [q, i] as const)); let at = 0; const next = (): Promise<void> => { const q = rest[at++]; return q ? build(q[0], q[1], 5000).then(next) : Promise.resolve(); }; void Promise.all([next(), next(), next()]).catch((e) => console.error('body', e)); // three at a time, so chunks always find a free worker
   }
+  /** All detail levels of this body are on the graphics card. */
+  ready(b: string, young: boolean) { return this.done.get(b + (young ? '~' : '')) === 3; }
   update(sim: Sim, alpha: number, dt: number, px: number, py: number, pz: number, shift: [number, number]) {
     this.frame++; const e = this.e, g = this.gfx, F = sim.fauna; g.begin(shift[0], shift[1]); this.drawn = 0; this.mouths = []; const now = F.time + alpha, bend: [number, number, number, number, number][] = [];
     for (const a of F.live) {
