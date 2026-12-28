@@ -39,6 +39,10 @@ const pattern = Fn(([q, On, seed, pat, kind]: any) => {
   If(pat.greaterThan(3.5).and(pat.lessThan(4.5)), () => { // young tapir and hog: rows of pale streaks and dots
     const row = q.y.mul(13).add(vnoise(q.mul(4).add(seed)).mul(0.5)), s1 = abs(fract(row).sub(0.5)).mul(2), brk = vnoise(vec3(floor(row).mul(7.3), q.z.mul(15), sign(q.x).mul(3)).add(seed)); o.x.assign(smoothstep(0.42, 0.2, s1.add(brk.sub(0.5).mul(0.3))).mul(smoothstep(0.34, 0.46, brk)).mul(saturate(kind)));
   });
+  If(pat.greaterThan(13.5).and(pat.lessThan(15.5)), () => { // tapir calf: wavy rows, by turns broken streaks and dots of uneven size; only dots on the legs. 15 = piglet: long soft stripes
+    const w = vnoise(q.mul(5).add(seed)).sub(0.5), row = q.y.mul(15).add(w.mul(1.1)).add(q.z.mul(0.9)).toVar(), id = floor(row), s1 = abs(fract(row).sub(0.5)).mul(2).add(vnoise(q.mul(38)).sub(0.5).mul(0.22)), sd = sign(q.x).mul(3), dots = mod(id, 2).add(smoothstep(0.75, 0.45, kind)), brk = vnoise(vec3(id.mul(7.3), q.z.mul(11), sd).add(seed)), pig = pat.greaterThan(14.5), zq = q.z.mul(15).add(id.mul(0.37)).add(vnoise(q.mul(21).add(seed)).mul(0.8)), zc = fract(zq).sub(0.5).mul(2.6), dot2 = smoothstep(0.62, 0.36, sqrt(zc.mul(zc).add(s1.mul(s1).mul(1.6))).add(h3(vec3(floor(zq), id, sd)).mul(0.2))), str = smoothstep(select(pig, 0.5, 0.36), select(pig, 0.12, 0.14), s1).mul(smoothstep(select(pig, 0.16, 0.34), select(pig, 0.3, 0.46), brk));
+    o.x.assign(select(dots.greaterThan(0.5).and(pig.not()), dot2, str).mul(smoothstep(0.02, 0.3, kind)));
+  });
   return o;
 });
 /** Snake bodies. S = scale under this pixel (edge, along, across, id), ang = angle from the back. */
@@ -117,7 +121,7 @@ export class CreatureGfx {
   private skin(prev: boolean) {
     const a = this.sL.element(instanceIndex).toVar(), [A0, A1, A2, A3] = this.record(a), bi = attribute('bi', 'uvec4'), bw = attribute('bw', 'vec4'), base = A0.x.add(0.5).toUint();
     const row = (off: any, r: number) => { const f = (c: string) => this.sB.element(base.add(off).add((bi as any)[c].mul(3)).add(r)); return f('x').mul(bw.x).add(f('y').mul(bw.y)).add(f('z').mul(bw.z)).add(f('w').mul(bw.w)).toVar(); };
-    const p0 = attribute('position', 'vec3'), n = attribute('nrm', 'vec3'), misc = attribute('misc', 'vec3'), fd = attribute('fdir', 'vec3'), ext = attribute('ext', 'vec4'), p = p0.add(n.mul(A3.w.mul(ext.z)));
+    const p0 = attribute('position', 'vec3'), n = attribute('nrm', 'vec3'), misc = attribute('misc', 'vec3'), fd = attribute('fdir', 'vec3'), ext = attribute('ext', 'vec4'), p = p0.add(n.mul(A3.w.mul(ext.z))).sub(n.mul(prev ? 0 : select(ext.x.lessThan(-1.5), ext.y.mul(0.65), 0))); /* antlers throw a thinner shadow: the sun's soft edge is wider than they are */
     const M = [0, 1, 2].map((r) => row(0, r)), h = vec4(p, 1), pos = vec3(dot(M[0], h), dot(M[1], h), dot(M[2], h)), rot = (q: any) => vec3(dot(M[0].xyz, q), dot(M[1].xyz, q), dot(M[2].xyz, q));
     let was: any = pos; if (prev) { const o = A2.z.add(0.5).toUint(), Q = [0, 1, 2].map((r) => row(o, r)); was = vec3(dot(Q[0], h), dot(Q[1], h), dot(Q[2], h)); }
     return { pos, was, n: normalize(rot(n)), dir: rot(fd), p0, n0: n, misc, ext, A0, A1, A2 };
@@ -128,9 +132,9 @@ export class CreatureGfx {
   private strandMaterial(plume: boolean) {
     const m = new THREE.NodeMaterial(); m.name = plume ? 'plumage' : 'hair'; m.side = THREE.DoubleSide;
     const a = this.sL.element(instanceIndex).toVar(), [A0, A1, A2, A3] = this.record(a), ri = vertexIndex.shiftRight(3).toVar(), k = vertexIndex.bitAnd(7).toVar(), side = float(k.bitAnd(1)).mul(2).sub(1), t = float(k.shiftRight(1)).div(3).toVar(), base = A3.x.add(0.5).toUint().add(ri).mul(RW).toVar(), W = (i: number) => this.sR.element(base.add(i));
-    const p0 = vec3(bits(W(0)), bits(W(1)), bits(W(2))).toVar(), nl = unpackSnorm4x8(W(3)).toVar(), dc = unpackSnorm4x8(W(4)).toVar(), lw = unpackHalf2x16(W(5)).toVar(), cs = unpackUnorm4x8(W(6)).toVar(), b4 = W(7).toVar(), w4 = unpackUnorm4x8(W(8)).toVar(), ex = unpackHalf2x16(W(9)).toVar(), B0 = A0.x.add(0.5).toUint();
+    const p0 = vec3(bits(W(0)), bits(W(1)), bits(W(2))).toVar(), nl = unpackSnorm4x8(W(3)).toVar(), dc = unpackSnorm4x8(W(4)).toVar(), lw = unpackHalf2x16(W(5)).toVar(), cs = unpackUnorm4x8(W(6)).toVar(), b4 = W(7).toVar(), w4 = unpackUnorm4x8(W(8)).toVar(), ex0 = unpackHalf2x16(W(9)).toVar(), ex = vec2(ex0.x, floor(ex0.y).div(100)).toVar(), B0 = A0.x.add(0.5).toUint();
     const row = (off: any, r: number) => { const f = (s: number, w: any) => this.sB.element(B0.add(off).add(b4.shiftRight(s).bitAnd(255).mul(3)).add(r)).mul(w); return f(0, w4.x).add(f(8, w4.y)).add(f(16, w4.z)).add(f(24, w4.w)).div(max(dot(w4, vec4(1)), 0.01)).toVar(); };
-    const M = [0, 1, 2].map((r) => row(0, r)), Q = [0, 1, 2].map((r) => row(A2.z.add(0.5).toUint(), r)), h = vec4(p0, 1), P0 = vec3(dot(M[0], h), dot(M[1], h), dot(M[2], h)).toVar(), was0 = vec3(dot(Q[0], h), dot(Q[1], h), dot(Q[2], h)), rot = (q: any) => vec3(dot(M[0].xyz, q), dot(M[1].xyz, q), dot(M[2].xyz, q));
+    const M = [0, 1, 2].map((r) => row(0, r)), Q = [0, 1, 2].map((r) => row(A2.z.add(0.5).toUint(), r)), h = vec4(p0.add(nl.xyz.mul(A3.w.mul(fract(ex0.y)))), 1) /* roots rise with the breathing skin, or it swallows the hair */, P0 = vec3(dot(M[0], h), dot(M[1], h), dot(M[2], h)).toVar(), was0 = vec3(dot(Q[0], h), dot(Q[1], h), dot(Q[2], h)), rot = (q: any) => vec3(dot(M[0].xyz, q), dot(M[1].xyz, q), dot(M[2].xyz, q));
     const seed = cs.w, share = float(ri).div(A3.z), keep = smoothstep(A3.y.mul(1.02), A3.y.mul(0.8), share), N = normalize(rot(nl.xyz)).toVar(), D = normalize(rot(dc.xyz)).toVar(), far = float(1).div(max(A3.y, 0.03)), dist = U.cam.sub(P0).length().toVar(), wet = max(A2.x, U.wet.mul(0.5)).toVar();
     const V = U.cam.sub(P0).div(dist), vis = canopyAt(P0.add(vec3(0, 0.3, 0))).toVar(); let pos: any, T: any, S: any, wide: any; const L = lw.x.mul(keep);
     if (plume) {
@@ -143,7 +147,7 @@ export class CreatureGfx {
       wide = max(lw.y.mul(0.5).mul(pow(far, 0.75)), px.mul(0.42)); pos = P0.add(d0.mul(L.mul(t.sub(t.mul(t).mul(0.5))))).add(d1.mul(L.mul(t.mul(t).mul(0.5)))).add(S.mul(side.mul(wide).mul(keep).mul(t.mul(t).mul(0.8).oneMinus())));
     }
     const wp = vec4(pos, 1); m.vertexNode = U.jvp.mul(wp); const q = p0.div(A1.w), pt = pattern(q, nl.xyz, A0.y.mul(31.7), A0.z, ex.x), c0 = cs.xyz.mul(cs.xyz).toVar(), c1 = mix(mix(c0, c0.mul(vec3(0.78, 0.6, 0.48)), pt.y), A1.xyz, pt.x.mul(ex.y));
-    const col = varying(plume ? c0 : c1.mul(fract(seed.mul(57.1)).mul(0.5).add(0.75)).mul(A2.w)).setInterpolation(THREE.InterpolationSamplingType.FLAT, THREE.InterpolationSamplingMode.EITHER), edge = varying(A1.xyz), P = varying(pos), Nv = varying(N), Tv = varying(T), tv = varying(vec4(t, side, seed, A0.z)), sh = varying(sunShadowV(P0, N, vis.y)), vv = varying(vec3(vis, wet)), now = varying(U.vp.mul(wp)), was = varying(U.pvp.mul(vec4(was0.add(pos.sub(P0)), 1))), bl = varying(A2.y.mul(smoothstep(0.45, 0.75, vnoise(p0.mul(17).add(4))))), Xv = varying(S);
+    const col = varying(plume ? c0 : c1.mul(fract(seed.mul(57.1)).mul(0.5).add(0.75)).mul(A2.w)).setInterpolation(THREE.InterpolationSamplingType.FLAT, THREE.InterpolationSamplingMode.EITHER), edge = varying(A1.xyz), P = varying(pos), Nv = varying(N), Tv = varying(T), tv = varying(vec4(t, side, seed, A0.z)), sleek = float(1).sub(smoothstep(0.55, 0.95, A0.w)).toVar(), slk = varying(sleek.mul(-0.6).add(1)), root = varying(mix(0.5, mix(0.9, 0.5, smoothstep(0.006, 0.022, lw.x)), sleek)), sh = varying(sunShadowV(P0, N, vis.y).mul(mix(1, smoothstep(-0.06, 0.3, dot(N, U.sunDir)), sleek))), vv = varying(vec3(vis, wet)), now = varying(U.vp.mul(wp)), was = varying(U.pvp.mul(vec4(was0.add(pos.sub(P0)), 1))), bl = varying(A2.y.mul(smoothstep(0.45, 0.75, vnoise(p0.mul(17).add(4))))), Xv = varying(S);
     m.fragmentNode = mrt(() => {
       const n = normalize(Nv).toVar(), Tn = normalize(Tv), alb = mix(col, vec3(0.16, 0.012, 0.008), bl.mul(0.7)).mul(LIGHT).toVar(), tt = tv.x, w = vv.z;
       if (plume) {
@@ -152,7 +156,7 @@ export class CreatureGfx {
         const e = smoothstep(0.3, 0.02, rim.sub(as)).mul(smoothstep(0.35, 0.8, tt)), shaft = smoothstep(0.07, 0.02, as).mul(smoothstep(1, 0.7, tt)); alb.mulAssign(mix(0.86, 1.08, barb).mul(mix(0.45, 1, smoothstep(0.1, 0.55, tt))).mul(tv.z.mul(0.3).add(0.86))); alb.assign(mix(alb, select(tv.w.greaterThan(10.5), edge, alb.mul(0.72)), e.mul(0.75))); alb.assign(mix(alb, alb.mul(1.35).add(0.01), shaft.mul(0.6)));
         n.assign(normalize(n.add(normalize(Xv).mul(s.mul(0.55))).add(Tn.mul(barb.sub(0.5).mul(0.22))))); const c = hairLight(alb.mul(mix(1, 0.6, w)), n, normalize(Xv), P, vec2(vv.x, vv.y), sh, smoothstep(-0.2, 0.55, tt).mul(0.5).add(0.5), float(0.35), w); return [c, vec4(motion(now, was), 0, 0), vec4(n.mul(0.5).add(0.5), 1)];
       }
-      const c = hairLight(alb.mul(mix(0.5, 1.12, tt)).mul(mix(1, 0.5, w)), n, Tn, P, vec2(vv.x, vv.y), sh, mix(0.5, 1, tt), float(1), w); return [c, vec4(motion(now, was), 0, 0), vec4(n.mul(0.5).add(0.5), 1)];
+      const c = hairLight(alb.mul(mix(root, 1.12, tt)).mul(mix(1, 0.5, w)), n, Tn, P, vec2(vv.x, vv.y), sh, mix(root, 1, tt), slk, w); return [c, vec4(motion(now, was), 0, 0), vec4(n.mul(0.5).add(0.5), 1)];
     });
     return m;
   }
@@ -170,7 +174,7 @@ export class CreatureGfx {
         const pt = pattern(q, On, seed, pat, E.x); alb.assign(mix(mix(alb, alb.mul(vec3(0.78, 0.6, 0.48)), pt.y), A1.xyz, pt.x.mul(E.y)));
         const lic = (p: any, f: number, st: number) => { let v: any = float(0); for (let i = -3; i <= 3; i++) v = v.add(n3(p.add(Od.mul(i * st)).mul(f)).y); return v.div(7).sub(0.5).mul(2.4).add(0.5); }, fine = lic(O, 19, 0.0016).toVar(), broad = lic(O.add(0.013), 6.5, 0.005).toVar(), fx = lic(O.add(Ox.mul(0.0006)), 19, 0.0016);
         const cl = n3(O.mul(0.45)).x, v = mix(broad.mul(0.55).add(cl.mul(0.45)), fine.mul(0.6).add(broad.mul(0.4)), near); alb.mulAssign(v.mul(0.75).add(0.6)).mulAssign(A2.w); n.assign(normalize(n.add(Sx.mul(fine.sub(fx).mul(near).mul(0.9).add(cl.sub(0.5).mul(0.35)))))); alb.assign(mix(alb, vec3(0.16, 0.012, 0.008), bl.mul(0.75))); alb.mulAssign(mix(1, 0.55, wet));
-        alb.mulAssign(LIGHT); out.assign(hairLight(alb, n, normalize(D.add(Sx.mul(broad.sub(0.5).mul(0.5)))), P, vis, sunShadow(P, n, vis.y), ao.mul(mix(0.72, 1, saturate(v))), float(0.8), wet));
+        alb.mulAssign(LIGHT); out.assign(hairLight(alb, n, normalize(D.add(Sx.mul(broad.sub(0.5).mul(0.5)))), P, vis, select(A0.w.lessThan(0.75), sunShadow(P.add(n0.mul(0.012)), n0, vis.y).mul(smoothstep(-0.06, 0.3, dot(n0, U.sunDir))), sunShadow(P, n, vis.y)), ao.mul(mix(0.72, 1, saturate(v))), select(A0.w.lessThan(0.75), float(0.28), float(0.8)), wet));
       }).Else(() => {
         // ---- bare skin: pores, fine wrinkles, uneven colour ----
         If(mt.equal(1), () => {
@@ -193,7 +197,7 @@ export class CreatureGfx {
               If(pat.equal(5), () => { alb.assign(mix(alb, A1.xyz, smoothstep(0.46, 0.66, vnoise(q.mul(vec3(3.2, 4, 7)).add(seed))).mul(0.6).mul(smoothstep(-0.2, 0.3, On.y)))); }); const c = cell3(O.mul(A0.w).mul(mix(1.7, 0.75, smoothstep(0.3, 0.8, abs(On.y))))), e = smoothstep(0.02, 0.2, c.y), dome = saturate(c.x.oneMinus()); alb.mulAssign(e.mul(0.62).add(0.38)).mulAssign(c.z.mul(0.3).add(0.85)); const h = bump((p: any) => n3(p.mul(2.2)).w.add(n3(p.mul(7)).y.mul(0.2)), 0.0012, near.mul(0.7)); alb.mulAssign(h.mul(0.5).add(0.72)); n.assign(normalize(n.add(h33(vec3(c.z, 1, 2)).sub(0.5).mul(e.oneMinus().mul(0.5).add(0.1))))); ao.mulAssign(e.mul(0.45).add(0.55)); rough.assign(mix(0.7, 0.5, dome)); });
           });
         });
-        If(mt.equal(2), () => { const h = bump((p: any) => n3(p.mul(vec3(3, 0.7, 3))).w.add(n3(p.mul(vec3(9, 1.2, 9))).y.mul(0.2)), 0.001, near.mul(0.5)); rough.assign(0.4); alb.mulAssign(h.mul(0.5).add(0.72)); });
+        If(mt.equal(2), () => { const h = bump((p: any) => n3(p.mul(vec3(3, 0.7, 3))).w.add(n3(p.mul(vec3(9, 1.2, 9))).y.mul(0.2)), 0.001, near.mul(0.5)); rough.assign(0.4); alb.mulAssign(h.mul(0.5).add(0.72)); If(E.x.lessThan(-1.5), () => { /* antler: dry bone with fine furrows along the beam */ const fu = bump((p: any) => { let v: any = float(0); for (let i = -2; i <= 2; i++) v = v.add(n3(p.add(Od.mul(i * 0.004)).mul(7)).w); return v.mul(0.2); }, 0.0008, near.mul(1.6)); rough.assign(0.82); f0.assign(0.02); alb.mulAssign(smoothstep(0.3, 0.62, fu).mul(0.6).add(0.55)); }); });
         If(mt.equal(4), () => { rough.assign(0.22); wrap.assign(0.4); trans.assign(alb.mul(0.4)); coat.assign(0.6); alb.mulAssign(n3(O.mul(2.5)).w.mul(0.5).add(0.75)); });
         // ---- wet skin: noses and frogs. Light goes in and comes out softened. ----
         If(mt.equal(6), () => {
