@@ -69,6 +69,17 @@ export const noiseTex = (() => {
   return t;
 })();
 
+/** Torn water: noise whose fine grain is as strong as the coarse one, so it stays crisp close by. rg = clumps, ba = creased into strings. */
+export const tornTex = (() => {
+  const N = 256, d = new Uint8Array(N * N * 4); let s = 991; const r = () => ((s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0) / 4294967296);
+  for (let c = 0; c < 4; c++) {
+    const acc = new Float32Array(N * N); let a = 1;
+    for (let p = [5, 7, 4, 6][c]; p <= 128; p *= 2, a *= 0.74) { const g = Float32Array.from({ length: p * p }, r); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const fx = (x / N) * p, fy = (y / N) * p, i = fx | 0, j = fy | 0, tx = (fx - i) ** 2 * (3 - 2 * (fx - i)), ty = (fy - j) ** 2 * (3 - 2 * (fy - j)), i1 = (i + 1) % p, j1 = (j + 1) % p, v = (g[j * p + i] * (1 - tx) + g[j * p + i1] * tx) * (1 - ty) + (g[j1 * p + i] * (1 - tx) + g[j1 * p + i1] * tx) * ty; acc[y * N + x] += a * (c < 2 ? v : 1 - Math.abs(2 * v - 1) * 1.6); } }
+    const q = Float32Array.from(acc).sort(), lo = q[(N * N * 0.01) | 0], hi = q[(N * N * 0.99) | 0]; for (let i = 0; i < N * N; i++) d[i * 4 + c] = Math.max(0, Math.min(255, (255 * (acc[i] - lo)) / (hi - lo)));
+  }
+  const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+})();
+
 /** Real ripples that tile: many small sine waves added up. rg = slope (0.5 = flat, full range +-1), b = height, a = light gathered on the bed below. */
 export const waveTex = (() => {
   const N = 256, K = 54, F = Array.from({ length: 6 }, () => new Float32Array(N * N)); let s = 77;

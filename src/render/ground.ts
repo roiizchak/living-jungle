@@ -149,16 +149,16 @@ export class GroundGfx {
       const wA = wave(waveTex, qs, 13.7, 0.21, 0.94, 0.342, vec2(U.time.mul(0.018), U.time.mul(0.007))), wB = wave(waveTex, qs, 4.3, 0.43, 0.29, 0.957, vec2(U.time.mul(-0.03), U.time.mul(0.045))), wC = texture(waveTex, turn(qs, -0.6, 0.8).div(1.37).add(vec2(U.time.mul(0.09), U.time.mul(-0.05))));
       const rough0 = smoothstep(0.35, 0.75, n64.r.add(U.wind.z.mul(0.18)).add(swirl.x.mul(0.3))), quick = smoothstep(0.35, 1.6, sp), near = smoothstep(60, 6, dist);
       const slope = (w: any, c: number, s: number) => back(w.rg.sub(0.5).mul(2), c, s);
-      const amp = mix(0.05, 0.19, rough0).add(quick.mul(0.35)).add(boil.mul(0.7)).add(lip.mul(0.25)).mul(select(below, 0.2, 1)), nx = slope(wA, 0.94, 0.342).mul(amp).add(slope(wB, 0.29, 0.957).mul(amp.mul(0.8))).add(slope(wC, -0.6, 0.8).mul(amp).mul(near.mul(0.7))).mul(mix(0.55, 1, near)).add(rings(P.xz, U.time)).add(swirl.mul(0.02));
+      const amp = mix(0.03, 0.15, rough0).add(quick.mul(0.35)).add(boil.mul(0.7)).add(lip.mul(0.25)).mul(select(below, 0.2, 1)), nx = slope(wA, 0.94, 0.342).mul(amp).add(slope(wB, 0.29, 0.957).mul(amp.mul(0.8))).add(slope(wC, -0.6, 0.8).mul(amp).mul(near.mul(0.7))).mul(mix(0.55, 1, near)).add(rings(P.xz, U.time)).add(swirl.mul(0.02));
       const n = normalize(vec3(gn.x.add(nx.x), gn.y, gn.z.add(nx.y))), N1 = select(below, n.negate(), n), nv = saturate(dot(N1, V));
       // From below, light only comes in through a round window; around it the surface is a mirror.
-      const eta = 1.33, sin2 = float(eta * eta).mul(nv.mul(nv).oneMinus()), total = below.and(sin2.greaterThan(0.995)), r0 = nv.oneMinus(), fres = select(below, select(total, 1, float(0.03).add(pow(sin2.clamp(0, 1), 9).mul(0.8))), float(0.02).add(pow(r0, 5).mul(0.98)));
+      const eta = 1.33, sin2 = float(eta * eta).mul(nv.mul(nv).oneMinus()), total = below.and(sin2.greaterThan(0.995)), r0 = nv.oneMinus(), fres = select(below, select(total, 1, float(0.03).add(pow(sin2.clamp(0, 1), 9).mul(0.8))), float(0.025).add(pow(r0, 3.6).mul(0.975)));
       // Refraction: look through at the already drawn bed.
       const zHere = now.w, off = N1.xz.mul(min(D, 1.2).mul(0.16)).div(max(dist.mul(0.35), 1)), s0 = screenCoordinate.xy.div(U.res);
       const zAt = (uvv: any) => float(0.07).div(max(texture(depth, uvv).level(0).r, 1e-6));
       const uv1 = s0.add(off), ok = zAt(uv1).greaterThan(zHere), uvR = select(ok, uv1, s0), thick = min(zAt(uvR).sub(zHere).mul(dist.div(zHere)).max(0), D.max(0).mul(V.y.abs().add(0.12).reciprocal()).add(0.25).mul(1.5));
       const bedC = texture(color, uvR).level(0).rgb, tr = U.waterAbs.mul(thick.negate().mul(0.85)).exp();
-      const shd = sunShadow(P, vec3(0, 1, 0), vis.y), sun = U.sunCol.mul(shd), sunv = U.sunCol.mul(mix(vis.y, shd, 0.55)).mul(U.sunDir.y.max(0.1).mul(0.75)).add(U.ambTop.mul(vis.x).mul(0.9)).add(U.flash.mul(0.3)), silt = mix(0.72, 1.25, n64.g.mul(0.6).add(swirl.y.add(0.5).mul(0.4))), murk = U.waterAlb.mul(silt).mul(sunv);
+      const shd = sunShadow(P, vec3(0, 1, 0), vis.y), sun = U.sunCol.mul(shd), sunv = U.sunCol.mul(mix(vis.y, shd, 0.2)).mul(U.sunDir.y.max(0.1).mul(0.75)).add(U.ambTop.mul(vis.x).mul(0.9)).add(U.flash.mul(0.3)), silt = mix(0.72, 1.25, n64.g.mul(0.6).add(swirl.y.add(0.5).mul(0.4))), murk = U.waterAlb.mul(silt).mul(sunv);
       const through = bedC.mul(tr).add(murk.mul(tr.oneMinus()));
       // The mirror picture, or from below the bent view up through the window.
       const mirror = V.negate().add(N1.mul(dot(N1, V).mul(2))), up = V.negate().mul(eta).add(N1.mul(nv.mul(eta).sub(sin2.oneMinus().max(0).sqrt()))), R = normalize(select(below.and(total.not()), up, mirror)).toVar();

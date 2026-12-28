@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { Waterfall } from '../sim/world';
 import { FALL_C, FALL_J, FALL_R, FALL_V } from '../workers/chunk';
-import { NEAR, U, canopyAt, motion, mrt, noiseTex, skyColor, sunShadow, sunShadowV, waveTex } from './core';
+import { NEAR, U, canopyAt, motion, mrt, noiseTex, skyColor, sunShadow, sunShadowV, tornTex, waveTex } from './core';
 import { Discard, attribute, cross, dot, float, floor, fract, instanceIndex, int, max, min, mix, normalize, pow, saturate, screenCoordinate, select, sin, smoothstep, storage, texture, uint, uniformArray, varying, vec2, vec3, vec4, vertexIndex } from './tsl';
 
 const NF = 8, N = FALL_C * FALL_R, LAYERS = 3, BITS = 1500, PUFFS = 46;
@@ -45,19 +45,19 @@ export class FallsGfx {
       const wob = texture(noiseTex, vec2(u.mul(0.04).add(sd), born.mul(0.11))).level(2).r.sub(0.5).mul(1.1).mul(max(tau, 0)), x = u.add(wob);
       const big = texture(noiseTex, vec2(x.mul(0.085).add(sd), born.mul(0.2))).r, strand = texture(noiseTex, vec2(x.mul(0.31).add(sd), born.mul(0.34))).g;
       const k = 1.9, ph = U.time.mul(k).add(rnd(floor(L)).mul(0.5)), pa = fract(ph), pb = fract(ph.add(0.5)), ca = floor(ph), cb = floor(ph.add(0.5)), w = pa.sub(0.5).abs().mul(2);
-      const tear = (sx: number, sy: number, up: number) => { const at = (h: any, c: any) => texture(noiseTex, vec2(x.div(sx).add(c.mul(0.37)).add(sd), drop.sub(up).sub(v.mul(h.sub(0.5).div(k))).div(sy).add(c.mul(0.61)))); return mix(at(pa, ca), at(pb, cb.add(0.3)), w); };
+      const tear = (sx: number, sy: number, up: number) => { const at = (h: any, c: any) => texture(tornTex, vec2(x.div(sx).add(c.mul(0.37)).add(sd), drop.sub(up).sub(v.mul(h.sub(0.5).div(k))).div(sy).add(c.mul(0.61)))); return mix(at(pa, ca), at(pb, cb.add(0.3)), w); };
       const c1 = tear(2.7, 7.5, 0), c2 = tear(0.95, 3.1, 0), c1u = tear(2.7, 7.5, 0.35), c3 = tear(0.37, 1.5, 0), fast = smoothstep(0.12, 0.6, tau);
-      const early = texture(noiseTex, vec2(x.mul(0.9).sub(sd), born.mul(0.75))), clump = mix(early.b.mul(0.6).add(early.r.mul(0.4)), c1.r.mul(0.5).add(c2.g.mul(0.3)).add(c3.b.mul(0.2)), fast), d = big.mul(0.3).add(strand.mul(0.22)).add(clump.mul(0.48));
+      const early = texture(noiseTex, vec2(x.mul(0.9).sub(sd), born.mul(0.75))), clump = mix(early.b.mul(0.6).add(early.r.mul(0.4)), c1.r.mul(0.42).add(c2.g.mul(0.36)).add(c3.r.mul(0.22)), fast), strings = saturate(smoothstep(0.62, 0.9, c2.b).add(smoothstep(0.66, 0.92, c3.a).mul(0.7))).mul(fast), d = big.mul(0.3).add(strand.mul(0.22)).add(clump.mul(0.48));
       // Holes open with the time of fall; broad falls carry more water and stay closed longer.
-      const full = smoothstep(2, 12, S.z), th = mix(mix(0.3, 0.22, full), mix(0.5, 0.4, full), smoothstep(0.1, 1, fall)).add(S.y.mul(0.075)), body = smoothstep(th, th.add(mix(0.22, 0.11, fast)), d);
+      const full = smoothstep(2, 12, S.z), th = mix(mix(0.3, 0.24, full), mix(0.53, 0.44, full), smoothstep(0.1, 1, fall)).add(S.y.mul(0.075)), body = smoothstep(th, th.add(mix(0.22, 0.07, fast)), d);
       const edge = smoothstep(0, mix(0.35, 1.5, fall), V.z.sub(strand.sub(0.35).mul(1.5).mul(fall.add(0.25)))), lip = smoothstep(-1.55, -0.85, tau.add(strand.sub(0.45).mul(0.4))), foot = smoothstep(1.0, 0.93, fall.add(clump.sub(0.5).mul(0.1)));
       // At the lip the water is still whole: smooth and dark, bending over the edge with first white threads.
       const N0 = normalize(vec3(Dr.x, float(0.35).add(smoothstep(0.35, -0.6, tau).mul(1.6)), Dr.y)), wv = texture(waveTex, vec2(x.mul(0.35), born.mul(0.8))).rg.sub(0.5), n = normalize(N0.add(vec3(Dr.y.negate(), 0, Dr.x).mul(wv.x.mul(0.8))).add(vec3(0, wv.y.mul(0.5), 0))), Vw = normalize(U.cam.sub(P)), sh = sunShadow(P, vec3(Dr.x, 0.3, Dr.y).mul(2), vis.y), sun = this.lit(P, vis, sh);
       const fres = pow(float(1).sub(saturate(dot(n, Vw).abs())), 5).mul(0.9).add(0.04), Rf = Vw.negate().add(n.mul(dot(n, Vw).mul(2))), glass = U.waterAlb.mul(U.sunCol.mul(mix(vis.y, sh, 0.55)).mul(U.sunDir.y.max(0.1).mul(0.75)).add(U.ambTop.mul(vis.x).mul(0.9))).add(skyColor(vec3(Rf.x, Rf.y.abs(), Rf.z)).mul(vis.x).mul(fres)).add(U.sunCol.mul(sh).mul(pow(saturate(dot(n, normalize(Vw.add(U.sunDir)))), 300)).mul(0.6));
       const torn = saturate(smoothstep(mix(0.6, 0.05, smoothstep(-0.7, 0.25, tau)), mix(0.95, 0.5, smoothstep(-0.7, 0.25, tau)), early.r.mul(0.5).add(strand.mul(0.5))).add(smoothstep(0.3, 0.75, tau)));
       // Light: thick clumps are bright on top and grey below, thin places let the dark rock through.
-      const relief = saturate(c1.r.sub(c1u.r).mul(3.2).add(0.5)), thick = smoothstep(th, th.add(0.3), d), shade = mix(0.16, 1.24, relief.mul(0.38).add(thick.mul(0.3)).add(c2.b.mul(0.14)).add(c3.r.mul(0.18))), white = mix(mix(vec3(0.62, 0.72, 0.76), vec3(1, 1, 0.985), shade), U.waterAlb.mul(2.6).add(0.45), 0.13).mul(shade).mul(sun);
-      const al = mix(select(S.y.lessThan(0.5), 0.97, 0), body.mul(0.95).add(mix(0.1, 0.27, full).mul(S.y.mul(-0.35).add(1)).mul(smoothstep(0.25, 0.7, c3.b.mul(0.5).add(c2.g.mul(0.5))))), torn.mul(fast.mul(0.5).add(0.5)));
+      const relief = saturate(c1.r.sub(c1u.r).mul(3.2).add(0.5)), thick = smoothstep(th, th.add(0.3), d), shade = mix(0.16, 1.24, relief.mul(0.3).add(thick.mul(0.24)).add(c2.b.mul(0.22)).add(c3.a.mul(0.24))), white = mix(mix(vec3(0.62, 0.72, 0.76), vec3(1, 1, 0.985), shade), U.waterAlb.mul(2.6).add(0.45), 0.13).mul(shade).mul(sun);
+      const al = mix(select(S.y.lessThan(0.5), 0.97, 0), max(body.mul(0.95), strings.mul(mix(0.5, 0.8, full)).mul(S.y.mul(-0.25).add(1))), torn.mul(fast.mul(0.5).add(0.5)));
       return vec4(mix(glass, white, torn), saturate(al).mul(edge).mul(lip).mul(foot).mul(smoothstep(0.0, 0.07, gap)));
     }, 0.45, select(t.lessThan(0.2), 1.04, 1)); // the smooth part lies on the river: a little nearer in depth, so that the river does not cut through it
   }
@@ -90,7 +90,7 @@ export class FallsGfx {
     const f = normalize(ctr.sub(U.cam)), r = normalize(cross(f, vec3(0, 1, 0))), u = cross(r, f), pos = ctr.add(r.mul(corner.x).add(u.mul(corner.y)).mul(R)), Q = varying(vec4(corner.xy, life, n(8))), V2 = canopyAt(ctr), vis = varying(V2), shd = varying(sunShadowV(ctr, vec3(dir.x, 0.5, dir.y), V2.y)), near = varying(smoothstep(0.4, 3.2, ctr.sub(U.cam).length().sub(R.mul(0.5)))), wide = n(9).lessThan(saturate(b.x.div(7)).mul(0.75).add(0.25));
     return this.mat('fallmist', b.z.greaterThan(0.5).and(wide), pos, pos, ({ P, gap }) => {
       const e = saturate(float(1).sub(dot(Q.xy, Q.xy))), nz = texture(noiseTex, Q.xy.mul(0.13).add(Q.w.mul(9)).add(vec2(0, Q.z.mul(-0.25)))).r.mul(0.55).add(texture(noiseTex, Q.xy.mul(0.34).add(Q.w.mul(5)).sub(vec2(0, Q.z.mul(0.45)))).g.mul(0.45));
-      return vec4(this.lit(P, vis, shd).mul(mix(0.78, 1, nz)), e.mul(smoothstep(0.28, 0.85, nz.add(e.mul(0.28)))).mul(smoothstep(0, 0.08, Q.z)).mul(smoothstep(1, 0.3, Q.z)).mul(smoothstep(0, 1.2, gap)).mul(near).mul(0.5));
+      return vec4(this.lit(P, vis, shd).mul(mix(0.78, 1, nz)), e.mul(smoothstep(0.28, 0.85, nz.add(e.mul(0.28)))).mul(smoothstep(0, 0.08, Q.z)).mul(smoothstep(1, 0.3, Q.z)).mul(smoothstep(0, 1.2, gap)).mul(near).mul(0.36));
     });
   }
 
