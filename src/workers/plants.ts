@@ -182,10 +182,10 @@ function build(kind: number, variant: number, lod: number): PlantLod {
     }
     case 'rock': {
       const N = [12, 7, 4, 2][lod], sx = 0.8 + 0.5 * r(), sz = 0.8 + 0.5 * r(), sy = K.k ? 0.34 : 0.72, o1 = r() * 50, o2 = r() * 50;
-      const cut: [V3, number][] = Array.from({ length: 7 }, () => [nrm([r() - 0.5, (r() - 0.35) * 0.9, r() - 0.5]), 0.72 + 0.2 * r()]);
+      const cut: [V3, number][] = Array.from({ length: 13 }, () => [nrm([r() - 0.5, (r() - 0.35) * 0.9, r() - 0.5]), 0.66 + 0.24 * r()]); // broken faces
       const pos = (d: V3): V3 => {
         let q = 1 + 0.12 * Math.sin(d[0] * 3 + o1) * Math.sin(d[2] * 3.3 + o2) + 0.05 * Math.sin(d[1] * 9 + o1) * Math.sin(d[0] * 8);
-        for (const [n, h] of cut) { const dt = d[0] * n[0] + d[1] * n[1] + d[2] * n[2]; if (dt * q > h) q = lerp(q, h / dt, 0.86); }
+        for (const [n, h] of cut) { const dt = d[0] * n[0] + d[1] * n[1] + d[2] * n[2]; if (dt * q > h) q = lerp(q, h / dt, 0.96); }
         return [d[0] * q * K.r * sx, d[1] * q * K.r * sy + K.r * sy * 0.35, d[2] * q * K.r * sz];
       };
       for (let f = 0; f < 6; f++) {
