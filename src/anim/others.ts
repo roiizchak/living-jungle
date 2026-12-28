@@ -37,12 +37,14 @@ export class PrimateAnim extends QuadAnim {
   protected limb(l: Leg, q: V3, A: Act, act: Act): V3 {
     if (A.dead > 0.3) return q; const r = this.rig, bodyP = (n: string, o: V3): V3 => { const R = r.rot(n), P = r.pos(n), d = app(R, o); return [P[0] + d[0], P[1] + d[1], P[2] + d[2]]; }, L = this.L;
     if (l.front) {
+      // Sitting: the arms hang over the knees towards the feet (the legs are placed first).
+      const N = l.s > 0 ? 'R' : 'L', knee = mixV(r.pos('tib' + N), r.pos('pto' + N), 0.5); knee[0] += Math.sin(this.y3) * 0.16 * L; knee[1] += 0.12 * L; knee[2] += Math.cos(this.y3) * 0.16 * L;
       if (A.hang > 0.3) { const alt = smooth(0.15, 0.9, this.v2) * Math.sin(this.t * 4.2 + (l.s > 0 ? 0 : 3.14)), h = r.pos('chest'); return [h[0] + Math.cos(this.y3) * l.s * 0.14 * L + Math.sin(this.y3) * alt * 0.55 * L, h[1] + L * (1.05 - 0.12 * Math.abs(alt)), h[2] - Math.sin(this.y3) * l.s * 0.14 * L + Math.cos(this.y3) * alt * 0.55 * L]; }
       if (A.chest > 0.3) { const k = Math.max(0, Math.sin(this.t * 17 + (l.s > 0 ? 0 : 3.14))); return bodyP('chest', [l.s * 0.1 * L * 1.3, -0.34 * L - k * 0.22 * L, 0.1 * L]); }
       if (act.reach && l.s > 0) return act.reach;
-      if (A.eat > 0.3 && A.sit > 0.4) { const c = (this.t * 0.42 + (l.s > 0 ? 0 : 0.5)) % 1, k = smooth(0.35, 0.55, c) * smooth(0.98, 0.85, c), m = r.point('head', this.mouth), low = bodyP('hips', [l.s * 0.22 * L, 0.42 * L, 0.42 * L]); return mixV([low[0], Math.max(low[1], q[1] + 0.12 * L), low[2]], m, k); }
+      if (A.eat > 0.3 && A.sit > 0.4) { const c = (this.t * 0.42 + (l.s > 0 ? 0 : 0.5)) % 1, k = smooth(0.35, 0.55, c) * smooth(0.98, 0.85, c), m = r.point('head', this.mouth), low = knee; return mixV([low[0], Math.max(low[1], q[1] + 0.12 * L), low[2]], m, k); }
       if (A.groom > 0.3 && A.sit > 0.3) { const c = Math.sin(this.t * 5 + l.s), t = bodyP('chest', [l.s * 0.12 * L, -0.25 * L, 0.55 * L]); return [t[0], t[1] + c * 0.04 * L, t[2]]; }
-      if (A.sit > 0.4) return bodyP('hips', [l.s * 0.3 * L, 0.38 * L, 0.52 * L]);
+      if (A.sit > 0.4) return knee;
     } else if (A.hang > 0.3) { const h = r.pos('hips'), sw = Math.sin(this.t * 2.1 + l.s) * 0.12 * L; return [h[0] + Math.cos(this.y3) * l.s * 0.12 * L + Math.sin(this.y3) * (0.25 * L + sw), h[1] - L * 0.72, h[2] - Math.sin(this.y3) * l.s * 0.12 * L + Math.cos(this.y3) * (0.25 * L + sw)]; }
     return q;
   }
