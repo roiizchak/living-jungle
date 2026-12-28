@@ -13,6 +13,8 @@ import { Post, ray } from './post';
 import { Stream } from './stream';
 import { VegGfx } from './veg';
 
+/** Rivers of [Amazon, Congo, Asia]: clay, dark tea, green-brown. */
+const WATER_ALB = [[0.2, 0.125, 0.055], [0.04, 0.021, 0.008], [0.105, 0.1, 0.042]], WATER_ABS = [[1.0, 1.35, 2.1], [0.75, 1.5, 2.8], [1.0, 0.95, 1.6]];
 export interface View { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; fov: number }
 
 export async function makeRenderer(canvas: HTMLCanvasElement) {
@@ -21,7 +23,7 @@ export async function makeRenderer(canvas: HTMLCanvasElement) {
   const lim = adapter.limits, renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, depth: false, reversedDepthBuffer: true, powerPreference: 'high-performance', requiredLimits: { maxStorageBuffersPerShaderStage: Math.min(12, lim.maxStorageBuffersPerShaderStage), maxBufferSize: Math.min(lim.maxBufferSize, 1 << 30), maxStorageBufferBindingSize: Math.min(lim.maxStorageBufferBindingSize, 1 << 30), maxColorAttachmentBytesPerSample: lim.maxColorAttachmentBytesPerSample } } as any);
   await renderer.init();
   if (!(renderer.backend as any).isWebGPUBackend) throw new Error('NO_WEBGPU');
-  renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.autoClear = true; renderer.setClearColor(0, 0);
+  renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.autoClear = true; renderer.setClearColor(0, 1);
   return { renderer, info: adapter.info };
 }
 
@@ -109,6 +111,8 @@ export class Engine {
     const L = lightOf(sky, this.world.regions(v.x, v.z), calmFlash), s3 = (u: any, a: number[]) => u.value.set(a[0], a[1], a[2]);
     s3(U.sunDir, L.dir); s3(U.sunCol, L.sun); s3(U.ambTop, L.ambTop); s3(U.ambBot, L.ambBot); s3(U.fogCol, L.fog); s3(U.skyZen, L.zen); s3(U.skyHor, L.hor); s3(U.sunDisk, L.disk);
     const sd = sky.sunDir(); U.sunAim.value.set(sd[0], sd[1], sd[2]); U.moonAim.value.set(-sd[0], Math.max(0.3, -sd[1]), sd[2] + 0.25).normalize();
+    // The eye is under water when it is lower than the surface there, also for debug cameras.
+    const wy = this.world.waterHeight(v.x, v.z), rg = this.world.regions(v.x, v.z), blend = (k: number[][]) => [0, 1, 2].map((c) => k.reduce((a, q, i) => a + q[c] * rg[i], 0)); U.waterY.value = Math.max(wy, -1e4); U.under.value = v.y < wy ? 1 : 0; s3(U.waterAlb, blend(WATER_ALB)); s3(U.waterAbs, blend(WATER_ABS));
     U.night.value = L.night; U.cloud.value = sky.cloud; U.flash.value = L.flash; U.wet.value = sky.wet; U.rain.value = sky.rain; U.fogDens.value = L.fogDens; U.fogHaze.value = L.haze;
     const gy = this.world.groundHeight(v.x, v.z); U.fogBase.value = this.frame === 1 ? gy : lerp(U.fogBase.value, gy, 1 - Math.exp(-dt * 0.4)); U.fogThick.value = 26;
     const ws = 1.6 + sky.wind * 5; U.pwindOff.value.set(this.windOff[0], this.windOff[1]); this.windOff[0] = (this.windOff[0] + ws * dt * 0.9) % 40960; this.windOff[1] = (this.windOff[1] + ws * dt * 0.44) % 40960; U.windOff.value.set(this.windOff[0], this.windOff[1]); U.wind.value.set(0.9, 0.44, sky.wind, 0);

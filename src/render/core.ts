@@ -26,6 +26,13 @@ export const U = {
   /** Things that push plants aside: xyz + radius. */
   bend: uniformArray(Array.from({ length: 12 }, () => new THREE.Vector4(0, -999, 0, 0.001)), 'vec4').setGroup(renderGroup),
   nBend: u(0, 'int'),
+  /** Moving water: up to 24 rings from swimmers. x, z relative to the render origin, strength 0..1, age in seconds (each ring spreads 0.9 m/s and is gone after 4 s). A swimmer that leaves one every 0.2 s draws a wake. Fill the first nRings. */
+  rings: uniformArray(Array.from({ length: 24 }, () => new THREE.Vector4(0, 0, 0, 99)), 'vec4').setGroup(renderGroup),
+  nRings: u(0, 'int'),
+  /** Water of the region the eye is in: light it scatters back (as an albedo) and what it swallows per metre. */
+  waterAlb: u(new THREE.Vector3(0.1, 0.07, 0.03)), waterAbs: u(new THREE.Vector3(1, 1.4, 2.2)),
+  /** The two nearest falls: [foot x, z, pool height, drop], [unit vector away from the rock x, z, half width, on]. */
+  falls: uniformArray(Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -999, 0)), 'vec4').setGroup(renderGroup),
 };
 
 export const shadowRT = SHADOW_SIZE.map((s) => {
@@ -60,6 +67,20 @@ export const noiseTex = (() => {
   }
   const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
   return t;
+})();
+
+/** Real ripples that tile: many small sine waves added up. rg = slope (0.5 = flat, full range +-1), b = height, a = light gathered on the bed below. */
+export const waveTex = (() => {
+  const N = 256, K = 54, F = Array.from({ length: 6 }, () => new Float32Array(N * N)); let s = 77;
+  const r = () => ((s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0) / 4294967296);
+  for (let k = 0; k < K; k++) {
+    const m = 2.2 * Math.pow(18, k / (K - 1)), a = r() * 6.2832, p = Math.round(Math.cos(a) * m), q = Math.round(Math.sin(a) * m), w = 6.2832 / N, ph = r() * 6.2832, l = Math.hypot(p, q) || 1, sl = 0.09 / Math.pow(l / 3, 0.35), h = sl / l;
+    const cx = Float32Array.from({ length: N }, (_, i) => Math.cos(p * i * w + ph)), sx = Float32Array.from({ length: N }, (_, i) => Math.sin(p * i * w + ph)), cy = Float32Array.from({ length: N }, (_, i) => Math.cos(q * i * w)), sy = Float32Array.from({ length: N }, (_, i) => Math.sin(q * i * w));
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = j * N + i, c = cx[i] * cy[j] - sx[i] * sy[j], n = sx[i] * cy[j] + cx[i] * sy[j]; F[0][o] -= (n * sl * p) / l; F[1][o] -= (n * sl * q) / l; F[2][o] += c * h; F[3][o] -= (c * sl * p * p) / l; F[4][o] -= (c * sl * q * q) / l; F[5][o] -= (c * sl * p * q) / l; }
+  }
+  const d = new Uint8Array(N * N * 4), b = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255)));
+  for (let o = 0; o < N * N; o++) { const f = 0.1, J = Math.abs((1 + f * F[3][o]) * (1 + f * F[4][o]) - f * f * F[5][o] * F[5][o]); d[o * 4] = b(F[0][o] * 0.5 + 0.5); d[o * 4 + 1] = b(F[1][o] * 0.5 + 0.5); d[o * 4 + 2] = b(F[2][o] * 3 + 0.5); d[o * 4 + 3] = b(0.22 / (0.16 + J)); }
+  const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 })();
 
 /** Screen noise that changes every frame; TAA averages it. */
@@ -142,6 +163,13 @@ export const windAt = Fn(([xz, off]: any) => {
   const q = xz.add(U.org), a = texture(noiseTex, q.sub(off).div(128)).level(0).r, b = texture(noiseTex, q.sub(off.mul(1.6)).div(32)).level(0).g;
   return U.wind.z.mul(smoothstep(0.25, 0.85, a).mul(1.1).add(b.mul(0.35)).add(0.12));
 }, { xz: 'vec2', off: 'vec2', return: 'float' } as any);
+
+/** How wet the spray of the nearest falls keeps a place: 1 at the foot and beside the falling water, 0 some metres away. */
+export const sprayAt = Fn(([p]: any) => {
+  let s: any = float(0);
+  for (let i = 0; i < 2; i++) { const a = U.falls.element(i * 2), b = U.falls.element(i * 2 + 1), q = p.xz.sub(a.xy), side = max(dot(q, vec2(b.y.negate(), b.x)).abs().sub(b.z), 0), out = dot(q, b.xy), reach = a.w.mul(0.25).add(2.5), d = vec2(side, max(out, out.mul(-0.6)).mul(0.7)).length().div(reach); s = max(s, smoothstep(1.6, 0.5, d).mul(smoothstep(a.w.add(1), a.w.mul(0.55), p.y.sub(a.z))).mul(b.w)); }
+  return s;
+}, { p: 'vec3', return: 'float' } as any);
 
 /** Colour + motion + normal targets from one shader body. */
 export const mrt = (f: () => [any, any, any]) => {

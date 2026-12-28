@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { NEAR, U, canopyAt, canopyTex, ign, noiseTex, shadowCoord, shadowRT, skyColor } from './core';
+import { NEAR, U, canopyAt, canopyTex, ign, noiseTex, shadowCoord, shadowRT, skyColor, waveTex } from './core';
 import { Fn, If, clamp, dot, exp, float, floor, fract, int, ivec2, max, min, mix, normalize, pow, saturate, screenCoordinate, select, sin, cos, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from './tsl';
 
 /** Camera ray basis: P = cam + (fwd + right * ndc.x + up * ndc.y) * viewZ. */
@@ -50,8 +50,12 @@ export class Post {
     // ---- light shafts and haze, one third size ----
     const dens = (p: any) => {
       const h = exp(p.y.sub(U.fogBase).div(U.fogThick).max(-1.5).negate()), q = p.xz.add(U.org), nz = texture(noiseTex, q.div(64).add(U.windOff.mul(0.004))).level(0).r.mul(0.65).add(texture(noiseTex, q.add(p.y).div(19).sub(U.windOff.mul(0.007))).level(0).g.mul(0.35));
-      return U.fogDens.mul(h).mul(nz.mul(1.7).add(0.15));
+      return U.fogDens.mul(h).mul(nz.mul(1.7).add(0.15)).add(cloudAt(p, q));
     };
+    // The cloud of spray that a fall throws up: thick at the foot, thinning out upwards and downstream, rolling.
+    const cloudAt = (p: any, q: any) => { let s: any = float(0); const r = texture(noiseTex, q.div(13).add(vec2(p.y.mul(0.05).sub(U.time.mul(0.045)), U.time.mul(0.03)))).level(0).r.mul(0.6).add(texture(noiseTex, vec2(q.x.add(q.y).div(9), p.y.div(8).sub(U.time.mul(0.16)))).level(0).g.mul(0.4)); for (let i = 0; i < 2; i++) { const a = U.falls.element(i * 2), b = U.falls.element(i * 2 + 1), d = p.xz.sub(a.xy), side = max(dot(d, vec2(b.y.negate(), b.x)).abs().sub(b.z.mul(0.75)), 0).div(a.w.mul(0.12).add(2)), out = dot(d, b.xy), e = select(out.greaterThan(0), out.div(a.w.mul(0.3).add(2.5)), out.div(3)), up = max(p.y.sub(a.z), 0).div(a.w.mul(0.2).add(0.8)); s = s.add(exp(side.mul(side).add(e.mul(e)).add(up.mul(up.mul(0.35).add(0.65))).negate()).mul(b.w).mul(min(a.w.div(16), 1.3)).mul(smoothstep(0.25, 0.8, r).mul(1.5).add(0.1))); } return s.mul(0.17); };
+    // Under water the light comes down in moving shafts, shaped by the waves above.
+    const shafts = (p: any) => { const up = max(U.waterY.sub(p.y), 0), q = p.xz.add(U.org).add(U.sunDir.xz.div(max(U.sunDir.y, 0.35)).mul(up).mul(0.75)); return min(texture(waveTex, q.div(7.3).add(vec2(U.time.mul(0.011), U.time.mul(0.006)))).level(1).a, texture(waveTex, vec2(q.y, q.x.negate()).div(9.1).sub(vec2(U.time.mul(0.009), 0))).level(1).a).sub(0.2).max(0).mul(2.6).mul(exp(up.mul(-0.16))); };
     const tap = (i: number, p: any) => { const s = shadowCoord(i, p); return { s: texture(shadowRT[i].depthTexture as any, s.xy).compare(s.z), e: max(s.x.sub(0.5).abs(), s.y.sub(0.5).abs()) }; };
     this.mVol = mat((Fn(() => {
       const u0 = uv(), z = zOf(D.sample(u0).level(0).r), rd = ray.fwd.add(ray.right.mul(u0.x.mul(2).sub(1))).add(ray.up.mul(float(1).sub(u0.y.mul(2)))).toVar(), k = rd.length(), dir = rd.div(k), dist = min(z.mul(k), 120).toVar(), j = ign(px);
@@ -60,7 +64,7 @@ export class Post {
       for (let i = 0; i < n; i++) {
         const t = pow(float(i).add(j).div(n), 1.8).mul(dist).toVar(), dt = t.sub(prev).toVar(), p = U.cam.add(dir.mul(t)).toVar(); prev.assign(t);
         const vis = canopyAt(p), a = tap(1, p), b = tap(2, p), sh = select(a.e.lessThan(0.48), a.s, select(b.e.lessThan(0.49), b.s.mul(mix(vis.y, 1, 0.75)), vis.y));
-        const d = dens(p).mul(dt), li = U.sunCol.mul(sh).mul(ph.mul(7.5)).add(U.fogCol.mul(vis.x.mul(0.62).add(0.06))).add(U.flash.mul(vis.x)), a1 = float(1).sub(exp(d.negate()));
+        const wet = U.under.greaterThan(0.5), d = select(wet, float(0.03), dens(p)).mul(dt), li = select(wet, U.waterAlb.mul(2.2).add(vec3(0.02, 0.05, 0.035)).mul(U.sunCol.mul(sh).mul(shafts(p)).mul(ph.mul(5).add(0.5)).mul(1.3)), U.sunCol.mul(sh).mul(ph.mul(7.5)).add(U.fogCol.mul(vis.x.mul(0.62).add(0.06))).add(U.flash.mul(vis.x))), a1 = float(1).sub(exp(d.negate()));
         S.addAssign(li.mul(a1).mul(T)); T.mulAssign(a1.oneMinus());
       }
       return vec4(S, T);
@@ -75,14 +79,14 @@ export class Post {
       for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) { const us = u0.add(vec2(x, y).mul(hs)), w = exp(zOf(D.sample(us).level(0).r).sub(z).abs().div(z).mul(-45)).add(1e-4); ao.addAssign(A.sample(us).level(0).r.mul(w)); ws.addAssign(w); }
       ao.divAssign(ws);
       const surf = c.rgb.mul(mix(1, ao, c.a.mul(0.88).add(0.12)));
-      const col = select(isSky, sky(dir), surf).toVar();
+      const col = select(isSky, sky(dir).mul(c.a).add(c.rgb), surf).toVar(); // over the sky alpha is what blended things let through
       const j = vec2(ign(px), ign(px.add(91))).sub(0.5).mul(vec2(3).div(U.res)), v = V.sample(u0.add(j)).level(0);
       // Beyond the marched range: closed-form haze.
       const far = max(min(dist, min(float(5000), float(95).div(max(dir.y, 0.012)))).sub(120), 0), hy = exp(U.cam.y.add(dir.y.mul(min(dist, 900).mul(0.5))).sub(U.fogBase).div(U.fogThick.mul(2.2)).max(-1).negate()), od = far.mul(U.fogDens).mul(hy).mul(0.55).add(far.mul(0.00016)), mu = max(dot(dir, U.sunDir), 0), fc = U.fogCol.mul(0.8).add(U.sunCol.mul(pow(mu, 5).mul(0.07).add(0.022)));
-      col.assign(mix(fc, col, exp(od.negate())));
+      col.assign(mix(fc, col, select(U.under.greaterThan(0.5), 1, exp(od.negate()))));
       col.assign(col.mul(v.a).add(v.rgb));
-      // Under water: colour drains with distance.
-      If(U.under.greaterThan(0.5), () => { const a = vec3(0.32, 0.13, 0.16).mul(min(dist, 60)).negate().exp(), sh = canopyAt(U.cam), l = U.underCol.mul(U.sunCol.mul(sh.y.mul(0.5)).add(U.ambTop.mul(sh.x))).mul(float(1).add(dir.y.mul(0.7))); col.assign(col.mul(a).add(l.mul(a.oneMinus()))); });
+      // Under water: colour drains with distance. Clearer than the real rivers, so that animals show at 10 m.
+      If(U.under.greaterThan(0.5), () => { const a = U.waterAbs.mul(0.055).add(vec3(0.055, 0.02, 0.03)).mul(min(dist, 80)).negate().exp(), sh = canopyAt(vec3(U.cam.x, U.waterY, U.cam.z)), deep = exp(U.waterY.sub(U.cam.y).max(0).mul(-0.13)), l = U.waterAlb.mul(0.75).add(vec3(0.012, 0.03, 0.021)).mul(U.sunCol.mul(sh.y.mul(0.5).add(0.15)).add(U.ambTop.mul(sh.x.add(0.2)))).mul(deep).mul(smoothstep(-0.9, 0.7, dir.y).mul(0.95).add(0.4)); col.assign(surf.mul(a).add(l.mul(a.oneMinus())).add(v.rgb)); });
       return vec4(max(col, 0), 1);
     }) as any)(), 'composite');
 
