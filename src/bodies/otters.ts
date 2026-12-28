@@ -15,7 +15,7 @@ function web(b: Body, bone: string, r: number, len: number, skin: RGB, s: number
     b.cone(bone, p0, mid, r * 0.25, r * 0.22, { k: r * 0.16, ...w }); b.cone(bone, mid, tip, r * 0.22, r * 0.19, { k: r * 0.1, ...w }); b.tube(bone, [add(tip, d, r * 0.08), add(add(tip, d, r * 0.26), [0, y * 0.02, 0]), add(add(tip, d, r * 0.36), [0, -y * 0.2, 0])], [r * 0.055, r * 0.04, r * 0.008], [0.1, 0.08, 0.065], M.horn, 6); }
 }
 function otter(c: Otter, y: boolean): Body {
-  const b = new Body(), f = y ? 0.5 : 1, S = c.sh * f, L = c.L * f * (y ? 1.32 : 1), hv = c.heavy * (y ? 1.16 : 1), nw = c.neck * (y ? 1.24 : 1), leg = y ? 1.15 : 1; b.voxel = 0.0079 * f * (c.sh / 0.32); b.furLen = c.hair * (y ? 1.2 : 1); b.meta.otter = 1;
+  const b = new Body(), f = y ? 0.5 : 1, S = c.sh * f, L = c.L * f * (y ? 1.32 : 1), hv = c.heavy * (y ? 1.16 : 1), nw = c.neck * (y ? 1.24 : 1), leg = y ? 1.15 : 1; b.voxel = 0.0079 * (y ? 0.6 : 1) * (c.sh / 0.32); b.furLen = c.hair * (y ? 1.2 : 1); b.meta.otter = 1;
   const Y = (v: number) => v * S, c0 = -0.4 /* the origin lies under the middle of the body */, hd: [number, number] = y ? [1.06, 1.2 + c0] : [1.1, 1.36 + c0];
   beast(b, {
     sh: S, zf: 0.72 + c0, zr: (y ? -0.635 : -0.82) + c0, hh: 1.02, caps: [0.06, 0.08], k: 0.15, stance: 0.23, hstance: 0.23,
