@@ -28,7 +28,7 @@ export class ElephantAnim extends QuadAnim {
     // Follow the solution smoothly, then restore the segment lengths from the root out.
     for (let i = 1; i <= N; i++) p[i] = mixV(was[i], p[i], ease); for (let i = 1; i <= N; i++) p[i] = addV(p[i - 1], nz([p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1], p[i][2] - p[i - 1][2]]), L);
     this.names.forEach((n, i) => { const d: V3 = [p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1], p[i + 1][2] - p[i][2]], nx = this.names[i + 1]; if (nx) rig.aim(n, nx, p[i], d, rt); else rig.set(n, rig.rot(this.names[i - 1]), p[i]); });
-    const flap = Math.sin(this.t * 1.3) * 0.14 * (0.4 + 0.6 * Math.max(0, Math.sin(this.t * 0.23))), sp = Math.max(A.call, A.rear) * 0.95; for (const [S, s] of [['R', 1], ['L', -1]] as const) rig.fk('ear' + S, 0, s * (flap - 0.1 + sp) * -1 * -1, 0);
+    const flap = Math.sin(this.t * 1.3) * 0.14 * (0.4 + 0.6 * Math.max(0, Math.sin(this.t * 0.23))), sp = Math.max(A.call, A.rear) * 0.95; for (const [S, s] of [['R', 1], ['L', -1]] as const) rig.fk('ear' + S, 0, -s * (flap + 0.05 + sp * 0.85), 0); // yaw turns the rear edge of the ear outwards
   }
 }
 
