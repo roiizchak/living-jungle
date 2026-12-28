@@ -14,7 +14,9 @@
   "warm": 90,
   "move": 150,
   "settle": 40,
-  "flags": "open"
+  "flags": "open",
+  "water": { "x": -385.9, "z": -67.8, "down": 1.2, "note": "fish and dolphin: this place in the wide river of seed 1, body 1.2 m below the surface, same cameras"
+  }
  },
  "views": {
   "side": { "a": 90, "d": 1, "h": 0.75, "at": 0.55
@@ -72,6 +74,22 @@
   "greenfrog": { "walk": 0, "face": 0.17, "photo": "red-eyed tree frog, Agalychnis callidryas", "air": 1, "up": 0.05, "k": 0.8
   },
   "brownfrog": { "walk": 0, "face": 0.17, "photo": "brown tree frog, Polypedates leucomystax", "air": 1, "up": 0.05, "k": 0.8
+  },
+  "dolphin": { "walk": 1.2, "face": 1.1, "photo": "Amazon river dolphin, Inia geoffrensis", "water": 1
+  },
+  "piranha": { "walk": 0.4, "face": 0.35, "photo": "red-bellied piranha, Pygocentrus nattereri", "water": 1
+  },
+  "arapaima": { "walk": 0.6, "face": 1, "photo": "arapaima, Arapaima gigas", "water": 1
+  },
+  "tigerfish": { "walk": 0.8, "face": 0.6, "photo": "goliath tigerfish, Hydrocynus goliath", "water": 1
+  },
+  "carp": { "walk": 0.5, "face": 0.6, "photo": "giant carp, Cyprinidae", "water": 1
+  },
+  "podocnemis": { "walk": 0.15, "face": 0.4, "photo": "yellow-spotted river turtle, Podocnemis unifilis"
+  },
+  "softshell": { "walk": 0.15, "face": 0.5, "photo": "African softshell turtle, Trionyx triunguis"
+  },
+  "terrapin": { "walk": 0.15, "face": 0.45, "photo": "river terrapin, Batagur"
   }
  },
  "young": [
@@ -187,9 +205,9 @@
   ],
   "heron": [ 1, 4, 7, 5
   ],
-  "otter2": [ 0, 1, 2, 3
+  "otter2": [ 1, 5, 0, 9
   ],
-  "lizard": [ 0, 1, 2, 3
+  "lizard": [ 4, 6, 7, 3
   ]
  },
  "wrapper": {
