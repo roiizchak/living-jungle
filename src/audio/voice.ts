@@ -10,6 +10,8 @@ export type Throat = (hz: number) => number;
 export const bands = (b: number[], f0 = 0): Throat => (f) => { const x = 3 * Math.log2(Math.max(20, f) / 63), i = Math.max(0, Math.min(22, Math.floor(x))), v = x <= 0 ? b[0] + x * 5 : x >= 23 ? b[23] - (x - 23) * 6 : lerp(b[i], b[i + 1], x - i); return v - 10 * Math.log10(f0 ? Math.max(1, (0.23 * f) / f0) : Math.max(20, f) / 1000); };
 /** From resonances [Hz, width, dB]; slope in dB per octave above 200 Hz. */
 export const tract = (list: [number, number, number][], slope = -6): Throat => (f) => { let p = 1e-5; for (const [c, w, g] of list) { const q = (f - c) / (w * 0.5); p += 10 ** (g / 10) / (1 + q * q); } return 10 * Math.log10(p) + slope * Math.max(-1, Math.log2(Math.max(20, f) / 200)); };
+/** Sharper resonances on top of a throat: [Hz, width, dB]. */
+export const peaks = (t: Throat, list: [number, number, number][]): Throat => (f) => { let s = t(f); for (const [c, w, g] of list) { const q = (f - c) / (w * 0.5); s += g / (1 + q * q); } return s; };
 /** Resonances of a tube of this length in metres, closed at one end; open 0..1 moves the lowest one up as the mouth opens. */
 export const tube = (m: number, open = 0.5, slope = -7): Throat => tract([1, 3, 5, 7, 9].map((n) => { const f = ((n * 350) / (4 * m)) * (n === 1 ? 0.7 + 0.6 * open : 1); return [f, 60 + f * 0.09, 0] as [number, number, number]; }), slope);
 
@@ -28,7 +30,7 @@ const REV = Uint16Array.from({ length: N }, (_, i) => { let q = 0; for (let b = 
 function fft(re: Float64Array, im: Float64Array) { for (let i = 0; i < N; i++) { const j = REV[i]; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } } for (let h = 1, st = N >> 1; h < N; h <<= 1, st >>= 1) for (let i = 0; i < N; i += h * 2) for (let k = 0, t = 0; k < h; k++, t += st) { const a = i + k, b = a + h, x = re[b] * CO[t] - im[b] * SI[t], y = re[b] * SI[t] + im[b] * CO[t]; re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y; } }
 /** Log amplitude and phase of a throat with the shortest possible ringing. */
 function shape(e: Throat, p: Person): [Float64Array, Float64Array] {
-  const re = new Float64Array(N), im = new Float64Array(N); for (let k = 0; k <= N / 2; k++) { const f = Math.max(12, ((k * SR) / N) * p.size), l = Math.log2(f), v = (e(f) + p.c[2] * Math.sin(l * 2.3 + p.c[0]) + p.c[3] * Math.sin(l * 5.1 + p.c[1])) * 0.11513; re[k] = v; re[(N - k) % N] = v; }
+  const re = new Float64Array(N), im = new Float64Array(N); for (let k = 0; k <= N / 2; k++) { const f = Math.max(12, ((k * SR) / N) * p.size), l = Math.log2(f), v = (e(f) + p.c[2] * Math.sin(l * 2.3 + p.c[0]) + p.c[3] * Math.sin(l * 5.1 + p.c[1])) * 0.11513 - (k ? 0 : 5); re[k] = v; re[(N - k) % N] = v; }
   fft(re, im); for (let k = 0; k < N; k++) { const g = k === 0 || k === N / 2 ? 1 : k < N / 2 ? 2 : 0; re[k] *= g / N; im[k] = 0; } fft(re, im); return [re, im];
 }
 /** One note of a voice, with loudness 1 where a = 1. */
