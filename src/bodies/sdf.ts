@@ -47,6 +47,7 @@ export class Body {
   /** Strands: density factor at a point (0 = bald). */
   thick: (p: V3, n: V3, bone: string) => number = () => 1;
   /** True while paint is asked for one hair, not for the skin under it. */ perHair = false;
+  /** Radius of the spiky locks that wet hair sticks together in (pattern 16); 0 = none. */ locks = 0;
   /** Width factor of the strands. */ slim: (p: V3, n: V3, bone: string) => number = () => 1;
   hair: Hair | null = null; /** Feather length at a point, 0 = none; the coat is then feathers. */ plume: ((p: V3, n: V3, bone: string) => number) | null = null; roots: Root[] = []; /** Width of a feather in lengths; distance between feathers. */ plumeW = 0.62; plumeGap = 1;
   /** Ink strokes: tapered capsules [ax, ay, az, bx, by, bz, ra, rb] in the rest pose that colour the coat (pattern 12). Radii below 0 = warm filling. */
@@ -242,6 +243,9 @@ export class Body {
         if (!ok) continue; const key = g.join(','); grid.set(key, [...(grid.get(key) ?? []), out.length]); const c = this.paint(p, n, bn), ao = data[i * BV + 11]; out.push({ pos: p, n, d, len: L * (0.92 + 0.16 * r()), w: -W, col: [c[0] * lerp(0.6, 1, ao), c[1] * lerp(0.6, 1, ao), c[2] * lerp(0.6, 1, ao)], ...bw([[i, 1]]), lift: 0.1 + 0.05 * r(), curl: r() * 2 - 1, ext: [data[i * BV + 15], data[i * BV + 16], data[i * BV + 17]] });
       }
     }
+    if (this.locks) { // every strand learns where the middle of its lock is: across (ext 0) and along the hair (ext 1), in lock radii
+      const G = this.locks, grid = new Map<number, number[]>(), key = (p: V3, x = 0, y = 0, z = 0) => ((Math.floor(p[0] / G) + x + 500) * 1000 + Math.floor(p[1] / G) + y + 500) * 1000 + Math.floor(p[2] / G) + z + 500, near = (p: V3, R: number) => { let b = -1, m = R * R; for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) for (const o of grid.get(key(p, x, y, z)) ?? []) { const q = out[o].pos, d = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2; if (d < m) { m = d; b = o; } } return b; };
+      out.forEach((q, i) => { if (near(q.pos, G * 0.92) < 0) { const k = key(q.pos), l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]); } }); for (const q of out) { const c = near(q.pos, G); if (c < 0) continue; const e = sub(out[c].pos, q.pos); q.ext = [clamp(dot(e, cross(q.n, q.d)) / G, -1, 1), clamp(dot(e, q.d) / G, -1, 1) * 0.5 + 0.5, q.ext[2]]; } }
     // Hand-placed hairs without a bone move with the skin next to them.
     if (this.roots.some((q) => !q.bones.length)) { const G = 0.04, key = (p: V3, x = 0, y = 0, z = 0) => (Math.floor(p[0] / G) + x) + ',' + (Math.floor(p[1] / G) + y) + ',' + (Math.floor(p[2] / G) + z), cells = new Map<string, number[]>(); for (let i = 0; i < pcol.length; i++) { const k = key(P3(i, 0)), c = cells.get(k); if (c) c.push(i); else cells.set(k, [i]); } for (const q of this.roots) if (!q.bones.length) { const near: [number, number][] = []; let ext = 0, sum = 0; for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) for (const i of cells.get(key(q.pos, x, y, z)) ?? []) { const e = (1 - Math.min(1, Math.hypot(...sub(q.pos, P3(i, 0))) / G)) ** 2; if (e > 0) { near.push([i, e]); ext += e * data[i * BV + 17]; sum += e; } } if (sum) Object.assign(q, bw(near)); q.ext = [q.ext[0], q.ext[1], ext / (sum || 1)]; } }
     // Hand-placed hairs (whiskers, tufts) come first: they stay longest with distance.

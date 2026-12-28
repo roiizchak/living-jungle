@@ -98,9 +98,9 @@ function leather(b: Body, c: Cat, H: (x: number, u: number, z: number) => V3, D:
   for (let k = 0; k < K; k++) for (let i = 0; i < N; i++) { const q = s0 + k * (N + 1) + i; b.exI.push(q, q + N + 1, q + 1, q + 1, q + N + 1, q + N + 2); }
 }
 /** Lining of the mouth, hidden while it is shut: palate on the head, floor and tongue on the jaw, dark towards the throat. */
-function mouth(b: Body, H: (x: number, u: number, z: number) => V3, Z: (z: number) => number) {
+export function mouth(b: Body, H: (x: number, u: number, z: number) => V3, Z: (z: number) => number, lip = (z: number) => -0.2 - 0.1 * (0.95 - z)) {
   const o = H(0, 0, 0), L = Math.hypot(...sub(H(0, 0, 1), o)); for (const [bone, lift, top] of [['head', 0.03, 0], ['jaw', -0.03, 0], ['jaw', 0.012, 1]] as [string, number, number][]) {
-    const id = b.id(bone), s0 = b.ex.length, N = 8, K = 10; for (let k = 0; k <= K; k++) for (let i = 0; i <= N; i++) { const z = lerp(top ? 0.84 : 0.9, 0.36, k / K), s = (i / N) * 2 - 1, line = -0.2 - 0.1 * (0.95 - z), side = b.hit(H(0.6, line, Z(z)), [-1, 0, 0])[0] / L, w = top ? Math.min(0.075, side * 0.6) * Math.sqrt(sat(k / 2.5 + 0.12)) : side * 0.93, dome = top ? 0.03 * (1 - s * s) : lift > 0 ? 0.035 * (1 - s * s) : -0.03 * (1 - s * s), dk = smooth(0.75, 0.42, z); b.vert(H(s * w, line + lift + dome, Z(z)), [0, lift > 0 && !top ? -1 : 1, 0], mix(top ? [0.42, 0.17, 0.16] : [0.3, 0.12, 0.115], [0.02, 0.008, 0.008], dk), M.mouth, id, 0, lerp(0.7, 0.2, dk)); }
+    const id = b.id(bone), s0 = b.ex.length, N = 8, K = 10; for (let k = 0; k <= K; k++) for (let i = 0; i <= N; i++) { const z = lerp(top ? 0.84 : 0.9, 0.36, k / K), s = (i / N) * 2 - 1, line = lip(z), side = b.hit(H(0.6, line, Z(z)), [-1, 0, 0])[0] / L, w = top ? Math.min(0.075, side * 0.6) * Math.sqrt(sat(k / 2.5 + 0.12)) : side * 0.93, dome = top ? 0.03 * (1 - s * s) : lift > 0 ? 0.035 * (1 - s * s) : -0.03 * (1 - s * s), dk = smooth(0.75, 0.42, z); b.vert(H(s * w, line + lift + dome, Z(z)), [0, lift > 0 && !top ? -1 : 1, 0], mix(top ? [0.42, 0.17, 0.16] : [0.3, 0.12, 0.115], [0.02, 0.008, 0.008], dk), M.mouth, id, 0, lerp(0.7, 0.2, dk)); }
     for (let k = 0; k < K; k++) for (let i = 0; i < N; i++) { const q = s0 + k * (N + 1) + i; b.exI.push(q, q + 1, q + N + 1, q + 1, q + N + 2, q + N + 1); }
   }
 }

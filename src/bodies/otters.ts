@@ -1,0 +1,68 @@
+import { Body, M, add, mixV, norm, type RGB, type V3 } from './sdf';
+import { beast, headSpace, sight } from './beast';
+import { mouth } from './cats';
+import { lerp, sat, smooth } from '../sim/rng';
+import type { Def } from './species';
+
+const mix = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+interface Otter { sh: number; L: number; coat: RGB; under: RGB; lip: RGB; cream: RGB; skin: RGB; iris: RGB; /** Widths of trunk, neck and skull. */ heavy: number; neck: number; skull: number; tail: number; tailW: number; /** Bare nose leather; the giant otter has fur down to the nostrils. */ nose: number; giant: boolean; hair: number }
+const LEGS = /^(rad|car|toe|tib|tar|pto)/, HEAD = /^(head|jaw|eye|lid|ear|mouth)/, FOOT = /^(toe|pto|car)/;
+
+/** Webbed foot: five long toes that spread from the wrist, skin between them, short claws. */
+function web(b: Body, bone: string, r: number, len: number, skin: RGB, s: number) {
+  const t = b.at(bone), y = t[1], w = { mat: M.skin, col: skin, fur: 0 }; b.ell(bone, [t[0], y * 0.95, t[2] + r * 0.1], [r * 0.72, y * 0.85, r * 0.85], [0.2, 0, 0], { k: r * 0.4, ...w }); b.ell(bone, [t[0], y * 0.3, t[2] + r * 0.95 * len], [r * 0.95, y * 0.3, r * 0.75 * len], [0.06, 0, 0], { k: r * 0.25, ...w });
+  for (let i = 0; i < 5; i++) { const u = (i - 2) / 2, a = u * 0.62 + s * 0.06, l = r * len * (1.75 - 0.3 * Math.abs(u) ** 1.5 - (u * s < -0.9 ? 0.3 : 0)), d: V3 = [Math.sin(a), 0, Math.cos(a)], p0: V3 = [t[0] + u * r * 0.42, y * 0.75, t[2] + r * 0.45], tip: V3 = [p0[0] + d[0] * l, y * 0.32, p0[2] + d[2] * l], mid = add(mixV(p0, tip, 0.55), [0, y * 0.3, 0]);
+    b.cone(bone, p0, mid, r * 0.19, r * 0.165, { k: r * 0.1, ...w }); b.cone(bone, mid, tip, r * 0.165, r * 0.15, { k: r * 0.06, ...w }); b.tube(bone, [add(tip, d, r * 0.08), add(add(tip, d, r * 0.26), [0, y * 0.02, 0]), add(add(tip, d, r * 0.36), [0, -y * 0.2, 0])], [r * 0.055, r * 0.04, r * 0.008], [0.28, 0.23, 0.18], M.horn, 6); }
+}
+function otter(c: Otter, y: boolean): Body {
+  const b = new Body(), f = y ? 0.5 : 1, S = c.sh * f, L = c.L * f * (y ? 1.32 : 1), hv = c.heavy * (y ? 1.06 : 1), nw = c.neck, leg = y ? 1.15 : 1; b.voxel = 0.0074 * f * (c.sh / 0.32); b.furLen = c.hair * (y ? 1.2 : 1); b.meta.otter = 1;
+  const Y = (v: number) => v * S, hd: [number, number] = y ? [1.06, 1.2] : [1.1, 1.36];
+  beast(b, {
+    sh: S, zf: 0.72, zr: -0.82, hh: 1.02, caps: [0.06, 0.08], k: 0.1, stance: 0.23, hstance: 0.23,
+    trunk: [['hips', -1.24, 0.8, 0.46, 0.13 * hv], ['hips', -1.05, 0.97, 0.38, 0.23 * hv], ['hips', -0.78, 1.09, 0.33, 0.29 * hv], ['spine', -0.35, 1.08, 0.3, 0.3 * hv], ['spine', 0.1, 1.0, 0.27, 0.295 * hv], ['chest', 0.5, 0.97, 0.27, 0.3 * hv], ['chest', 0.78, 1.03, 0.33, 0.285 * hv], ['neck1', 1.0, 1.14, 0.46, 0.26 * nw], ['neck2', hd[1] - 0.14, 1.27, 0.64, 0.25 * nw], ['head', hd[1] + 0.03, hd[0] + 0.245, hd[0] - 0.25, 0.245 * nw]],
+    neck: [0.84, 0.92], head: hd,
+    fore: [0.19 * hv, 0.17 * hv, 0.125 * leg, 0.115 * leg, 0.09 * leg, 0.085 * leg], hind: [0.24 * hv, 0.15 * leg, 0.125 * leg, 0.085 * leg, 0.08 * leg],
+    fy: [0.4, 0.15, 0.06], hy: [0.42, 0.2, 0.06], fz: [0.06, -0.08, 0.0, 0.05], hz: [0.16, -0.12, 0.0],
+    tail: { n: 8, y: 0.66, z: -1.12, len: c.tail, r0: 0.13, r1: 0.03, dir: [0, -0.3, -1] },
+  });
+  // The tail is thick at the root and flat behind; it lies like an oar.
+  for (let i = 1; i <= 8; i++) { const a = b.at('tail' + i), n = i < 8 ? b.at('tail' + (i + 1)) : add(a, [0, -0.3 * Y(c.tail) / 8 / 1.044, -Y(c.tail) / 8 / 1.044]), w = (t: number) => Y(c.tailW * (0.62 + 0.38 * Math.sin(Math.PI * Math.min(1, 0.25 + t * 0.6))) * Math.sqrt(Math.max(0.02, 1 - t ** 3))), t0 = (i - 1) / 8, t1 = i / 8, fl = lerp(1.25, c.giant ? 2.7 : 2.1, smooth(0.05, 0.5, t0)); b.cone('tail' + i, a, n, w(t0) / fl * 1.15, w(t1) / fl * 1.15, { k: Y(i < 3 ? 0.09 : 0.03), flat: fl }); }
+  b.both((s, N) => { web(b, 'toe' + N, Y(0.15 * leg), 0.92, c.skin, s); web(b, 'pto' + N, Y(0.16 * leg), 1.25, c.skin, s); });
+  // ---- head: flat above, broad, very short muzzle; lengths in head lengths ----
+  const o = add(b.at('head'), [0, 0, 0]), P = 0.1, hs = headSpace(o, L, P), { H, R, T, D, sec } = hs, sk = c.skull, k = 0.06 * L, short = y ? 0.78 : 1, Z = (z: number) => (z < 0.5 ? z : 0.5 + (z - 0.5) * short);
+  b.loft(-P, [sec(-0.18, 0.3, -0.3, 0.32 * sk), sec(0.05, 0.325, -0.33, 0.365 * sk), sec(0.28, 0.32, -0.32, 0.375 * sk), sec(0.46, 0.29, -0.29, 0.34 * sk), sec(Z(0.62), 0.235, -0.265, 0.285 * sk, 2.3), sec(Z(0.76), 0.175, -0.245, 0.25 * sk, 2.4), sec(Z(0.88), 0.115, -0.215, 0.22 * sk, 2.5), sec(Z(0.96), 0.07, -0.17, 0.16 * sk, 2.4)], 0.1 * L, 0.05 * L, { k: k * 1.5 });
+  b.j('jaw', 'head', H(0, -0.12, 0.2)); b.j('mouth', 'head', H(0, -0.19, Z(0.98)));
+  b.loft(-P, [sec(0.1, -0.08, -0.36, 0.28 * sk, 2.2, 'jaw'), sec(0.42, -0.1, -0.36, 0.25 * sk, 2.2, 'jaw'), sec(Z(0.7), -0.1, -0.335, 0.19 * sk, 2.3, 'jaw'), sec(Z(0.86), -0.1, -0.295, 0.13 * sk, 2.2, 'jaw')], 0.1 * L, 0.05 * L, { k: 0.02 * L });
+  b.both((q, N) => {
+    // broad whisker pads, cheeks, a low ridge over the eye
+    b.ell('head', H(0.125 * sk * q, -0.1, Z(0.86)), R(0.125 * sk, 0.095, 0.13), T(0.05, q * 0.3, 0), { k: k * 0.9 }); b.ell('head', H(0.25 * sk * q, -0.08, 0.36), R(0.13, 0.17, 0.2), T(0, 0, 0), { k: k * 1.3 }); b.ell('head', H(0.165 * q, 0.235, 0.6), R(0.08, 0.03, 0.08), T(0.35, q * 0.4, q * -0.3), { k });
+    const eb = H(0.335 * sk * q, 0.13, 0.08); b.j('ear' + N, 'head', eb); b.ell('ear' + N, H(0.325 * sk * q, 0.13, 0.09), R(0.06, 0.09, 0.08), T(0, 0, 0), { k: k }); b.ear('ear' + N, H(0.335 * sk * q, 0.105, 0.1), D(0.62 * q, 0.72, -0.35), D(0.55 * q, -0.1, 0.8), 0.15 * L * (y ? 1.1 : 1), 0.085 * L * (y ? 1.1 : 1), mix(c.coat, [0.05, 0.04, 0.035], 0.35), mix(c.skin, c.coat, 0.3), 1, 0.75, undefined, { fur: c.hair * 0.3, bend: 0.15, inside: 0.02 * L, edge: c.coat });
+    // stiff whiskers in five rows, tufts over the eye and on the cheek
+    for (let i = 0; i < 40; i++) { const row = i % 5, u = Math.floor(i / 5) / 7, j = ((i * 7) % 5) / 5; b.strand('head', H((0.13 + 0.09 * u) * sk * q, -0.04 - row * 0.032, Z(0.95 - u * 0.2)), D(0.9 * q, -0.28 - row * 0.1, 0.12 - u * 0.75), (0.3 + 0.38 * u) * L * (0.7 + 0.45 * j), 0.00055 * (0.6 + 0.4 * f), [0.62, 0.55, 0.44], 0.12, 0.2); }
+    for (let i = 0; i < 5; i++) b.strand('head', H((0.17 + 0.012 * i) * q, 0.27, 0.56 - 0.02 * i), D(0.5 * q + 0.12 * i * q, 0.8, 0.1 - 0.12 * i), (0.2 + 0.03 * i) * L, 0.0004, [0.4, 0.34, 0.27], 0.4, 0.2); for (let i = 0; i < 4; i++) b.strand('head', H(0.36 * sk * q, -0.1 - 0.03 * i, 0.4), D(0.8 * q, -0.3, -0.5), 0.22 * L, 0.0004, [0.5, 0.44, 0.35], 0.3, 0.2);
+    // canines
+    b.tube('head', [H(0.082 * sk * q, -0.1, Z(0.86)), H(0.084 * sk * q, -0.18, Z(0.87)), H(0.08 * sk * q, -0.235, Z(0.85))], [0.024 * L, 0.018 * L, 0.003 * L], [0.8, 0.74, 0.6], M.horn, 8); b.tube('jaw', [H(0.066 * sk * q, -0.255, Z(0.87)), H(0.068 * sk * q, -0.17, Z(0.885)), H(0.064 * sk * q, -0.11, Z(0.87))], [0.022 * L, 0.016 * L, 0.003 * L], [0.8, 0.74, 0.6], M.horn, 8);
+    // nostrils: big slits that open to the front and side
+    b.ell('head', H(0.062 * sk * q, 0.018, Z(0.99)), R(0.034, 0.022, 0.05), T(-0.1, q * 0.45, q * 0.5), { cut: true, k: 0.012 * L, mat: M.wet, col: [0.012, 0.009, 0.008] });
+  });
+  if (c.nose) { b.ell('head', H(0, 0.052, Z(0.985)), R(0.1 * sk, 0.05, 0.035), T(0.7, 0, 0), { k: 0.02 * L, mat: M.wet, col: [0.035, 0.027, 0.025], fur: 0 }); b.ell('head', H(0, 0.0, Z(1.0)), R(0.035, 0.05, 0.022), T(0.1, 0, 0), { k: 0.016 * L, mat: M.wet, col: [0.035, 0.027, 0.025], fur: 0 }); }
+  const rel = (p: V3): V3 => { const q = hs.rel(p); return q[2] < 0.5 ? q : [q[0], q[1], 0.5 + (q[2] - 0.5) / short]; }, line = (z: number) => -0.185 - 0.07 * (1 - z), wob = (p: V3) => Math.sin(p[0] * 90 / f + 1.3 * Math.sin(p[1] * 70 / f)) * 0.5 + Math.sin(p[1] * 130 / f + p[2] * 60 / f + 2 * Math.sin(p[0] * 47 / f)) * 0.5;
+  const face = (p: V3): RGB => { const [x, u, z] = rel(p); let col = mix(c.coat, c.under, smooth(0.02, -0.2, u) * (c.giant ? 0.25 : 1)); const lips = smooth(0.62, 0.78, z) * smooth(-0.07, -0.15, u + 0.02 * wob(p)); col = mix(col, c.lip, lips * (c.giant ? 0.85 : 0.7)); if (c.giant) col = mix(col, c.cream, smooth(0.0, 0.35, wob(p) * 0.6 + smooth(-0.21, -0.28, u) - 0.1) * smooth(0.2, 0.4, z)); col = mix(col, [0.03, 0.022, 0.02], 0.9 * smooth(0.016, 0.007, Math.abs(u - line(z))) * smooth(0.5, 0.6, z)); return mix(col, [0.03, 0.024, 0.02], c.nose ? 0 : smooth(0.13, 0.06, Math.hypot(x - 0.03, (u - 0.03) * 1.3)) * smooth(0.9, 0.96, z) * 0.8); };
+  b.bare = [1.02, 0.95, 1.6]; sight(b, H(0.185 * sk, 0.165, Z(0.655)), D(0.52, 0.36, 0.78), 0.042 * L * (y ? 1.2 : 1), { iris: c.iris, lid: [0.03, 0.022, 0.018], open: [0.5, 0.5], irisR: 0.95, tilt: 0.1, rim: [0.015, 0.011, 0.01], wide: 1.25, deep: 1.0, furred: { col: (p) => mix(face(p), [0.03, 0.022, 0.018], 0.4), len: c.hair * 0.2, rim: 0.12, gaze: D(0.42, 0.2, 0.88), gloss: true } });
+  b.hinge = (p) => { const [, u, z] = rel(p); if (z < 0.1 || u > 0.12) return null; if (z > 0.62) return u < line(z) ? 1 : 0; const w = lerp(0.16, 0.002, smooth(0.42, 0.62, z)); return smooth(w, -w, u - line(z)) * smooth(0.12, 0.5, z); }; mouth(b, H, Z, line);
+  b.fine = [{ axis: 2, from: o[2] + 0.45 * L, to: o[2] + 1.08 * L, k: 0.42 }, { axis: 1, from: 0, to: 0.13 * S, k: 0.42 }, { axis: 1, from: o[1] - 0.42 * L, to: o[1] + 0.3 * L, k: 0.62 }];
+  b.paint = (p, n, bone) => {
+    if (HEAD.test(bone)) return face(p); const u = p[1] / S, z = p[2] / S, x = Math.abs(p[0]) / S; let col = mix(c.coat, c.under, smooth(0.1, -0.7, n[1]) * smooth(0.85, 0.45, u) * (c.giant ? 0.3 : 0.75)); const front = smooth(0.15, 0.6, n[2] * 0.8 - n[1] * 0.75) * smooth(0.55, 0.8, z);
+    // the giant otter's own mark: cream blotches down both sides of the throat, breaking up on the breast
+    if (c.giant) col = mix(col, c.cream, front * smooth(0.12, 0.3, wob(p) * 0.55 + smooth(0.24, 0.1, Math.abs(x - 0.15)) * 0.75 - smooth(0.75, 0.35, u) * 0.75 - 0.18)); else col = mix(col, c.cream, front * 0.75 * smooth(0.45, 0.85, u));
+    return mix(col, mix(c.coat, c.skin, 0.7), FOOT.test(bone) ? smooth(0.2, 0.1, u) : 0);
+  };
+  b.mark = (_p, _n, bone) => [0, 0, /^(spine|chest|hips)/.test(bone) ? 1 : 0, HEAD.test(bone) ? 0.4 : 0.6];
+  b.coat = (p, n, bone) => { if (HEAD.test(bone)) { const [, u, z] = rel(p); return lerp(0.75, 0.24, smooth(0.25, 0.75, z)) * (/^ear/.test(bone) ? 0.4 : 1) * (u > 0 ? 0.85 : 1); } void n; return FOOT.test(bone) ? lerp(0.08, 0.6, smooth(0.1, 0.24, p[1] / S)) : LEGS.test(bone) ? 0.65 : /^tail/.test(bone) ? 0.7 : 1; };
+  b.comb = (p, _n, bone) => { if (!HEAD.test(bone) || /^ear/.test(bone)) return null; const [x, u, z] = rel(p); return norm(D(Math.sign(p[0]) * (0.2 + 1.1 * smooth(0.7, 0.95, z)) * Math.min(1, x * 12), z > 0.7 && u < 0.02 ? -0.5 : 0.1 - 0.35 * smooth(0.05, -0.2, u), -1)); };
+  b.thick = (p, _n, bone) => (HEAD.test(bone) ? 2 + 2.5 * smooth(0.4, 0.7, rel(p)[2]) : LEGS.test(bone) ? 1.3 : 1); b.slim = (p, _n, bone) => (HEAD.test(bone) ? lerp(0.9, 0.6, smooth(0.2, 0.7, rel(p)[2])) : 1); b.hair = { n: y ? 110000 : 126000, w: 0.00078 * (0.55 + 0.45 * f) * (c.sh / 0.32), lift: y ? 0.2 : 0.12, curl: 0.06, fine: 0.3 }; b.locks = 0.0075 * (0.6 + 0.4 * f); void sat; return b;
+}
+export const OTTERS: Record<string, Def> = {
+  otter: { pattern: 16, dark: [0, 0, 0], gait: { spine: 1.8, bounce: 1.4, up: 1.05, stand: [-0.12, 0.1, 0.1, -0.08], rest: [0.42, 0.42], dip: [0.6, 0.3, 0.2], tail: { up: -0.35, sway: 0.1, droop: 0.12 } }, build: (y) => otter({ sh: 0.32, L: 0.2, coat: [0.17, 0.105, 0.072], under: [0.2, 0.13, 0.09], lip: [0.42, 0.28, 0.17], cream: [0.72, 0.56, 0.36], skin: [0.075, 0.055, 0.05], iris: [0.13, 0.07, 0.04], heavy: 1, neck: 1.06, skull: 1, tail: 2.0, tailW: 0.17, nose: 0, giant: true, hair: 0.0085 }, y) },
+  otter2: { pattern: 16, dark: [0, 0, 0], gait: { spine: 1.8, bounce: 1.4, up: 1.05, stand: [-0.12, 0.1, 0.1, -0.08], rest: [0.42, 0.42], dip: [0.6, 0.3, 0.2], tail: { up: -0.35, sway: 0.1, droop: 0.12 } }, build: (y) => otter({ sh: 0.27, L: 0.158, coat: [0.24, 0.175, 0.135], under: [0.46, 0.38, 0.31], lip: [0.56, 0.48, 0.4], cream: [0.54, 0.46, 0.38], skin: [0.13, 0.1, 0.09], iris: [0.1, 0.055, 0.03], heavy: 0.98, neck: 0.94, skull: 0.93, tail: 1.8, tailW: 0.14, nose: 1, giant: false, hair: 0.009 }, y) },
+};
