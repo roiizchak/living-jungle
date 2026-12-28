@@ -103,7 +103,7 @@ function buffalo(y: boolean): Body {
     for (let i = 0; i < 460; i++) { const t = 0.12 + 0.85 * r(), c = curve(EP, t), s = r() < 0.65 ? -1 : 1; hair('ear' + N, add(c, [0, s * L * 0.1 * (0.5 + 0.45 * r()) * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.8)), 0.02 * L]), [0.8 * q, s * 0.7 - 0.5, 0.3 * r()], 0.13 * L, mix([0.2, 0.175, 0.15], dk, 0.2 + 0.7 * r()), 0.0011, 0.1); }
     if (!y) for (let i = 0; i < 26; i++) hair('jaw', H(0.09 * q * r(), -0.2, 0.62 + 0.25 * r()), D(0.5 * q, -1, 0.2), 0.07 * L, dk, 0.0007, 0.5);
   });
-  sight(b, H(0.21, 0.075, 0.34), D(0.88, 0.08, 0.46), 0.042 * L * (y ? 1.15 : 1), { deep: 0.86, iris: [0.007, 0.005, 0.004], lid: mix(slate, dk, 0.6), open: [0.5, 0.42], irisR: 1.15, round: 1.25, tilt: 0.12, wide: 1.3 });
+  sight(b, H(0.21, 0.075, 0.34), D(0.88, 0.08, 0.46), 0.042 * L * (y ? 1.15 : 1), { deep: 0.86, iris: [0.007, 0.005, 0.004], lid: mix(slate, dk, 0.6), open: [0.5, 0.42], irisR: 1.15, round: 1.25, tilt: 0.12, wide: 1.3, furred: { col: () => mix(slate, dk, 0.6), len: 0, rim: 0.16, gloss: true } });
   { const t = b.at('tail5'); for (let i = 0; i < 420; i++) hair('tail5', add(t, [(r() - 0.5) * 0.02, -0.09 * S * r(), (r() - 0.5) * 0.02]), [(r() - 0.5) * 0.4, -1, (r() - 0.5) * 0.4], 0.12 * S, dk, 0.0014, 0.1); }
   fineFace(b, h, L, S, 0.24, 0.86);
   b.paint = (p, n, bone) => {
@@ -157,11 +157,11 @@ function hippo(y: boolean): Body {
     for (let i = 0; i < 90; i++) { const v = -0.13 + 0.2 * r(), z = 0.74 + 0.22 * r(); hair('head', H((0.27 - 0.02 * r()) * q, v, z), D(0.9 * q, -0.2 + 0.4 * r(), 0.5), 0.05 * L, dk, 0.0015, 0.9); } for (let i = 0; i < 40; i++) hair('head', H(0.2 * r() * q, -0.04 - 0.08 * r(), 1.05), D(0.4 * q * r(), -0.2 + 0.4 * r(), 1), 0.045 * L, dk, 0.0015, 0.9);
     for (let i = 0; i < 40; i++) hair('ear' + N, E(0.03 + 0.03 * r(), 0.06 + 0.06 * r(), 0.01), [0.4 * q, 0.6, 0.6], 0.035 * L, pink, 0.0007, 0.4);
   });
-  sight(b, H(0.2, 0.352, 0.3), D(0.85, 0.12, 0.5), 0.03 * L * (y ? 1.35 : 1), { deep: 0.5, iris: [0.03, 0.016, 0.01], lid: mix(hide, dk, 0.3), open: [0.4, 0.36], irisR: 1, round: 1.35, tilt: 0.05, wide: 1.4, socket: 0.92 });
+  sight(b, H(0.2, 0.352, 0.3), D(0.85, 0.12, 0.5), 0.03 * L * (y ? 1.35 : 1), { deep: 0.5, iris: [0.03, 0.016, 0.01], lid: mix(hide, dk, 0.3), open: [0.4, 0.36], irisR: 1, round: 1.35, tilt: 0.05, wide: 1.4, socket: 0.8, furred: { col: () => mix(hide, dk, 0.3), len: 0, rim: 0.16, gloss: true } });
   { const t = b.at('tail2'); for (let i = 0; i < 90; i++) hair('tail2', add(t, [(r() - 0.5) * 0.04 * f, -0.13 * S * r(), (r() - 0.5) * 0.02 * f]), [(r() - 0.5) * 0.8, -1, (r() - 0.5) * 0.3], 0.07 * S, dk, 0.0022, 0.3); }
   b.fine = [{ axis: 2, from: H(0, 0, 0.2)[2], to: H(0, 0, 0.38)[2], k: 0.36 }, { axis: 2, from: H(0, 0, 0.38)[2], to: 9, k: 0.46 }, { axis: 1, from: 0, to: 0.08 * S, k: 0.5 }, { axis: 1, from: H(0, 0.24, 0.3)[1], to: H(0, 0.44, 0.3)[1], k: 0.42 }, { axis: 0, from: -0.3 * L, to: 0.3 * L, k: 0.7 }];
   /** Inside of the shut mouth: the faces of both jaws. */
-  const gum = (p: V3) => { const [x, v, z] = h.rel(p), l = lip(z); return z > 0.02 && x < (z < 0.45 ? 0.195 : span(LW, 2, z) - 0.035) && (z < 0.845 ? v < l + 0.12 && v > l - (z < 0.45 ? 0.27 : 0.12) : z < 0.9 && Math.abs(v - l) < 0.06); };
+  const gum = (p: V3) => { const [x, v, z] = h.rel(p), l = lip(z); return z > 0.02 && x < (z < 0.45 ? 0.195 : span(LW, 2, z) - 0.035) && (z < 0.845 ? v < l + 0.12 && v > l - (z < 0.45 ? 0.2 : 0.12) : z < 0.9 && Math.abs(v - l) < 0.06); };
   b.kind = jw.kind = (p) => (p[2] > H(0, 0, 0)[2] && gum(p) ? M.mouth : null);
   b.paint = (p, n, bone) => {
     const u = p[1] / S, z = p[2] / S, q = mott(p, 0.3 * f); if (HEAD.test(bone)) { if (gum(p)) return mix(flesh, [0.3, 0.1, 0.09], mott(p, 0.07 * f)); const [x, v, hz] = h.rel(p), eD = eyeDist(b, p); let c = mix(hide, dk, 0.35 + 0.35 * q * smooth(-0.1, 0.2, v)); c = mix(c, pink, Math.max(0.4 * smooth(3.6, 1.5, eD), 0.45 * smooth(-0.12, -0.3, v), 0.4 * smooth(0.1, 0.05, Math.hypot(x - 0.2, v - 0.29, hz - 0.03)))); c = mix(c, mix(dk, hide, 0.35), 0.6 * smooth(0.72, 0.86, hz) * smooth(0.2, 0.0, v)); c = mix(c, [0.012, 0.008, 0.008], smooth(1.15, 0.75, Math.hypot((x - 0.112 + 0.25 * (hz - 0.9)) / 0.017, (hz - 0.9) / 0.04)) * smooth(0.12, 0.16, v)); return mix(c, dk, smooth(1.5, 1.2, eD) * 0.8); }
