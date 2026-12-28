@@ -64,7 +64,7 @@ export class Post {
       for (let i = 0; i < n; i++) {
         const t = pow(float(i).add(j).div(n), 1.8).mul(dist).toVar(), dt = t.sub(prev).toVar(), p = U.cam.add(dir.mul(t)).toVar(); prev.assign(t);
         const vis = canopyAt(p), a = tap(1, p), b = tap(2, p), sh = select(a.e.lessThan(0.48), a.s, select(b.e.lessThan(0.49), b.s.mul(mix(vis.y, 1, 0.75)), vis.y));
-        const wet = U.under.greaterThan(0.5), d = select(wet, float(0.03), dens(p)).mul(dt), li = select(wet, U.waterAlb.mul(2.2).add(vec3(0.02, 0.05, 0.035)).mul(U.sunCol.mul(sh).mul(shafts(p)).mul(ph.mul(5).add(0.6)).mul(2.6)), U.sunCol.mul(sh).mul(ph.mul(7.5)).add(U.fogCol.mul(vis.x.mul(0.62).add(0.06))).add(U.flash.mul(vis.x))), a1 = float(1).sub(exp(d.negate()));
+        const wet = U.under.greaterThan(0.5), d = select(wet, float(0.03), dens(p).mul(mix(1, 0.5, vis.x))).mul(dt), li = select(wet, U.waterAlb.mul(2.2).add(vec3(0.02, 0.05, 0.035)).mul(U.sunCol.mul(sh).mul(shafts(p)).mul(ph.mul(5).add(0.6)).mul(2.6)), U.sunCol.mul(sh).mul(ph.mul(7.5)).add(U.fogCol.mul(vis.x.mul(0.62).add(0.06))).add(U.flash.mul(vis.x))), a1 = float(1).sub(exp(d.negate()));
         S.addAssign(li.mul(a1).mul(T)); T.mulAssign(a1.oneMinus());
       }
       return vec4(S, T);
