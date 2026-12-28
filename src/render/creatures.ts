@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { BV, RW, type BodyMesh } from '../bodies/sdf';
 import { U, canopyAt, ign, motion, mrt, shade, skyColor, sunShadow, sunShadowV } from './core';
 import { Discard, If, atan, attribute, cos, cross, dot, float, floor, fract, instanceIndex, int, max, min, mix, mod, normalize, pow, reflect, refract, saturate, screenCoordinate, select, sin, smoothstep, sqrt, storage, tex3, unpackHalf2x16, unpackSnorm4x8, unpackUnorm4x8, varying, vec2, vec3, vec4, vertexIndex, Fn, sign, abs } from './tsl';
-import { bitcast } from './tsl';
+import { bitcast, dFdx, dFdy } from './tsl';
 
 const MAXA = 220, MAXBONES = 220 * 46, MAXL = 4096, MAXD = 1200, MAXROOT = 4_200_000, STRAND = 130000;
 export interface Look { pattern: number; dark: number[]; seed: number; scale: number; wet: number; blood: number; furK: number; tint: number; /** Metres that the belly and ribs swell with a breath. */ breath?: number }
@@ -62,6 +62,27 @@ const frogColour = (alb: any, q: any, On: any, pat: any, dark: any, seed: any, k
   If(pat.greaterThan(7.5).and(pat.lessThan(8.5)), () => { const c = cell3(q.mul(vec3(1, 1, 0.9)).mul(230).add(vnoise(q.mul(300)).mul(0.9)).add(seed)), sp = smoothstep(0.5, 0.4, c.x.add(c.z.mul(0.2)).add(vnoise(q.mul(420).add(seed)).sub(0.5).mul(0.3))); alb.assign(mix(alb, dark, sp.mul(smoothstep(-0.35, 0.15, On.y)).mul(kind))); });
   If(pat.greaterThan(8.5).and(pat.lessThan(9.5)), () => { const w = vnoise(q.mul(120).add(seed)).sub(0.5), b = abs(fract(q.z.mul(46).add(w.mul(0.9)).add(0.22)).sub(0.5)).mul(2), c = cell3(q.mul(190).add(seed.add(3)).add(w)), net = max(smoothstep(0.5, 0.42, b), smoothstep(0.1, 0.2, c.y).oneMinus().mul(0)), isl = smoothstep(0.34, 0.26, c.x.add(c.z.mul(0.2))); alb.assign(mix(alb, dark, max(net.mul(isl.mul(smoothstep(0.3, 0.1, b)).oneMinus()), isl.mul(smoothstep(0.55, 0.75, b))))); });
   If(pat.greaterThan(9.5).and(pat.lessThan(10.5)), () => { const n = vnoise(q.mul(vec3(150, 90, 60)).add(seed)), x = abs(q.x).mul(1000), line = smoothstep(1.4, 0.6, abs(x.sub(5.2).sub(vnoise(q.mul(90)).mul(2)))).add(smoothstep(1.2, 0.5, abs(x.sub(1.8)))); alb.assign(mix(alb, dark, saturate(smoothstep(0.52, 0.7, n).mul(0.5).add(line.mul(0.55))).mul(smoothstep(0.0, 0.5, On.y)).mul(kind.mul(0.7).add(0.3)))); alb.mulAssign(vnoise(q.mul(900)).mul(0.4).add(0.8)); });
+};
+/** Turns the normal along the slope of a height (metres) that is known per pixel; works for heights in any coordinates. */
+const relief = (n: any, P: any, h: any, k: any) => { const x = dFdx(P).toVar(), y = dFdy(P).toVar(), a = cross(y, n).toVar(), b = cross(n, x).toVar(), d = dot(x, a).toVar(), g = sign(d).mul(a.mul(dFdx(h)).add(b.mul(dFdy(h)))); n.assign(normalize(n.mul(abs(d).add(1e-12)).sub(g.mul(k)))); };
+const h2 = (p: any) => fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))).mul(43758.5453));
+/** Scales in rows on a surface with its own coordinates p (one unit = one scale): xy = offset from the centre, z = gap to the next one, w = random; c = centre. */
+const scaleRows = (p: any, jit: any) => { const a = float(9).toVar(), b = float(9).toVar(), o = vec2(0).toVar(), c = vec2(0).toVar(); for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const r = floor(p.y).add(y), s = mod(r, 2).mul(0.5), i = vec2(floor(p.x.sub(s)).add(x), r), m = i.add(vec2(s.add(0.5), 0.5)).add(h2(i).sub(0.5).mul(jit)).toVar(), e = p.sub(m), d = dot(e, e).toVar(), n = d.lessThan(a); b.assign(select(n, a, min(b, d))); o.assign(select(n, e, o)); c.assign(select(n, m, c)); a.assign(min(a, d)); } return { o, c, d: sqrt(a).toVar(), gap: sqrt(b).sub(sqrt(a)).toVar(), id: h2(c.add(7.7)).x.toVar() }; };
+/** Crocodile. E = [scales round, rows along, 1 on the head (2 = w is the height over the lip) / -0.25 on the legs / -1 on a raised plate, belly]. */
+const crocSkin = (alb: any, n: any, P: any, O: any, size: any, E: any, dark: any, seed: any, near: any, ao: any, rough: any, coat: any) => {
+  const fineN = n3(O.mul(9)).w.toVar(), mott = n3(O.mul(1.1).add(seed)).w.toVar(), dust = smoothstep(0.45, 0.75, n3(O.mul(0.5).add(0.3)).w), pores = smoothstep(0.62, 0.8, n3(O.mul(15)).y).toVar();
+  If(E.z.lessThan(-0.5), () => { // horny plate: grooves run from the keel to the rim
+    const r = E.xy.length().toVar(), an = atan(E.y, E.x), gr = sin(an.mul(17).add(n3(vec3(E.xy.mul(3), E.w.mul(9))).w.mul(6))).mul(0.5).add(0.5).mul(smoothstep(0.15, 0.6, r)).toVar(), keel = smoothstep(0.35, 0.02, abs(E.x)).mul(smoothstep(1, 0.5, r)).toVar();
+    alb.mulAssign(E.w.mul(0.5).add(0.75)); alb.assign(mix(alb, dark, gr.mul(0.45).add(smoothstep(0.6, 1, r).mul(0.5)))); alb.assign(mix(alb, vec3(0.23, 0.205, 0.135), keel.mul(0.5))); alb.mulAssign(fineN.mul(0.4).add(0.75)); relief(n, P, gr.mul(-0.0008).add(fineN.mul(0.0004)), near.mul(size)); rough.assign(0.5);
+  }).Else(() => {
+    const hd = saturate(E.z).toVar(), lw = saturate(E.z.sub(1)).toVar(), lip = E.w.toVar(), be = select(E.z.greaterThan(0.999), float(0), E.w).toVar(), /* skin between two sets of rows: the counts jump there */ torn = smoothstep(0.012, 0.03, E.z.negate()).mul(smoothstep(0.238, 0.22, E.z.negate())).toVar(), s = scaleRows(E.xy.add(vec2(n3(O.mul(2.3)).w, n3(O.mul(2.3).add(0.4)).w).sub(0.5).mul(0.5)), mix(0.62, 0.12, be)), edge = smoothstep(0.03, 0.2, s.gap).toVar(), dome = smoothstep(0.0, 0.55, s.gap).toVar();
+    // whole scales are dark or pale, so blotches have scale edges
+    const blot = smoothstep(0.5, 0.58, vnoise(vec3(s.c.mul(vec2(0.13, 0.2)), seed)).add(s.id.sub(0.5).mul(0.24))).mul(mix(0.88, 0.0, be)).toVar(), c1 = mix(alb, dark, blot).mul(s.id.mul(0.55).add(0.72)).mul(mix(0.24, 1, edge)).mul(dome.mul(0.3).add(0.78));
+    // the head has no scales: skin over bone, cracked here and there
+    const w = vec3(n3(O.mul(3)).w, n3(O.mul(3).add(0.3)).w, n3(O.mul(3).add(0.6)).w).sub(0.5), k = cell3(O.mul(58).add(w.mul(2.6))).toVar(), deep = smoothstep(0.34, 0.62, n3(O.mul(1.9).add(0.2)).w).mul(0.85).add(0.15), crack = smoothstep(0.075, 0.0, k.y).mul(deep).toVar(), lump = n3(O.mul(2.6)).w.toVar(), c2 = alb.mul(crack.mul(0.4).oneMinus()).mul(k.z.mul(0.24).add(0.86)).mul(lump.mul(0.8).add(0.6));
+    const seam = smoothstep(0.011, 0.003, abs(lip)).mul(lw).toVar(), under = smoothstep(-0.035, -0.004, lip).mul(smoothstep(0.004, -0.002, lip)).mul(lw).toVar(); const t3 = cell3(O.mul(46)), c3 = mix(alb, dark, blot).mul(smoothstep(0.03, 0.2, t3.y).mul(0.7).add(0.3)).mul(t3.z.mul(0.4).add(0.6)); alb.assign(mix(mix(c1, c3, torn), c2, hd)); alb.assign(mix(alb, vec3(0.02, 0.014, 0.01), seam.mul(0.93))); alb.mulAssign(under.mul(0.45).oneMinus()); alb.mulAssign(mix(mott.mul(0.7).add(0.62), 1, be.mul(0.6))).mulAssign(pores.mul(0.55).oneMinus()); alb.assign(mix(alb, vec3(0.27, 0.225, 0.15), dust.mul(0.22)));
+    relief(n, P, mix(dome.mul(torn.oneMinus()).mul(0.0042), lump.mul(0.013).sub(crack.mul(0.0005)).sub(seam.mul(0.004)), hd).add(fineN.mul(0.0014)), near.mul(size)); ao.mulAssign(mix(mix(0.5, 1, edge), crack.mul(0.3).oneMinus(), hd)); rough.assign(mix(0.62, 0.5, dome)); coat.assign(0.03);
+  });
 };
 /** Body colours are written as they look in a photo; the eye of the game adapts brighter than a camera, so they are drawn darker. */
 const LIGHT = 0.6;
@@ -189,8 +210,7 @@ export class CreatureGfx {
           }).Else(() => {
             If(snake, () => { // big symmetric shields on the head
               const c = select(pat.greaterThan(6.5), shields(O.div(E.w), On), cell3(O.mul(300))).toVar(), e = select(pat.greaterThan(6.5), smoothstep(0.004, 0.022, c.y), smoothstep(0.02, 0.2, c.y)); snakeHead(alb, q, On, pat, A1.xyz, seed); alb.mulAssign(e.mul(0.6).add(0.4)).mulAssign(c.z.mul(0.16).add(0.92)); rough.assign(0.34); ao.mulAssign(e.mul(0.4).add(0.6)); n.assign(normalize(n.add(vec3(c.z.sub(0.5)).mul(0.08))));
-            }).Else(() => { // crocodile: big square plates above, small round beads on the flanks and legs
-              If(pat.equal(5), () => { alb.assign(mix(alb, A1.xyz, smoothstep(0.46, 0.66, vnoise(q.mul(vec3(3.2, 4, 7)).add(seed))).mul(0.6).mul(smoothstep(-0.2, 0.3, On.y)))); }); const c = cell3(O.mul(A0.w).mul(mix(1.7, 0.75, smoothstep(0.3, 0.8, abs(On.y))))), e = smoothstep(0.02, 0.2, c.y), dome = saturate(c.x.oneMinus()); alb.mulAssign(e.mul(0.62).add(0.38)).mulAssign(c.z.mul(0.3).add(0.85)); const h = bump((p: any) => n3(p.mul(2.2)).w.add(n3(p.mul(7)).y.mul(0.2)), 0.0012, near.mul(0.7)); alb.mulAssign(h.mul(0.5).add(0.72)); n.assign(normalize(n.add(h33(vec3(c.z, 1, 2)).sub(0.5).mul(e.oneMinus().mul(0.5).add(0.1))))); ao.mulAssign(e.mul(0.45).add(0.55)); rough.assign(mix(0.7, 0.5, dome)); });
+            }).Else(() => { crocSkin(alb, n, P, q, A1.w, E, A1.xyz, seed, near, ao, rough, coat); });
           });
         });
         If(mt.equal(2), () => { const h = bump((p: any) => n3(p.mul(vec3(3, 0.7, 3))).w.add(n3(p.mul(vec3(9, 1.2, 9))).y.mul(0.2)), 0.001, near.mul(0.5)); rough.assign(0.4); alb.mulAssign(h.mul(0.5).add(0.72)); });
