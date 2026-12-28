@@ -24,7 +24,7 @@ interface Seg {
   ax: number; az: number; bx: number; bz: number;
   ha: number; hb: number; wa: number; wb: number;
   /** Waterfall position 0..1 along the segment (or -1) and its share of the drop. */
-  fall: number; fallH: number; len: number; lake: boolean; id: number;
+  fall: number; fallH: number; len: number; lake: boolean; id: number; /** Part of a wide river. */ big: boolean;
 }
 export interface Waterfall { x: number; z: number; top: number; bottom: number; dx: number; dz: number; width: number; id: number; /** Made for drawing: the falling sheet, where it hits the pool, and its half width. */ sheet?: Float32Array; ix?: number; iz?: number; iy?: number; hw?: number; time?: number }
 export interface Clearing { x: number; z: number; r: number }
@@ -144,6 +144,29 @@ export class World {
   }
   private static halfWidth = (flow: number) => 0.7 + 1.35 * Math.sqrt(flow - 0.6);
 
+  private mains = new Map<number, Node | null>(); private bigs = new Map<number, number>();
+  /** Every region cell has one wide river. It starts at the node whose way down is longest, flattest and stays in the region. */
+  private main(q: number, r: number): Node | null {
+    const k = q * 1048583 + r; let best = this.mains.get(k); if (best !== undefined) return best; best = null;
+    const cx = (q + r / 2) * HEX - 375, cz = r * HEX * 0.8660254 - 216.5, reg = (((q - r) % 3) + 3) % 3, home = q === 0 && r === 0, j0 = Math.round(cz / (NODE * 0.8660254)), i0 = Math.round(cx / NODE - j0 / 2); let top = -1e9;
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+      const n = this.node(i0 + a, j0 + b), d = Math.hypot(n.x - cx, n.z - cz); if (d > 620) continue;
+      let s = -d / 500 + this.flow(n.i, n.j) * 0.15, at = n, hops = 0;
+      for (; hops < 3; hops++) { const t = this.target(at.i, at.j); if (!t) break; const mx = (at.x + t.x) / 2, mz = (at.z + t.z) / 2, drop = at.h - t.h; s += (this.regionAt(mx, mz) === reg ? 4 : 0) + 1 - Math.max(0, drop - 18) / 5; if (home && hops === 0) s -= Math.hypot(mx, mz) / 130; at = t; }
+      if (hops && s > top) { top = s; best = n; }
+    }
+    this.mains.set(k, best); return best;
+  }
+  /** Steps since a wide river began: 0 = no wide river leaves this node, 1 = it begins here. */
+  private big(i: number, j: number): number {
+    const k = i * 1048583 + j; let b = this.bigs.get(k); if (b !== undefined) return b;
+    const n = this.node(i, j), rr = (n.z + 216.5) / (HEX * 0.8660254), qq = (n.x + 375) / HEX - rr / 2, r0 = Math.round(rr), q0 = Math.round(qq); b = 0;
+    for (let a = -1; a <= 1 && !b; a++) for (let c = -1; c <= 1; c++) { const m = this.main(q0 + a, r0 + c); if (m && m.i === i && m.j === j) { b = 1; break; } }
+    for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]]) { const t = this.target(i + a, j + c); if (t && t.i === i && t.j === j) { const u = this.big(i + a, j + c); if (u) b = Math.max(b, u + 1); } }
+    this.bigs.set(k, b); return b;
+  }
+  private static bigWidth = (b: number) => 10.5 + 6.5 * (1 - Math.exp(-(b - 1) / 1.6));
+
   private segsNear(x: number, z: number): Seg[] {
     const ci = Math.floor(x / RCELL), cj = Math.floor(z / RCELL), k = ci * 1048583 + cj;
     let list = this.segs.get(k);
@@ -155,20 +178,21 @@ export class World {
     for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
       if (Math.abs(a + b) > 2) continue;
       const i = i0 + a, j = j0 + b, n = this.node(i, j), t = this.target(i, j), id = hash(this.seed, i, j, 7);
-      const fl = this.flow(i, j);
+      const fl = this.flow(i, j), bg = this.big(i, j);
       if (t) {
         const vx = t.x - n.x, vz = t.z - n.z, len = Math.hypot(vx, vz);
         const s = clamp(((mx - n.x) * vx + (mz - n.z) * vz) / (len * len), 0, 1);
         if (Math.hypot(n.x + vx * s - mx, n.z + vz * s - mz) > lim) continue;
-        const drop = n.h - t.h, has = drop > 7 && id % 100 < 75;
+        const drop = n.h - t.h, has = drop > (bg ? 5 : 7) && (bg > 0 || id % 100 < 75), cap = 5 + Math.min(27, 10 + 2.2 * fl) * hash01(id, 3);
         list.push({
-          ax: n.x, az: n.z, bx: t.x, bz: t.z, ha: n.h, hb: t.h, len, lake: false, id,
-          wa: World.halfWidth(fl), wb: World.halfWidth(fl + 0.5),
-          fall: has ? 0.3 + 0.4 * hash01(id, 1) : -1, fallH: has ? clamp(drop * (0.35 + 0.4 * hash01(id, 2)), 3.5, 21) / drop : 0,
+          ax: n.x, az: n.z, bx: t.x, bz: t.z, ha: n.h, hb: t.h, len, lake: false, id, big: bg > 0,
+          wa: bg ? World.bigWidth(bg) : World.halfWidth(fl), wb: bg ? World.bigWidth(bg + 1) : World.halfWidth(fl + 0.5),
+          fall: has ? 0.3 + 0.4 * hash01(id, 1) : -1, // a wide river is flat between its falls, so the fall takes nearly the whole drop
+          fallH: !has ? 0 : bg ? clamp(drop - 2.5, 3, 18 + 15 * hash01(id, 3)) / drop : clamp(drop * (0.35 + 0.4 * hash01(id, 2)), 3.5, cap) / drop,
         });
       } else if (Math.hypot(n.x - mx, n.z - mz) < lim) {
-        const R = clamp(16 + fl * 5, 20, 62);
-        list.push({ ax: n.x, az: n.z, bx: n.x, bz: n.z, ha: n.h, hb: n.h, len: 1, lake: true, id, wa: R, wb: R, fall: -1, fallH: 0 });
+        const R = Math.max(clamp(16 + fl * 5, 20, 62), bg ? 30 : 0);
+        list.push({ ax: n.x, az: n.z, bx: n.x, bz: n.z, ha: n.h, hb: n.h, len: 1, lake: true, id, big: bg > 0, wa: R, wb: R, fall: -1, fallH: 0 });
       }
     }
     this.segs.set(k, list);
@@ -232,8 +256,8 @@ export class World {
         const t = clamp(((px - s.ax) * vx + (pz - s.az) * vz) / (s.len * s.len), 0, 1);
         const dx = px - s.ax - vx * t, dz = pz - s.az - vz * t;
         d = Math.sqrt(dx * dx + dz * dz);
-        w = lerp(s.wa, s.wb, t) * (1 + 0.3 * n2.at(x / 45, z / 45));
-        dep = 0.42 + 0.44 * w;
+        w = lerp(s.wa, s.wb, t) * (s.big ? 1 + 0.2 * n2.at(x / 90, z / 90) : 1 + 0.3 * n2.at(x / 45, z / 45));
+        dep = s.big ? 3.6 + 0.08 * w : 0.42 + 0.44 * w;
         let u = t;
         const slope = (s.ha - s.hb) / s.len;
         let speed = 0.35 + slope * 14;

@@ -20,6 +20,14 @@ export class Sim implements Near {
     const p = this.player, self = this; this.ctx = { w: world, near: this, sky: this.sky, p: { get x() { return p.x; }, get y() { return p.y; }, get z() { return p.z; }, get yaw() { return p.yaw; }, get speed() { return p.speed; }, get crouched() { return p.crouched; }, get swimming() { return p.mode === 'swim'; }, get hand() { return self.hand?.type ?? null; }, fov: 0.95, get high() { return p.mode === 'climb' || p.mode === 'perch'; } } as any, foods: this.items, emit: (e) => this.emit(e), eat: (f, a) => this.eaten(f as Item, a), ready: (x, z) => this.sync || this.map.has(key(Math.floor(x / CHUNK), Math.floor(z / CHUNK))) };
     this.fauna = new Fauna(this.ctx);
   }
+  /** Puts the player where a save says. The land can be different now: a place under water, in rock or on a steep face becomes the nearest safe dry one. */
+  wake(x: number, y: number, z: number, yaw: number) {
+    const w = this.world, p = this.player; let top = -Infinity; this.solids(x, z, 1.5, (s) => { const t = dome(s, x, z); if (Math.abs(t - y) < 0.5) top = t; });
+    const dry = (a: number, b: number) => { const h = w.groundHeight(a, b); if (w.waterHeight(a, b) > h + 0.4 || w.groundNormal(a, b)[1] < 0.78) return false; let free = true; this.solids(a, b, 0.6, (s) => { const f = KINDS[s.kind].form, soft = f === 'rock' || f === 'log'; if (soft ? dome(s, a, b) > h + 0.1 : Math.hypot(s.x - a, s.z - b) < s.r + 0.45) free = false; }); return free; };
+    if (top > w.waterHeight(x, z)) { p.place(x, z, yaw); p.x = x; p.z = z; p.y = top; return; }
+    let a = x, b = z; search: for (let r = 0; r < 400; r += 1.5) for (let t = 0; t < 6.283; t += r ? 1.5 / r : 7) if (dry(x + Math.cos(t) * r, z + Math.sin(t) * r)) { a = x + Math.cos(t) * r; b = z + Math.sin(t) * r; break search; }
+    p.place(a, b, yaw);
+  }
   setFov(half: number) { (this.ctx.p as any).fov = half; }
   emit(e: Ev) { if (this.events.length < 200) this.events.push(e); }
   // ---- chunk data ----

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { World } from '../src/sim/world';
+import { World, newGround } from '../src/sim/world';
+import { KINDS } from '../src/sim/flora';
 import { Sim } from '../src/sim/sim';
 import { noInput } from '../src/sim/player';
 import { SPECIES } from '../src/sim/species';
@@ -63,6 +64,13 @@ describe('animals', () => {
 describe('save', () => {
   const good: Save = { v: 1, seed: 12, x: 5, y: 6, z: -7, yaw: 1, pitch: 0.2, hour: 13.5, day: 3, weather: 'rain', wet: 0.4, paused: true, hand: { type: 'stone', tint: 0.3, size: 0.08 }, trust: { tiger: -0.4 }, settings: { ...DEFAULTS, volume: 0.3, calm: true } };
   it('round trip', () => { const r = readSave(JSON.stringify(good), () => 1); expect(r.save).toEqual(good); });
+  it('an old place that is now under water, in rock or in a trunk becomes the nearest safe dry one', () => {
+    const s = new Sim(new World(1)); s.sync = true; const w = s.world, g = newGround(), p = s.player, bad: number[][] = []; let rock: any = null, trunk: any = null;
+    for (let i = 0; i < 4000 && bad.length < 6; i++) { const x = w.start.x + ((i * 37) % 700) - 350, z = w.start.z + ((i * 91) % 700) - 350; if (w.sample(x, z, g).shore < -6) bad.push([x, g.water - 3, z]); }
+    s.solids(w.start.x, w.start.z, 90, (q) => { if (KINDS[q.kind].form === 'rock' && q.r > 1) rock ??= q; else if (!q.len && q.r > 0.3) trunk ??= q; }); bad.push([rock.x, rock.y, rock.z], [trunk.x, trunk.y, trunk.z]); expect(bad.length).toBe(8);
+    for (const [x, y, z] of bad) { s.wake(x, y, z, 0.3); const at = [p.x, p.z]; expect(w.waterHeight(p.x, p.z)).toBeLessThan(p.y + 0.5); for (let t = 0; t < 120; t++) s.tick(noInput()); expect(p.mode).toBe('walk'); expect(Math.hypot(p.x - at[0], p.z - at[1])).toBeLessThan(0.6); expect(Math.hypot(at[0] - x, at[1] - z)).toBeLessThan(80); }
+    s.wake(w.start.x, w.groundHeight(w.start.x, w.start.z), w.start.z, 0); expect(Math.hypot(p.x - w.start.x, p.z - w.start.z)).toBeLessThan(3);
+  });
   it('survives damage and keeps readable settings', () => {
     for (const bad of [null, '', '{', '[]', 'null', '{"v":0}', '{"v":1,"seed":"x"}', JSON.stringify(good).slice(0, 60)]) { const r = readSave(bad, () => 99); expect(r.save).toBeNull(); expect(r.settings).toEqual(DEFAULTS); }
     const cut = JSON.stringify(good).replace('"x":5', '"x":@@'); expect(readSave(cut, () => 99).settings.volume).toBe(0.3); const odd = readSave(JSON.stringify({ ...good, pitch: 'up', weather: 'snow', trust: 5, hand: 7, settings: { volume: 9, fov: 'big' } }), () => 1); expect(odd.save!.pitch).toBe(0); expect(odd.save!.weather).toBe('clear'); expect(odd.settings.volume).toBe(1); expect(odd.settings.fov).toBe(72);

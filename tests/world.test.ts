@@ -57,6 +57,13 @@ describe('world', () => {
     expect(wet).toBeGreaterThan(30);
     expect(bad / wet).toBeLessThan(0.05);
   });
+  it('has a wide, deep river in every region near the start', () => {
+    for (const s of [1, 2, 3, 1234]) {
+      const w = new World(s), g = newGround(), best = [1e9, 1e9, 1e9];
+      for (let x = -1800; x <= 1800; x += 20) for (let z = -1800; z <= 1800; z += 20) { const d = Math.hypot(x, z); if (d > 1800) continue; w.sample(w.start.x + x, w.start.z + z, g); if (g.shore > -9.5 || Math.hypot(g.fx, g.fz) < 0.05) continue; const r = w.regionAt(w.start.x + x, w.start.z + z); if (d < best[r]) { expect(g.water - g.h).toBeGreaterThan(2.4); best[r] = d; } }
+      for (const d of best) expect(d).toBeLessThan(1800);
+    }
+  });
   it('groundHeight equals the drawn lattice', () => {
     const w = new World(3);
     for (let i = 0; i < 50; i++) expect(w.groundHeight(i * 7 - 170, i * 13 - 300)).toBeCloseTo(w.sample(i * 7 - 170, i * 13 - 300).h, 3);
