@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { BED, jointDir, type Rock } from '../sim/rock';
 import type { World } from '../sim/world';
 import { MAT } from '../workers/paint';
-import { U, canopyAt, ign, motion, mrt, noiseTex, shade } from './core';
+import { U, canopyAt, ign, motion, mrt, noiseTex, shade, sprayAt } from './core';
 import { Fn, If, attribute, dFdx, dFdy, dot, float, floor, int, log2, max, min, mix, normalize, pow, renderGroup, saturate, screenCoordinate, select, smoothstep, sqrt, texture, uint, uniform, varying, vec2, vec3, vec4 } from './tsl';
 
 /** Same numbers as h2, line and cell in sim/rock.ts, so the fine cracks drawn here run along the real joints. */
@@ -52,7 +52,7 @@ export class RockGfx {
     const p = this.place().toVar(); m.vertexNode = U.jvp.mul(vec4(p, 1));
     const P = varying(p), Nv = varying(attribute('nrm', 'vec4').mul(2).sub(1)), J = varying(attribute('joint', 'vec3')), I = varying(attribute('info', 'vec4')), now = varying(U.vp.mul(vec4(p, 1))), prev = varying(U.pvp.mul(vec4(p, 1))), vis = varying(canopyAt(p));
     m.fragmentNode = mrt(() => {
-      const far = U.cam.sub(P).length(), nf = normalize(dFdx(P).cross(dFdy(P))), ns = normalize(Nv.xyz).toVar(), aoV = Nv.w.mul(0.5).add(0.5), wet0 = I.x, top = I.y, q3 = vec3(P.x.add(U.org.x), P.y, P.z.add(U.org.y)), px = max(dFdx(P).length(), dFdy(P).length()), V = normalize(U.cam.sub(P)).toVar();
+      const far = U.cam.sub(P).length(), nf = normalize(dFdx(P).cross(dFdy(P))), ns = normalize(Nv.xyz).toVar(), aoV = Nv.w.mul(0.5).add(0.5), wet0 = max(I.x, sprayAt(P).mul(0.85)).toVar(), top = I.y, q3 = vec3(P.x.add(U.org.x), P.y, P.z.add(U.org.y)), px = max(dFdx(P).length(), dFdy(P).length()), V = normalize(U.cam.sub(P)).toVar();
       // Flat parts keep their smooth normal; next to an edge the triangle's own one, so edges stay hard.
       const n0 = normalize(mix(ns, nf, smoothstep(0.015, 0.12, float(1).sub(dot(ns, nf))).mul(0.85))).toVar();
       // One projection axis per pixel, chosen by chance near the borders; the temporal filter blends them.
@@ -91,7 +91,7 @@ export class RockGfx {
       // Lichen spots with a clear edge.
       const li = smoothstep(0.6, 0.63, nB.a.mul(0.6).add(nA.g.mul(0.25)).add(c2.a.mul(0.15))).mul(wet0.oneMinus()).mul(fresh.oneMinus()); alb.assign(mix(alb, mix(vec3(0.36, 0.38, 0.31), vec3(0.4, 0.33, 0.12), smoothstep(0.62, 0.66, nA.b)), li.mul(0.6)));
       // Green film where water stays, moss on tops, in cracks and near the falls.
-      const hw = I.z.mul(12.75).sub(5), low = smoothstep(1.1, 0.25, hw.add(nA.r.sub(0.5).mul(0.6))), algae = saturate(smoothstep(0.5, 0.78, nA.g.mul(0.5).add(nB.r.mul(0.25)).add(wet0.mul(0.3)).add(aoV.oneMinus().mul(0.2))).mul(0.6).add(low.mul(0.45))); alb.mulAssign(mix(1, 0.42, smoothstep(0.55, 0.3, hw.add(nB.g.sub(0.5).mul(0.25)))));
+      const hw = I.z.mul(12.75).sub(5), low = smoothstep(1.1, 0.25, hw.add(nA.r.sub(0.5).mul(0.6))), algae = saturate(smoothstep(0.5, 0.78, nA.g.mul(0.5).add(nB.r.mul(0.25)).add(wet0.mul(0.3)).add(aoV.oneMinus().mul(0.2))).mul(0.6).add(low.mul(0.45))); alb.mulAssign(mix(1, 0.36, smoothstep(0.95, 0.45, hw.add(nB.g.sub(0.5).mul(0.5)).add(nA.r.sub(0.5).mul(0.4)))));
       alb.assign(mix(alb, alb.mul(vec3(0.5, 0.66, 0.24)).add(vec3(0.004, 0.012, 0)), algae.mul(mix(0.35, 0.85, smoothstep(0.35, 0.65, nC.r.mul(0.5).add(nA.b.mul(0.5)))))));
       // Moss sits in hollows and on ledges first; its edge is a cushion that stands out from the rock.
       const mossH = slope.mul(0.5).add(nA.a.mul(0.24)).add(nB.b.mul(0.2)).sub(hgt.sub(0.5).mul(0.34)).sub(0.08).add(I.w.mul(0.15)).add(wet0.mul(0.13)).add(crack.add(rim.mul(0.5)).mul(0.1)).add(nC.b.sub(0.5).mul(0.3)).toVar(), mossy = smoothstep(0.545, 0.6, mossH).toVar(), mossN = vec2(0).toVar(), lip = smoothstep(0.5, 0.55, mossH).mul(mossy.oneMinus()).toVar();
