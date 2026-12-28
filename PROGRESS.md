@@ -26,7 +26,9 @@ Current stage: **build 2 (`JUNGLE_PROMPT_2.md`), before Part 1** (2026-12-27). T
 | macaque | 4 | | | macaque~ | 3 | |
 | deer | 5 | | | deer~ | 4 | |
 | bear | 4 | | | bear~ | 5 | |
-| hornbill | 3 | | | waterfall | 5 | |
+| hornbill | 3 | | | toucan | new | 6 | | | | | |
+| heron | new | 5 | | | | | |
+| waterfall | 5 | |
 | cobra | 4 | | |  |  | |
 
 (`~` = young.) Cliffs are scored as soon as their photos are here. Faults that nearly every judge named: eyes stuck on the head, cracked-tile skin, flat polygon ears, sausage torso on stick legs, felt instead of hair, wings and feathers as cards.
@@ -61,8 +63,18 @@ Butterflies and fish are only decoration today and are not counted.
 
 | Body | Before | R1 | R2 | R3 | R4 | R5 | R6 |
 |---|---|---|---|---|---|---|---|
-| jaguar | 4 | 4 | 5 | | | | |
-| hog | 3 | 4 | 4 | | | | |
+| jaguar / young | 4 / 4 | 4 | 5 | 5 / 4 | | | |
+| leopard / young | 4 / 3 | 5 / 4 | | | | | |
+| tiger / young | 4 / 3 | 5 / 4 | | | | | |
+| deer / young | 5 / 4 | 6 / 4 | | | | | |
+| tapir / young | 5 / 4 | 6 / 6 | | | | | |
+| gorilla / young | 5 / 5 | 6 / 5 | | | | | |
+| spider monkey / young | 4 / 5 | 5 / 4 | | | | | |
+| macaque / young | 4 / 3 | 6 / 5 | | | | | |
+| macaw | 3 | 5 | 6 | | | | |
+| parrot | 3 | 5 | 6 | | | | |
+| hornbill | 3 | 4 | 6 | | | | |
+| hog / young | 3 / 2 | 4 | 4 | 6 / 5 | | | |
 | cobra | 4 | 5 | 5 | 6 | | | |
 | greenfrog | 3 | 4 | 4 | 5 | | | |
 | brownfrog | 3 | 5 | | | | | |
