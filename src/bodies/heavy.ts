@@ -136,7 +136,7 @@ function hippo(y: boolean): Body {
     tail: { n: 2, y: 0.8, z: -0.89 * lz, len: 0.26, r0: 0.045, r1: 0.022, dir: [0, -1, -0.14] } });
   const nail: RGB = [0.13, 0.1, 0.09], hide: RGB = y ? [0.15, 0.105, 0.1] : [0.115, 0.083, 0.08], dk: RGB = [0.048, 0.036, 0.038], pink: RGB = [0.3, 0.165, 0.145], flesh: RGB = [0.48, 0.2, 0.165];
   for (const N of ['R', 'L']) { pad(b, 'toe' + N, 0.098 * S, nail); pad(b, 'pto' + N, 0.092 * S, nail); }
-  const L = 0.62 * S * (y ? 1.04 : 1), P = 0.1, h = face([0, (y ? 0.735 : 0.738) * S, (y ? 0.79 : 0.8) * lz * S], L, P, y ? 0.8 : 1), { H, R, T, D } = h, k = 0.05 * L;
+  const L = 0.62 * S * (y ? 1.04 : 1), P = -0.1, /* nostrils, eyes and ears on one line: the water stands at 1.36 m */ h = face([0, 0.738 * S, (y ? 0.79 : 0.8) * lz * S], L, P, y ? 0.8 : 1), { H, R, T, D } = h, k = 0.05 * L;
   const lip = (z: number) => -0.135 + 0.05 * smooth(0.8, 0.5, z) + 0.075 * smooth(0.5, 0.24, z), jw = b.part(), sec = (z: number, bone: 'head' | 'jaw', edge: number, wd: number, n = 2.4): Sec => { const hi = bone === 'head', c = lip(z) + (hi ? 0.02 : -0.02), q = H(0, c, z); return { bone, p: [q[1], q[2]], w: wd * L, t: (hi ? edge - c : 0.05) * L, b: (hi ? 0.055 : c - edge) * L, n }; };
   const UW: [number, number, number, number][] = [[-0.08, 0.3, 0.25, 2.4], [0.06, 0.345, 0.275, 2.4], [0.18, 0.35, 0.275, 2.4], [0.3, 0.33, 0.255, 2.4], [0.42, 0.29, 0.232, 2.4], [0.54, 0.245, 0.215, 2.5], [0.66, 0.225, 0.225, 2.7], [0.77, 0.222, 0.258, 2.9], [0.87, 0.2, 0.272, 3], [0.95, 0.14, 0.245, 2.7]], LW: [number, number, number][] = [[0.1, -0.35, 0.2], [0.2, -0.385, 0.215], [0.33, -0.385, 0.235], [0.46, -0.365, 0.222], [0.6, -0.35, 0.192], [0.72, -0.35, 0.225], [0.81, -0.335, 0.235], [0.88, -0.29, 0.2]];
   b.loft(-P, UW.map(([z, t, wd, n]) => sec(z, 'head', t, wd, n)), 0.07 * L, 0.05 * L, { k: k * 1.4 }); b.j('jaw', 'head', H(0, -0.03, 0.07)); b.j('mouth', 'head', H(0, -0.14, 0.99));
@@ -175,4 +175,4 @@ function hippo(y: boolean): Body {
 // rough below 1 = short smooth coat.
 HEAVY.okapi = { rough: 0.72, pattern: 12, dark: [0.56, 0.5, 0.42], gait: { stagger: [-0.07, 0.12], dip: [1, 0.15, 0.4], bow: 0.3, paddle: 1.3, spine: 0.7, tail: { up: 0, sway: 0.12, droop: 0 } }, build: okapi };
 HEAVY.buffalo = { pattern: 17, dark: [0, 0, 0], gait: { stagger: [0.07, -0.12], bow: 0.05, paddle: 1.15, spine: 0.4, bounce: 0.6, tail: { up: 0, sway: 0.16, droop: 0 } }, build: buffalo };
-HEAVY.hippo = { pattern: 16, dark: [0, 0, 0], gait: { stagger: [0.08, -0.12], gape: [1.3, 0.75], nod: 0.42, spine: 0.25, bounce: 0.45, stride: 0.95, tail: { up: 0, sway: 0.1, droop: 0 } }, build: hippo };
+HEAVY.hippo = { pattern: 16, dark: [0, 0, 0], gait: { stagger: [0.08, -0.12], gape: [1.3, 0.75], nod: 0.68, spine: 0.25, bounce: 0.45, stride: 0.95, tail: { up: 0, sway: 0.1, droop: 0 } }, build: hippo };
