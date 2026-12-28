@@ -294,7 +294,7 @@ export class Body {
     }
     // Spread weights over the skin so limbs blend widely into the body.
     const nb: number[][] = Array.from({ length: n0 }, () => []); for (let t = 0; t < idx.length; t += 3) for (let a = 0; a < 3; a++) nb[idx[t + a]].push(idx[t + ((a + 1) % 3)]);
-    const rounds = Math.round(clamp((0.05 * (this.meta.size ?? 1)) / h, 1, 10)), used = [...new Set(P.flatMap((p) => p.loft?.bone ?? [p.bone]))]; /* a bird has a hundred joints, but few carry skin */ let A = W, B = new Float32Array(W.length);
+    const rounds = Math.round(clamp((0.05 * (this.meta.size ?? 1)) / h, 1, 10)), used = [...new Set(P.flatMap((p) => p.loft?.bone ?? p.slab?.bones.map((b) => b[0]) ?? [p.bone]))]; /* a bird has a hundred joints, but few carry skin */ let A = W, B = new Float32Array(W.length);
     for (let r = 0; r < rounds; r++) { for (let i = 0; i < n0; i++) { const q = nb[i], f = 1 / (q.length + 1); for (const b of used) { let s = A[i * NB + b]; for (const m of q) s += A[m * NB + b]; B[i * NB + b] = s * f; } } [A, B] = [B, A]; }
     if (this.hinge) { const hd = this.id('head'), jw = this.id('jaw'); for (let i = 0; i < n0; i++) { const h = this.hinge([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]); if (h === null) continue; const s = A[i * NB + hd] + A[i * NB + jw]; A[i * NB + jw] = s * h; A[i * NB + hd] = s * (1 - h); }
       // Triangles across the lips stay with the upper lip on copies of their lower corners: shut without a gap, open without a stretched skin.
