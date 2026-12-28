@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHUNK, World, newGround } from '../src/sim/world';
 import { FALL_C, FALL_J, FALL_R, FALL_V, buildChunk } from '../src/workers/chunk';
+import { lipOf } from '../src/sim/lip';
 
 describe('world', () => {
   it('gives the same chunk from any approach direction', () => {
@@ -70,6 +71,9 @@ describe('world', () => {
     expect(q.hw! * 2).toBeGreaterThan(f.width);
     for (let i = 0; i < FALL_C; i++) { for (let j = FALL_J + 1; j < FALL_R; j++) expect(S[(j * FALL_C + i) * FALL_V + 1]).toBeLessThan(S[((j - 1) * FALL_C + i) * FALL_V + 1]); expect(S[((FALL_R - 1) * FALL_C + i) * FALL_V + 1]).toBeLessThan(f.bottom + 1.5); }
     for (let j = 0; j <= CHUNK; j++) for (const k of [0, 1]) expect(b.flow[(j * 65 + 64) * 2 + k]).toBe(a.flow[j * 65 * 2 + k]);
+    // The second grid runs down the rock without leaving it; jets are split by dry gaps; the lip is the same in every worker.
+    const G = FALL_C * FALL_R * FALL_V; let dry = 0; for (let i = 0; i < FALL_C; i++) { if (S[i * FALL_V + 5] < 0) dry++; for (let j = FALL_J; j < FALL_R; j++) { const o = G + (j * FALL_C + i) * FALL_V, p = G + (FALL_J * FALL_C + i) * FALL_V; expect(Math.hypot(S[o] - S[p], S[o + 2] - S[p + 2])).toBeLessThan(12); expect(S[o + 3]).toBeGreaterThanOrEqual(0); expect(S[o + 3]).toBeLessThanOrEqual(1); } }
+    expect(dry).toBeGreaterThan(3); expect(dry).toBeLessThan(FALL_C / 2); expect(lipOf(new World(1), f)).toEqual(lipOf(w, f));
     let lip = 0, foam = 0; for (let k = 1; k < a.flow.length; k += 2) { lip = Math.max(lip, a.flow[k] & 255); foam = Math.max(foam, (a.flow[k] >> 8) & 255); } expect(lip).toBeGreaterThan(200); expect(foam).toBeGreaterThan(150);
   });
   it('groundHeight equals the drawn lattice', () => {

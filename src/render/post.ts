@@ -53,7 +53,7 @@ export class Post {
       return U.fogDens.mul(h).mul(nz.mul(1.7).add(0.15)).add(cloudAt(p, q));
     };
     // The cloud of spray that a fall throws up: thick at the foot, thinning out upwards and downstream, rolling.
-    const cloudAt = (p: any, q: any) => { let s: any = float(0); const far = smoothstep(2, 16, p.sub(U.cam).length()); const r = texture(noiseTex, q.div(13).add(vec2(p.y.mul(0.05).sub(U.time.mul(0.045)), U.time.mul(0.03)))).level(0).r.mul(0.6).add(texture(noiseTex, vec2(q.x.add(q.y).div(9), p.y.div(8).sub(U.time.mul(0.16)))).level(0).g.mul(0.4)); for (let i = 0; i < 2; i++) { const a = U.falls.element(i * 2), b = U.falls.element(i * 2 + 1), d = p.xz.sub(a.xy), side = max(dot(d, vec2(b.y.negate(), b.x)).abs().sub(b.z.mul(0.75)), 0).div(a.w.mul(0.12).add(2)), out = dot(d, b.xy), e = select(out.greaterThan(0), out.div(a.w.mul(0.17).add(2)), out.div(1.3)), up = max(p.y.sub(a.z), 0).div(a.w.mul(0.16).add(0.6)); s = s.add(exp(side.mul(side).add(e.mul(e)).add(up.mul(up.mul(0.35).add(0.65))).negate()).mul(b.w).mul(min(a.w.div(16), 1.3)).mul(smoothstep(0.25, 0.8, r).mul(1.5).add(0.1))); } return s.mul(far).mul(0.015); };
+    const cloudAt = (p: any, q: any) => { let s: any = float(0); const far = smoothstep(5, 32, p.sub(U.cam).length()); const r = texture(noiseTex, q.div(13).add(vec2(p.y.mul(0.05).sub(U.time.mul(0.045)), U.time.mul(0.03)))).level(0).r.mul(0.6).add(texture(noiseTex, vec2(q.x.add(q.y).div(9), p.y.div(8).sub(U.time.mul(0.16)))).level(0).g.mul(0.4)); for (let i = 0; i < 2; i++) { const a = U.falls.element(i * 2), b = U.falls.element(i * 2 + 1), d = p.xz.sub(a.xy), side = max(dot(d, vec2(b.y.negate(), b.x)).abs().sub(b.z.mul(0.75)), 0).div(a.w.mul(0.12).add(2)), out = dot(d, b.xy), e = select(out.greaterThan(0), out.div(a.w.mul(0.17).add(2)), out.div(1.3)), up = max(p.y.sub(a.z), 0).div(a.w.mul(0.12).add(0.5)); s = s.add(exp(side.mul(side).add(e.mul(e)).add(up.mul(up.mul(0.35).add(0.65))).negate()).mul(b.w).mul(min(a.w.div(16), 1.3)).mul(smoothstep(0.42, 0.85, r).mul(1.6).add(0.02))); } return s.mul(far).mul(0.012); };
     // Under water the light comes down in moving shafts, shaped by the waves above.
     const shafts = (p: any) => { const up = max(U.waterY.sub(p.y), 0), q = p.xz.add(U.org).add(U.sunDir.xz.div(max(U.sunDir.y, 0.35)).mul(up).mul(0.75)); return min(texture(waveTex, q.div(7.3).add(vec2(U.time.mul(0.011), U.time.mul(0.006)))).level(1).a, texture(waveTex, vec2(q.y, q.x.negate()).div(9.1).sub(vec2(U.time.mul(0.009), 0))).level(1).a).sub(0.2).max(0).mul(2.6).mul(exp(up.mul(-0.16))); };
     const tap = (i: number, p: any) => { const s = shadowCoord(i, p); return { s: texture(shadowRT[i].depthTexture as any, s.xy).compare(s.z), e: max(s.x.sub(0.5).abs(), s.y.sub(0.5).abs()) }; };
@@ -64,7 +64,7 @@ export class Post {
       for (let i = 0; i < n; i++) {
         const t = pow(float(i).add(j).div(n), 1.8).mul(dist).toVar(), dt = t.sub(prev).toVar(), p = U.cam.add(dir.mul(t)).toVar(); prev.assign(t);
         const vis = canopyAt(p), a = tap(1, p), b = tap(2, p), sh = select(a.e.lessThan(0.48), a.s, select(b.e.lessThan(0.49), b.s.mul(mix(vis.y, 1, 0.75)), vis.y));
-        const wet = U.under.greaterThan(0.5), d = select(wet, float(0.03), dens(p)).mul(dt), li = select(wet, U.waterAlb.mul(2.2).add(vec3(0.02, 0.05, 0.035)).mul(U.sunCol.mul(sh).mul(shafts(p)).mul(ph.mul(5).add(0.6)).mul(2.6)), U.sunCol.mul(sh).mul(ph.mul(7.5)).add(U.fogCol.mul(vis.x.mul(0.62).add(0.06))).add(U.flash.mul(vis.x))), a1 = float(1).sub(exp(d.negate()));
+        const wet = U.under.greaterThan(0.5), d = select(wet, float(0.03), dens(p).mul(mix(1, 0.5, vis.x))).mul(dt), li = select(wet, U.waterAlb.mul(2.2).add(vec3(0.02, 0.05, 0.035)).mul(U.sunCol.mul(sh).mul(shafts(p)).mul(ph.mul(5).add(0.6)).mul(2.6)), U.sunCol.mul(sh).mul(ph.mul(7.5)).add(U.fogCol.mul(vis.x.mul(0.62).add(0.06))).add(U.flash.mul(vis.x))), a1 = float(1).sub(exp(d.negate()));
         S.addAssign(li.mul(a1).mul(T)); T.mulAssign(a1.oneMinus());
       }
       return vec4(S, T);
@@ -110,7 +110,7 @@ export class Post {
       const a = w12.x.mul(w0.y), b = w0.x.mul(w12.y), c0 = w12.x.mul(w12.y), d0 = w3.x.mul(w12.y), e = w12.x.mul(w3.y), hr = H(t12.x, t0.y).rgb.mul(a).add(H(t0.x, t12.y).rgb.mul(b)).add(H(t12.x, t12.y).rgb.mul(c0)).add(H(t3.x, t12.y).rgb.mul(d0)).add(H(t12.x, t3.y).rgb.mul(e)).div(a.add(b).add(c0).add(d0).add(e));
       const hy = toY(max(hr, 0)), g = mix(1.35, 0.85, saturate(sp.div(24))), lo = mean.sub(sd.mul(g)), hiC = mean.add(sd.mul(g)), dc = hy.sub(mean), ext = max(sd.mul(g), 1e-4), un = dc.abs().div(ext), mx = max(un.x, max(un.y, un.z)), cl = select(mx.greaterThan(1), mean.add(dc.div(mx)), hy);
       void lo; void hiC;
-      const conf = near, al = mix(0.035, 0.13, conf).add(saturate(sp.div(60)).mul(0.08)), k = select(ok.and(this.reset.lessThan(0.5)), al, 1);
+      const conf = near, al = mix(0.035, 0.13, conf).add(saturate(sp.div(60)).mul(0.08)), torn = dot(N.load(ivec2(clamp(tap, vec2(0), hi))).rgb, vec3(1)).lessThan(0.04).and(zb.greaterThan(0)), k = select(ok.and(this.reset.lessThan(0.5)), select(torn, max(al, 0.24), al), 1); // falling water changes shape all the time
       return vec4(fromY(mix(cl, cur, k)), 1);
     }) as any)(), 'taau');
 

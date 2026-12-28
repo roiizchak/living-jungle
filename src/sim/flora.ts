@@ -1,6 +1,7 @@
 import { CHUNK, World, newGround } from './world';
 import { hash, hash01, rng, sat, smooth } from './rng';
 import { ROCKY, steepAt } from './rock';
+import { lipOf } from './lip';
 
 /** Shapes the plant builder knows. */
 export type Form = 'tree' | 'palm' | 'treefern' | 'bamboo' | 'snag' | 'liana' | 'log' | 'rock' | 'stump'
@@ -210,13 +211,21 @@ export function treesOf(w: World, ci: number, cj: number): ChunkFlora {
   });
   // Broken rock piled up on both sides of every waterfall.
   for (const f of w.waterfalls(X0 + 32, Z0 + 32, 62)) { const q = rng(f.id); for (let i = 0; i < 60; i++) { const top = i > 50, side = q() < 0.5 ? -1 : 1, c = side * (f.width * (top ? 0.95 : 0.8) + 0.4 + 7 * q() * q()), a = top ? -1 - 2 * q() : 0.8 + 7 * q(), s = 0.5 + 1.5 * q() * q(), x = f.x + f.dx * a - f.dz * c, z = f.z + f.dz * a + f.dx * c, k = q() < 0.7 ? KI.rock : KI.slab; if (x < X0 || z < Z0 || x >= X0 + CHUNK || z >= Z0 + CHUNK || w.groundNormal(x, z, nn)[1] < 0.72 || nearSteep(x, z) < (top ? 2.6 : 0.4)) continue; put(k, x, z, s * (top ? 0.6 : 1), 0.3 * s); } }
+  // Boulders that split the water on the lip of a fall and stand in the pool below.
+  for (const f of w.waterfalls(X0 + 32, Z0 + 32, 92)) for (const s of lipOf(w, f)?.stones ?? []) { if (s.x < X0 || s.z < Z0 || s.x >= X0 + CHUNK || s.z >= Z0 + CHUNK) continue; const k = put(s.slab ? KI.slab : KI.rock, s.x, s.z, s.scale, 0, 0, s.yaw); if (k >= 0) { const L = solids[solids.length - 1]; out2(k, s.y); L.top += s.y - L.y; L.y = s.y; } }
   // Edge of the wide rivers: fallen trunks half in the water, and trees that lean their crowns over it. Own random numbers, so the rest of the forest stays as it is.
-  { const e = rng(hash(w.seed, ci, cj, 31)), P = [0, 0]; for (let i = 0; i < 46; i++) {
-    const a = e(), b = e(), q = e(), s = e(), t = e(), x = X0 + a * CHUNK, z = Z0 + b * CHUNK; w.sample(x, z, g); if (!g.big || g.shore < -1.6 || g.shore > 1.5 || g.rock > 0.2) continue;
+  { const e = rng(hash(w.seed, ci, cj, 31)), P = [0, 0]; let big = false; for (let i = 0; i < 420 && (big || i < 60); i++) {
+    const a = e(), b = e(), q = e(), s = e(), t = e(), x = X0 + a * CHUNK, z = Z0 + b * CHUNK; w.sample(x, z, g); if (g.big) big = true; if (!g.big || g.shore < -1.6 || g.shore > 6 || g.rock > 0.2) continue;
+    // Behind the open mud young trees close the forest to a wall.
+    if (i >= 46 || g.shore > 1.5) { if (g.shore > 1.3 && q < 0.5 && nearSteep(x, z) > 2.6 && w.forest(x, z) > 0.3 && !solidAt(x, z, 0.9)) { w.regions(x, z, W); const kind = treePick(W, t, ['cacao', 'cola', 'inga', 'treefern']), sc = 0.4 + 0.55 * s; if (put(kind, x, z, sc, 0.2) >= 0) crown(x, z, KINDS[kind].crown! * sc, KINDS[kind].h * sc, 0.4); } continue; }
     const h = g.shore, wy = g.water; P[0] = w.sample(x + 0.5, z, g).shore - w.sample(x - 0.5, z, g).shore; P[1] = w.sample(x, z + 0.5, g).shore - w.sample(x, z - 0.5, g).shore; const out = Math.atan2(-P[1], P[0]);
     if (h < 0.5) { if (q > 0.5) continue; const sc = 0.45 + 0.75 * s * s, along = t < 0.45, k = put(KI.log, x, z, sc, 0, 0, along ? out + 1.571 + (t - 0.22) : out + (t - 0.72) * 1.6); if (k >= 0) { const y = wy - KINDS[KI.log].r * sc * (0.55 + 0.6 * e()), L = solids[solids.length - 1]; out2(k, y); L.top += y - L.y; L.y = y; } }
     else if (h > 0.6 && q < 0.55 && w.forest(x, z) > 0.3 && !solidAt(x, z, 0.6)) { w.regions(x, z, W); const kind = t < 0.4 ? KI.raffia : t < 0.7 ? treePick(W, s, ['cacao', 'cola', 'treefern']) : KI.inga, sc = 0.6 + 0.5 * s; if (put(kind, x, z, sc, 0.2) >= 0) crown(x, z, KINDS[kind].crown! * sc, KINDS[kind].h * sc, 0.4); }
   } }
+  // Bare mud along wide rivers holds stones, driftwood and dead branches.
+  { const e = rng(hash(w.seed, ci, cj, 37)); let m = 0, big = false; for (let i = 0; i < 1500 && m < 64 && (big || i < 60); i++) { const x = X0 + e() * CHUNK, z = Z0 + e() * CHUNK, q = e(), s = e(), t = e(); w.sample(x, z, g); if (g.big) big = true; if (!g.big || g.shore < -0.9 || g.shore > 1.1 || g.rock > 0.2 || nearSteep(x, z) < 2.6 || w.patch(x, z, 7, 21) < q * 1.1 - 0.75) continue; m++;
+    if (q < 0.7) { const c = 0.13 + 0.75 * s * s * s; put(t < 0.8 ? KI.rock : KI.slab, x, z, c, 0.35 * c, 0, e() * 6.2832); } else if (q < 0.8) for (let k = 0, a = e() * 3.14; k < 5; k++) put(KI.log, x + (e() - 0.5) * 1.6, z + (e() - 0.5) * 1.6, 0.07 + 0.13 * e(), -0.05 - 0.07 * k, 0, a + (e() - 0.5) * 1.5); // a heap of sticks left by high water
+    else if (q < 0.95) { const c = 0.13 + 0.25 * s, k = put(KI.log, x, z, c, 0, 0, e() * 6.2832); if (k >= 0 && g.shore < 0.2) { const L = solids[solids.length - 1], y = Math.max(g.water - KINDS[KI.log].r * c * (0.4 + t), w.groundHeight(x, z)); out2(k, y); L.top += y - L.y; L.y = y; } } else put(KI.snag, x, z, 0.16 + 0.2 * s, 0.15, 0, e() * 6.2832); } }
   // Stones small enough to pick up.
   layer(12.8, 0.55, 80, (x, z) => {
     if (g.shore < 0.3) return;
@@ -243,7 +252,7 @@ export function undergrowthOf(w: World, ci: number, cj: number): Float32Array {
     const q = r(), q2 = r(), q3 = r(), q4 = r();
     const c = ((v / 8) | 0) * 40 + ((u / 8) | 0) * 5, forest = gx[c + 3];
     let shore = gx[c + 4], rock = 0;
-    if (shore < 18) { w.sample(x, z, g); shore = g.shore; rock = g.rock; if (shore < 0.15) continue; }
+    if (shore < 18) { w.sample(x, z, g); shore = g.shore; rock = g.rock; if (shore < 0.15) continue; if (g.big && shore < 0.75 + 0.6 * w.patch(x, z, 6, 22) && q3 > 0.14) continue; }
     if (steep && steepAt(steep, u, v) < ROCKY) continue; // plants on rock come with the rock
     const p1 = w.patch(x, z, 9, 3), p2 = w.patch(x, z, 14, 4), p3 = w.patch(x, z, 23, 5), p4 = w.patch(x, z, 5, 6);
     const near = smooth(9, 0.5, shore), open = 1 - forest;

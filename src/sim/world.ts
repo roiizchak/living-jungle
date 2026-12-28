@@ -335,6 +335,8 @@ export class World {
   bed(x: number, z: number): number { return this.groundHeight(x, z); }
   /** Ground or rock as seen from above. */
   stand(x: number, z: number): number { const h = this.groundHeight(x, z), f = this.floorAt(x, z, h + 0.7); return f === f ? f : this.floorAt(x, z, h + 9); }
+  /** Workers build rock around a fall and must not keep it. */
+  forgetRocks() { this.rocks.clear(); }
   setRock(ci: number, cj: number, r: Rock | null) { this.rocks.set(ci * 1048583 + cj, r); }
   get heldChunks() { return this.hc.size; }
 
