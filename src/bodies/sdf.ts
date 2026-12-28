@@ -47,6 +47,7 @@ export class Body {
   /** Ink strokes: tapered capsules [ax, ay, az, bx, by, bz, ra, rb] in the rest pose that colour the coat (pattern 12). Radii below 0 = warm filling. */
   inks: number[] = []; /** Places ink strokes; gets a function that returns random points of the furred skin. */ stencil: ((some: () => Spot) => void) | null = null; inkCol: RGB = [0.014, 0.011, 0.009]; private inkMap: Uint32Array | null = null; private inkHead = new Float32Array(4); private inkList: number[] = [];
   /** Round the eye, in eye radii: no strands below, then growing to full length. */ bare: V3 = [1.28, 1.1, 2.4];
+  /** Share of the jaw (0 = head, 1 = jaw) at a point of the face, null = leave the weights alone. Keeps the muzzle still while the mouth opens. */ hinge: ((p: V3) => number | null) | null = null;
   /** Default surface kind for new shapes. */ defMat: number = M.fur;
   furLen = 0.012; voxel = 0.016; fine: { axis: 0 | 1 | 2; from: number; to: number; k: number }[] = [];
   eyes: { bone: number; pos: V3; r: number; dir: V3; iris: RGB; slit: number; lid: number }[] = [];
@@ -261,6 +262,9 @@ export class Body {
     const nb: number[][] = Array.from({ length: n0 }, () => []); for (let t = 0; t < idx.length; t += 3) for (let a = 0; a < 3; a++) nb[idx[t + a]].push(idx[t + ((a + 1) % 3)]);
     const rounds = Math.round(clamp((0.05 * (this.meta.size ?? 1)) / h, 1, 10)); let A = W, B = new Float32Array(W.length);
     for (let r = 0; r < rounds; r++) { for (let i = 0; i < n0; i++) { const q = nb[i], f = 1 / (q.length + 1); for (let b = 0; b < NB; b++) { let s = A[i * NB + b]; for (const m of q) s += A[m * NB + b]; B[i * NB + b] = s * f; } } [A, B] = [B, A]; }
+    if (this.hinge) { const hd = this.id('head'), jw = this.id('jaw'); for (let i = 0; i < n0; i++) { const h = this.hinge([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]); if (h === null) continue; const s = A[i * NB + hd] + A[i * NB + jw]; A[i * NB + jw] = s * h; A[i * NB + hd] = s * (1 - h); }
+      // Triangles across the lips stay with the upper lip on copies of their lower corners: shut without a gap, open without a stretched skin.
+      const twin = new Map<number, number>(), jawy = (i: number) => A[i * NB + jw] > A[i * NB + hd]; for (let t = 0; t < idx.length; t += 3) { const v = [idx[t], idx[t + 1], idx[t + 2]], q = v.map((i) => A[i * NB + jw] / (A[i * NB + jw] + A[i * NB + hd] + 1e-6)); if (Math.max(...q) - Math.min(...q) < 0.6) continue; v.forEach((i, k) => { if (!jawy(i)) return; let w = twin.get(i); if (w === undefined) { const p: V3 = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], n: V3 = [nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]], f = this.comb(p, n, 'jaw') ?? [0, 0, -1]; w = n0 + this.vert(p, n, pcol[i] ?? this.paint(p, n, 'jaw'), mat[i], hd, mat[i] === M.fur ? fur[i] * this.coat(p, n, 'jaw') * this.furLen : 0, ao[i], f, this.mark(p, n, 'jaw')); twin.set(i, w); } idx[t + k] = w; }); } }
     const nT = n0 + this.ex.length, bones = new Uint8Array(nT * 4), wts = new Uint8Array(nT * 4), data = new Float32Array(nT * BV), names = this.joints.map((j) => j.name);
     const flow = this.joints.map((j, i) => { const ch = this.joints.find((q) => q.parent === i); const n = j.name; if (/^(hips|spine|chest|root)/.test(n)) return [0, -0.25, -1] as V3; if (/^(neck|head|jaw|ear|eye|lid)/.test(n)) { const up = this.joints[Math.max(0, j.parent)].pos; return norm(add(sub(up, j.pos), [0, -0.02, -0.03])); } return norm(ch ? sub(ch.pos, j.pos) : sub(j.pos, this.joints[Math.max(0, j.parent)].pos)); });
     for (let i = 0; i < n0; i++) {

@@ -179,7 +179,7 @@ export class CreatureGfx {
         // Under the strands, and the whole coat from further away: noise drawn out along the lay of the hair.
         const pt = pattern(q, On, seed, pat, E.x).toVar(); If(abs(pat.sub(12)).lessThan(0.5), () => { pt.assign(this.strokes(O, A0.y, dist.mul(0.0005).add(0.0009)).mul(vec2(1, 0.6))); }); alb.assign(mix(mix(alb, alb.mul(vec3(0.78, 0.6, 0.48)), pt.y), A1.xyz, pt.x.mul(E.y)));        const lic = (p: any, f: number, st: number) => { let v: any = float(0); for (let i = -3; i <= 3; i++) v = v.add(n3(p.add(Od.mul(i * st)).mul(f)).y); return v.div(7).sub(0.5).mul(2.4).add(0.5); }, fine = lic(O, 19, 0.0016).toVar(), broad = lic(O.add(0.013), 6.5, 0.005).toVar(), fx = lic(O.add(Ox.mul(0.0006)), 19, 0.0016);
         const cl = n3(O.mul(0.45)).x, v = mix(broad.mul(0.55).add(cl.mul(0.45)), fine.mul(0.6).add(broad.mul(0.4)), near); alb.mulAssign(v.mul(0.75).add(0.6)).mulAssign(A2.w); n.assign(normalize(n.add(Sx.mul(fine.sub(fx).mul(near).mul(0.9).add(cl.sub(0.5).mul(0.35)))))); alb.assign(mix(alb, vec3(0.16, 0.012, 0.008), bl.mul(0.75))); alb.mulAssign(mix(1, 0.55, wet));
-        alb.mulAssign(LIGHT); out.assign(hairLight(alb, n, normalize(D.add(Sx.mul(broad.sub(0.5).mul(0.5)))), P, vis, sunShadow(P, n, vis.y), ao.mul(mix(0.72, 1, saturate(v))), mix(float(0.8), float(0.1), pt.x.mul(E.y)), wet));
+        alb.mulAssign(LIGHT); out.assign(hairLight(alb, n, normalize(D.add(Sx.mul(broad.sub(0.5).mul(0.5)))), P, vis, sunShadow(P, n, vis.y), ao.mul(mix(0.72, 1, saturate(v))), mix(float(0.8), float(0.1), pt.x.mul(E.y).mul(smoothstep(11.5, 11.6, pat))), wet));
       }).Else(() => {
         // ---- bare skin: pores, fine wrinkles, uneven colour ----
         If(mt.equal(1), () => {
