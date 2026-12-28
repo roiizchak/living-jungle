@@ -273,7 +273,7 @@ export function paintMat(layer: number): Painted {
     bump = 9;
   } else if (layer === MAT.barkSmooth) {
     const li = tile(31, 5, 5, 0.6), l2 = tile(32, 9, 5, 0.6);
-    for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) { const i = y * TEX + x, ring = 0.06 * Math.sin(y * 0.0491 * 4 + big[i] * 3), l = smooth(0.2, 0.42, li[i]), g = smooth(0.2, 0.5, l2[i]); H[i] = 0.5 + 0.1 * fine[i] + ring + 0.12 * l; const f = 0.88 + 0.15 * fine[i] + ring; set(i, [lerp(lerp(0.215, 0.36, l), 0.15, g * 0.7), lerp(lerp(0.185, 0.355, l), 0.2, g * 0.7), lerp(lerp(0.145, 0.31, l), 0.08, g * 0.7)], f); R[i] = 0.85; }
+    for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) { const i = y * TEX + x, ring = 0.022 * Math.sin((y / TEX) * 6.28318 * 11 + big[i] * 9 + li[i] * 5), l = smooth(0.2, 0.42, li[i]), g = smooth(0.2, 0.5, l2[i]); H[i] = 0.5 + 0.1 * fine[i] + ring + 0.12 * l; const f = 0.88 + 0.15 * fine[i] + ring; set(i, [lerp(lerp(0.215, 0.36, l), 0.15, g * 0.7), lerp(lerp(0.185, 0.355, l), 0.2, g * 0.7), lerp(lerp(0.145, 0.31, l), 0.08, g * 0.7)], f); R[i] = 0.85; }
     bump = 4;
   } else if (layer === MAT.barkRough) {
     // Fissured bark: long ridges that split and join, broken by short cross cracks; grey where the sun and lichens work.

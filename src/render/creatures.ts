@@ -5,6 +5,8 @@ import { Discard, If, Loop, atan, attribute, cos, cross, dot, dFdx, dFdy, float,
 import { bitcast } from './tsl';
 import { finSkin, fishEye, swimSkin, waterLight } from './swimskin';
 
+/** Under a closed crown a coat still catches light from all sides: without this, dark animals are black holes in the shade. */
+const shadeLift = (v: any) => vec2(v.x.mul(0.76).add(0.24), v.y);
 const MAXA = 320, MAXBONES = 320 * 46, MAXL = 4096, MAXD = 1200, MAXROOT = 5_300_000, STRAND = 130000, MAXINK = 3_000_000;
 export interface Look { pattern: number; dark: number[]; seed: number; scale: number; wet: number; blood: number; furK: number; tint: number; /** Metres that the belly and ribs swell with a breath. */ breath?: number }
 
@@ -223,7 +225,7 @@ export class CreatureGfx {
     const row = (off: any, r: number) => { const f = (s: number, w: any) => this.sB.element(B0.add(off).add(b4.shiftRight(s).bitAnd(255).mul(3)).add(r)).mul(w); return f(0, w4.x).add(f(8, w4.y)).add(f(16, w4.z)).add(f(24, w4.w)).div(max(dot(w4, vec4(1)), 0.01)).toVar(); };
     const M = [0, 1, 2].map((r) => row(0, r)), Q = [0, 1, 2].map((r) => row(A2.z.add(0.5).toUint(), r)), h = vec4(p0.add(nl.xyz.mul(A3.w.mul(fract(ex0.y)))), 1) /* roots rise with the breathing skin, or it swallows the hair */, P0 = vec3(dot(M[0], h), dot(M[1], h), dot(M[2], h)).toVar(), was0 = vec3(dot(Q[0], h), dot(Q[1], h), dot(Q[2], h)), rot = (q: any) => vec3(dot(M[0].xyz, q), dot(M[1].xyz, q), dot(M[2].xyz, q));
     const seed = cs.w, share = float(ri).div(A3.z), keep = smoothstep(A3.y.mul(1.02), A3.y.mul(0.8), share), N = normalize(rot(nl.xyz)).toVar(), D = normalize(rot(dc.xyz)).toVar(), far = float(1).div(max(A3.y, 0.03)), dist = U.cam.sub(P0).length().toVar(), wet = max(A2.x, U.wet.mul(0.5)).toVar();
-    const V = U.cam.sub(P0).div(dist), vis = canopyAt(P0.add(vec3(0, 0.3, 0))).toVar(); let pos: any, T: any, S: any, wide: any; const L = lw.x.mul(keep), lock = (plume ? float(0) : smoothstep(18.5, 18.6, A0.z).mul(smoothstep(19.5, 19.4, A0.z)).mul(smoothstep(0.15, 0.8, wet))).toVar(), mid = smoothstep(1, 0.15, sqrt(ex.x.mul(ex.x).add(ex.y.mul(2).sub(1).pow(2)))).toVar();
+    const V = U.cam.sub(P0).div(dist), vis = shadeLift(canopyAt(P0.add(vec3(0, 0.3, 0)))).toVar(); let pos: any, T: any, S: any, wide: any; const L = lw.x.mul(keep), lock = (plume ? float(0) : smoothstep(18.5, 18.6, A0.z).mul(smoothstep(19.5, 19.4, A0.z)).mul(smoothstep(0.15, 0.8, wet))).toVar(), mid = smoothstep(1, 0.15, sqrt(ex.x.mul(ex.x).add(ex.y.mul(2).sub(1).pow(2)))).toVar();
     if (plume) {
       // A feather lies on the skin, its tip a little higher than the next one's root; it cups across.
       const X = normalize(cross(N, D)), lift = abs(nl.w).add(dc.w.mul(0.02)); wide = abs(lw.y).mul(0.5); T = normalize(D.add(N.mul(lift))); S = X; pos = P0.add(T.mul(L.mul(t.sub(0.12)))).add(X.mul(side.mul(wide).mul(keep))).add(N.mul(L.mul(0.02).sub(min(wide.mul(0.22), L.mul(0.068))).add(seed.mul(0.0006)))).add(X.mul(dc.w.mul(0.04).mul(L).mul(t)));
@@ -260,7 +262,7 @@ export class CreatureGfx {
   }, { p: 'vec3', base: 'float', soft: 'float', return: 'vec2' } as any);
   private material() {
     const m = new THREE.NodeMaterial(); m.name = 'creature'; m.side = THREE.DoubleSide; const s = this.skin(true); m.vertexNode = U.jvp.mul(vec4(s.pos, 1));
-    const P = varying(s.pos), N = varying(s.n), D = varying(s.dir), O = varying(s.p0), On = varying(s.n0), Od = varying(attribute('fdir', 'vec3')), C = varying(attribute('col', 'vec3')), X = varying(s.misc), E = varying(s.ext), A0 = varying(s.A0), A1 = varying(s.A1), A2 = varying(s.A2), mFlat = varying(attribute('misc', 'vec3').y).setInterpolation(THREE.InterpolationSamplingType.FLAT, THREE.InterpolationSamplingMode.EITHER), now = varying(U.vp.mul(vec4(s.pos, 1))), was = varying(U.pvp.mul(vec4(s.was, 1))), vis = varying(canopyAt(s.pos.add(vec3(0, 0.3, 0))));
+    const P = varying(s.pos), N = varying(s.n), D = varying(s.dir), O = varying(s.p0), On = varying(s.n0), Od = varying(attribute('fdir', 'vec3')), C = varying(attribute('col', 'vec3')), X = varying(s.misc), E = varying(s.ext), A0 = varying(s.A0), A1 = varying(s.A1), A2 = varying(s.A2), mFlat = varying(attribute('misc', 'vec3').y).setInterpolation(THREE.InterpolationSamplingType.FLAT, THREE.InterpolationSamplingMode.EITHER), now = varying(U.vp.mul(vec4(s.pos, 1))), was = varying(U.pvp.mul(vec4(s.was, 1))), vis = varying(shadeLift(canopyAt(s.pos.add(vec3(0, 0.3, 0)))));
     m.fragmentNode = mrt(() => {
       const mt = floor(mFlat.add(0.5)), fur = mt.lessThan(0.5), toCam = U.cam.sub(P), dist = toCam.length(), V = toCam.div(dist), n0 = normalize(N), n = select(dot(n0, V).lessThan(-0.15), n0.negate(), n0).toVar();
       const q = O.div(A1.w).toVar(), pat = A0.z, alb = C.toVar(), rough = float(0.62).toVar(), ao = X.z.toVar(), trans = vec3(0).toVar(), f0 = float(0.04).toVar(), wrap = float(0.15).toVar(), coat = float(0).toVar(), wet = max(A2.x, U.wet.mul(vis.x).mul(0.7)).toVar(), seed = A0.y.mul(31.7), near = smoothstep(9, 2.5, dist).toVar(), out = vec4(0).toVar(), /* water animals: own patterns from 40 on, own mirror light */ swims = pat.greaterThan(39.5), glow = vec3(0).toVar(), swimAt = { alb, n, P, q, On, E, pat, size: A1.w, dark: A1.xyz, seed, near, ao, rough, coat, trans, wrap, f0, glow, V, vis, D }, kit = { n3, cell3, relief };
