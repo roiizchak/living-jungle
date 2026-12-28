@@ -54,10 +54,11 @@ export class Body {
   /** Round the eye, in eye radii: no strands below, then growing to full length. */ bare: V3 = [1.28, 1.1, 2.4];
   /** Share of the jaw (0 = head, 1 = jaw) at a point of the face, null = leave the weights alone. Keeps the muzzle still while the mouth opens. */ hinge: ((p: V3) => number | null) | null = null;
   /** Default surface kind for new shapes. */ defMat: number = M.fur;
+  /** Body the size of a hand: search margins in proportion. */ small = false;
   furLen = 0.012; voxel = 0.016; fine: { axis: 0 | 1 | 2; from: number; to: number; k: number }[] = [];
   eyes: { bone: number; pos: V3; r: number; dir: V3; iris: RGB; slit: number; lid: number }[] = [];
   /** Skins that touch this one without melting into it: a lower jaw, so that the mouth can really open. They share the skeleton. */ parts: Body[] = [];
-  part(): Body { const p = new Body(); p.joints = this.joints; p.meta = this.meta; p.defMat = this.defMat; p.furLen = this.furLen; p.voxel = this.voxel; p.fine = this.fine; this.parts.push(p); return p; }
+  part(): Body { const p = new Body(); p.joints = this.joints; p.meta = this.meta; p.defMat = this.defMat; p.furLen = this.furLen; p.voxel = this.voxel; p.fine = this.fine; p.small = this.small; this.parts.push(p); return p; }
   private join(m: BodyMesh, scale: number): BodyMesh { for (const p of this.parts) { p.fine = this.fine; const q = p.mesh(scale), n = m.data.length / BV, cat = <T extends Float32Array | Uint8Array | Uint32Array>(a: T, b: T): T => { const o = new (a.constructor as any)(a.length + b.length); o.set(a); o.set(b, a.length); return o; }; m = { ...m, data: cat(m.data, q.data), bones: cat(m.bones, q.bones), weights: cat(m.weights, q.weights), index: cat(m.index, q.index.map((i) => i + n)) }; } return m; }
   /** Named measurements for the animation code. */
   meta: Record<string, number> = {};
@@ -190,7 +191,7 @@ export class Body {
   /** Surface nets on a grid that is finer where the body needs detail. */
   mesh(scale = 1): BodyMesh {
     this.fine0 = scale <= 1;
-    const lo: V3 = [1e9, 1e9, 1e9], hi: V3 = [-1e9, -1e9, -1e9], P = this.prims, h0 = this.voxel * scale, tiny = this.defMat === M.wet ? 0.1 : 1; /* frogs: margins in proportion */
+    const lo: V3 = [1e9, 1e9, 1e9], hi: V3 = [-1e9, -1e9, -1e9], P = this.prims, h0 = this.voxel * scale, tiny = this.defMat === M.wet || this.small ? 0.1 : 1; /* frogs: margins in proportion */
     for (const p of P) if (!p.cut) for (let i = 0; i < 3; i++) { const e = p.type === 2 ? (i === 0 ? p.r[0] : p.R) : p.type === 1 ? Math.max(...p.r) : Math.max(p.ra, p.rb) * Math.max(1, i === 0 ? p.flat : 1); lo[i] = Math.min(lo[i], Math.min(p.a[i], p.b[i]) - e); hi[i] = Math.max(hi[i], Math.max(p.a[i], p.b[i]) + e); }
     const ax = [0, 1, 2].map((i) => { const g: number[] = []; for (let q = lo[i] - h0 * 2.5; q < hi[i] + h0 * 3; ) { g.push(q); let h = h0; for (const f of this.fine) if (f.axis === i) h = Math.min(h, h0 * lerp(f.k, 1, sat(Math.max(f.from - q, q - f.to, 0) / (h0 * 8)))); q += h; } return Float64Array.from(g); });
     const [X, Y, Z] = ax, nx = X.length, ny = Y.length, nz = Z.length, F = new Float32Array(nx * ny * nz), BL = 6, act: number[] = [];
@@ -253,7 +254,7 @@ export class Body {
     const n0 = pos.length / 3, NB = this.joints.length, P = this.prims, W = new Float32Array(n0 * NB), nrm = new Float32Array(n0 * 3), col: number[] = [], misc: number[] = [], mat = new Float32Array(n0), pcol: (RGB | null)[] = [], fur = new Float32Array(n0), ao = new Float32Array(n0);
     for (let i = 0; i < n0; i++) {
       let x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
-      const sm = clamp(this.meta.size ?? 1, 0.05, 1), near = P.filter((p) => Math.hypot(p.c[0] - x, p.c[1] - y, p.c[2] - z) - p.R < p.k + (this.defMat === M.wet ? 0.12 * sm : 0.09) + h * 2), e = Math.min(0.004, h * 0.3);
+      const sm = clamp(this.meta.size ?? 1, 0.05, 1), near = P.filter((p) => Math.hypot(p.c[0] - x, p.c[1] - y, p.c[2] - z) - p.R < p.k + (this.defMat === M.wet || this.small ? 0.12 * sm : 0.09) + h * 2), e = Math.min(0.004, h * 0.3);
       let gx = 0, gy = 0, gz = 0;
       for (let it = 0; it < 2; it++) {
         const d = this.eval(near, x, y, z); gx = this.eval(near, x + e, y, z) - this.eval(near, x - e, y, z); gy = this.eval(near, x, y + e, z) - this.eval(near, x, y - e, z); gz = this.eval(near, x, y, z + e) - this.eval(near, x, y, z - e);

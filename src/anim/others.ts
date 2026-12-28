@@ -59,6 +59,19 @@ export class CrocAnim extends QuadAnim {
   protected extra(A: Act, _a: Act, _b: Body3, dt: number) { if (A.swim < 0.05) return; this.ph += dt * (1.6 + this.sp * 2.6); const k = A.swim * (0.05 + Math.min(0.2, this.sp * 0.13)); for (let i = 1; this.rig.has('tail' + i); i++) this.rig.fk('tail' + i, i < 4 ? -0.02 : 0, Math.sin(this.ph - i * 0.62) * k * (0.5 + i * 0.13), 0); }
 }
 
+/** Lizards: the long tail lies on the ground in a bow, trails after turns and swings against the steps in a run. */
+export class LizardAnim extends QuadAnim {
+  private k = 0; private yaw: number[] = [];
+  protected extra(A: Act, _a: Act, b: Body3, dt: number, g: GroundFn) {
+    const r = this.rig; let n = 1; while (r.has('tail' + (n + 1))) n++; this.k = damp(this.k, sat(b.speed / 0.4) * (1 - A.dead), 7, dt); const k = this.k, side = app(r.rot('hips'), [1, 0, 0]), sl = Math.hypot(...r.restOf('tail2').map((q, i) => q - r.restOf('tail1')[i])), old = this.yaw.length > 0;
+    for (let i = 1; i < n; i++) {
+      const p = r.point(i === 1 ? 'hips' : 'tail' + (i - 1), r.restOf('tail' + i)), f = i / n, aim = b.yaw + (1 - k) * 0.95 * Math.sin(f * 4.6 - 0.35) * smooth(0, 0.3, f), was = this.yaw[i] ?? aim, y = (this.yaw[i] = old ? was + angDiff(was, aim) * (1 - Math.exp(-(15 - 9 * f) * dt)) : aim), a = y + k * (0.16 + 0.3 * f) * Math.sin(this.phase * 6.28318 - i * 0.62 + 2.6) + Math.PI;
+      const q: V3 = [p[0] + Math.sin(a) * sl, 0, p[2] + Math.cos(a) * sl], up = clamp((g(q[0], q[2]) + r.restOf('tail' + (i + 1))[1] + k * 0.35 * this.L * (1 - f) - p[1]) / sl, -0.75, 0.75), c = Math.sqrt(1 - up * up), d: V3 = [Math.sin(a) * c, up, Math.cos(a) * c]; r.aim('tail' + i, 'tail' + (i + 1), p, d, side);
+    }
+    r.fk('tail' + n, 0, 0, 0);
+  }
+}
+
 /** Birds: every flight feather hangs on its own joint, folded as modelled or fanned out on a beating arm; perching legs, quick head turns. */
 export class BirdAnim {
   private t: number; private A = newAct(); private ph = 0; private last: V3 | null = null; private vy = 0; private bank = 0; private yaw0 = 0; private gaze: [number, number] = [0, 0]; private want: [number, number] = [0, 0]; private next = 0; private blink = 1; private nb = 2; slide = 0; private pitch: number; private f: number; mouth: V3; private glide = 0;

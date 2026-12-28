@@ -69,7 +69,7 @@ export interface Body3 { x: number; y: number; z: number; yaw: number; speed: nu
 export type GroundFn = (x: number, z: number) => number;
 
 export interface Leg { names: [string, string, string, string]; scap: string | null; front: boolean; s: number; off: V3; hip: V3; l1: number; l2: number; foot: V3; from: V3; plant: V3; swing: number; stance: boolean; step: number; tilt: number; ts: number; phase: number; bend: { b: V3 | null } }
-export interface GaitCfg { /** Standing: how far one front and one hind foot stand before the other, in leg lengths. */ stagger?: [number, number]; /** Swimming: how far down the feet paddle, in lengths of the upper leg. Long cannon bones need more, or the leg folds up and flips. */ paddle?: number; /** Walking cats carry the head lower than standing ones: extra bend of the neck. */ prowl?: number; /** Standing feet are not side by side: shift along the body of left hind, right hind, left fore, right fore, in leg lengths. */ stand?: [number, number, number, number]; walkOnly?: boolean; bounce?: number; stride?: number; sprawl?: number; spine?: number; kneeOut?: number; tail?: { up: number; sway: number; droop: number; stiff?: number }; plant?: number; knuckle?: boolean; hop?: number; hands?: boolean; /** Share of a lowered head that neck1, neck2 and head turn: a short stiff neck bends at its root. */ dip?: [number, number, number]; /** How far the forequarters sink when the head goes to the ground. */ bow?: number; /** Low bodies: share of the hip height kept while lying, and while dead on the side. */ rest?: [number, number] }
+export interface GaitCfg { /** Standing: how far one front and one hind foot stand before the other, in leg lengths. */ stagger?: [number, number]; /** Swimming: how far down the feet paddle, in lengths of the upper leg. Long cannon bones need more, or the leg folds up and flips. */ paddle?: number; /** Walking cats carry the head lower than standing ones: extra bend of the neck. */ prowl?: number; /** Standing feet are not side by side: shift along the body of left hind, right hind, left fore, right fore, in leg lengths. */ stand?: [number, number, number, number]; walkOnly?: boolean; bounce?: number; stride?: number; sprawl?: number; spine?: number; kneeOut?: number; tail?: { up: number; sway: number; droop: number; stiff?: number }; plant?: number; knuckle?: boolean; hop?: number; hands?: boolean; /** Share of a lowered head that neck1, neck2 and head turn: a short stiff neck bends at its root. */ dip?: [number, number, number]; /** How far the forequarters sink when the head goes to the ground. */ bow?: number; /** Low bodies: share of the hip height kept while lying, and while dead on the side. */ rest?: [number, number]; /** Always the trot, at any speed. */ trot?: boolean; /** Very small legs: shortest time of a stride in seconds and longest stride in metres. */ quick?: [number, number]; /** Side bend of the trunk in time with the steps, in radians. */ wave?: number; /** Bodies that rest with the chest propped up: how far the trunk levels out while walking or lying flat, in radians. A little rear = push-up. */ level?: number }
 
 export const damp = (a: number, b: number, k: number, dt: number) => lerp(a, b, 1 - Math.exp(-k * dt));
 
@@ -98,15 +98,15 @@ export class QuadAnim {
     const v = Math.max(0, this.v), sn = Math.sin(b.yaw), cs = Math.cos(b.yaw), fwd: V3 = [sn, 0, cs], right: V3 = [cs, 0, -sn];
     const rest = Math.max(A.lie, A.dead), w2 = (o: V3): V3 => [b.x + right[0] * o[0] + fwd[0] * o[2], 0, b.z + right[2] * o[0] + fwd[2] * o[2]];
     // ---- gait from dimensionless speed (Alexander & Jayes 1983) ----
-    const Fr = (v * v) / (9.81 * L), run = c.walkOnly ? 0 : smooth(0.35, 0.6, Fr), gal = c.walkOnly ? 0 : smooth(2, 3.2, Fr), hop = c.hop ?? 0;
+    const Fr = (v * v) / (9.81 * L), run = c.walkOnly ? 0 : c.trot ? 1 : smooth(0.35, 0.6, Fr), gal = c.walkOnly || c.trot ? 0 : smooth(2, 3.2, Fr), hop = c.hop ?? 0;
     const tgt: [number, number, number] = [1 - run, run * (1 - gal), gal]; for (let i = 0; i < 3; i++) this.g[i] = damp(this.g[i], tgt[i], 4, dt);
-    const strideL = Math.max(0.35 * L, 2.35 * L * Math.pow(Math.max(Fr, 0.004), 0.34) * (c.stride ?? 1)), T = v > 0.02 ? clamp(strideL / v, 0.22, 3.2) : 3, duty = clamp(0.54 * Math.pow(Math.max(Fr, 0.02), -0.14), 0.3, 0.76), moving = v > 0.06 && rest < 0.3 && A.sit < 0.5 && !air;
+    const strideL = Math.min(c.quick?.[1] ?? 99, Math.max(0.35 * L, 2.35 * L * Math.pow(Math.max(Fr, 0.004), 0.34) * (c.stride ?? 1))), T = v > 0.02 ? clamp(strideL / v, c.quick?.[0] ?? 0.22, 3.2) : 3, duty = clamp(0.54 * Math.pow(Math.max(Fr, 0.02), -0.14), 0.3, 0.76), moving = v > 0.06 && rest < 0.3 && A.sit < 0.5 && !air;
     if (moving) this.phase = (this.phase + dt / T) % 1;
     const off = (l: Leg) => { const i = (l.front ? 2 : 0) + (l.s > 0 ? 1 : 0), W = [0, 0.5, 0.25, 0.75][i], Tr = [0, 0.5, 0.5, 1][i], Ga = [0, 0.11 + 0, 0.52, 0.64][i]; return W * this.g[0] + Tr * this.g[1] + lerp(Ga, [0, 0.03, 0.5, 0.53][i], hop) * this.g[2]; };
     // ---- ground under the body ----
     const gh = (p: V3) => ground(p[0], p[2]); let gy = 0, gf = 0, gb = 0, gl = 0, gr = 0;
     for (const l of this.legs) { const h = gh(w2(l.off)); gy += h / 4; if (l.front) gf += h / 2; else gb += h / 2; if (l.s > 0) gr += h / 2; else gl += h / 2; }
-    const zl = Math.max(0.1, this.legs[2].off[2] - this.legs[0].off[2]), wd = Math.max(0.1, this.legs[1].off[0] - this.legs[0].off[0]);
+    const least = c.quick ? 0.02 : 0.1, zl = Math.max(least, this.legs[2].off[2] - this.legs[0].off[2]), wd = Math.max(least, this.legs[1].off[0] - this.legs[0].off[0]);
     const pT = clamp(-Math.atan2(gf - gb, zl), -0.75, 0.75) * (air ? 0 : 1), rT = clamp(Math.atan2(gr - gl, wd), -0.4, 0.4) * 0.45;
     const free = air || A.swim > 0.5 || A.hang > 0.3, yT = free ? b.y : gy;
     if (!this.init) { this.pitch = pT; this.rollG = rT; this.y = yT; }
@@ -114,14 +114,14 @@ export class QuadAnim {
     // ---- body height and posture ----
     const hipsR = rig.restOf('hips'), chR = rig.restOf('chest'), th2 = this.phase * 6.28318, k2 = smooth(0, 0.4, v), bo = c.bounce ?? 1;
     const half = rig.restOf('scap' + 'R')[1] * 0.27, low = hipsR[1] * (c.rest?.[0] ?? 0.36);
-    const drop = Math.max(A.lie * (hipsR[1] - low), A.crouch * hipsR[1] * 0.24, A.dead * (hipsR[1] - (c.rest ? hipsR[1] * c.rest[1] : half * 0.95)));
+    const push = c.level ? sat(A.rear * 2.6) : 0, drop = Math.max(A.lie * (hipsR[1] - low) * (1 - push * 0.7), A.crouch * hipsR[1] * 0.24, A.dead * (hipsR[1] - (c.rest ? hipsR[1] * c.rest[1] : half * 0.95)));
     const bob = (Math.sin(th2 * 2 + 0.6) * 0.012 * this.g[0] + Math.sin(th2 * 2 + 2.6) * 0.03 * this.g[1] + Math.sin(th2 + 1.2) * 0.05 * this.g[2]) * L * k2 * bo;
-    const gp = Math.sin(th2 + 2.7) * 0.13 * this.g[2] * k2 * (c.spine ?? 1), sp = A.sit * 0.82 - A.rear * 0.95, br = Math.sin(this.t * (1.5 + v * 0.7)) * 0.004 * (1 - A.dead);
-    const pitch = this.pitch * (1 - A.dead) + gp + A.headDown * (c.bow ?? 0) * (1 - Math.max(rest, A.sit)) - A.sit * (c.hands ? 0.95 : 0.8) - A.rear * (c.hands ? 0.9 : 0.55) - A.hang * 1.3, roll = this.rollG + A.dead * 1.5 * (this.t % 2 > -1 ? 1 : 1) + Math.sin(th2) * 0.03 * this.g[0] * k2 * bo - this.yawRate * v * 0.012, yawS = clamp(this.yawRate * 0.22, -0.5, 0.5);
+    const gp = Math.sin(th2 + 2.7) * 0.13 * this.g[2] * k2 * (c.spine ?? 1), sp = A.sit * 0.82 - A.rear * 0.95, br = Math.sin(this.t * (1.5 + v * 0.7)) * (c.quick ? 0.02 * L : 0.004) * (1 - A.dead);
+    const pitch = this.pitch * (1 - A.dead) + gp + (c.level ?? 0) * Math.max(k2, rest) * (1 - push) + A.headDown * (c.bow ?? 0) * (1 - Math.max(rest, A.sit)) - A.sit * (c.hands ? 0.95 : 0.8) - A.rear * (c.hands ? 0.9 : 0.55) - A.hang * 1.3, roll = this.rollG + A.dead * 1.5 * (this.t % 2 > -1 ? 1 : 1) + Math.sin(th2) * 0.03 * this.g[0] * k2 * bo - this.yawRate * v * 0.012, yawS = clamp(this.yawRate * 0.22, -0.5, 0.5);
     this.hipLag = damp(this.hipLag, yawS, 8, dt);
     const hy = this.y + hipsR[1] - drop - A.sit * hipsR[1] * 0.62 + bob + br - A.rear * L * 0.12;
     const cR = Math.cos(b.yaw - this.hipLag), sR = Math.sin(b.yaw - this.hipLag), hz = hipsR[2];
-    const Rb = euler(pitch, b.yaw - this.hipLag, -roll), waist = (Math.sin(th2) * 0.05 * this.g[0]) * k2;
+    const Rb = euler(pitch, b.yaw - this.hipLag, -roll), waist = (Math.sin(th2) * 0.05 * this.g[0] + Math.cos(th2 - 0.4) * (c.wave ?? 0)) * k2;
     // Rotate about the middle of the body so slopes do not lift the hips.
     const mid: V3 = [0, 0, -hz], back = app(euler(pitch * (1 - A.sit) * (1 - A.rear), 0, 0), mid), hips: V3 = [b.x - sR * back[2], hy - back[1] * 1, b.z - cR * back[2]];
     rig.set('hips', mul3(Rb, euler(0, waist, 0)), hips);
