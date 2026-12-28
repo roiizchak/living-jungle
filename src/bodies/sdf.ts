@@ -47,7 +47,8 @@ export class Body {
   furLen = 0.012; voxel = 0.016; fine: { axis: 0 | 1 | 2; from: number; to: number; k: number }[] = [];
   eyes: { bone: number; pos: V3; r: number; dir: V3; iris: RGB; slit: number; lid: number }[] = [];
   /** Skins that touch this one without melting into it: a lower jaw, so that the mouth can really open. They share the skeleton. */ parts: Body[] = [];
-  part(): Body { const p = new Body(); p.joints = this.joints; p.meta = this.meta; p.defMat = this.defMat; p.furLen = this.furLen; p.voxel = this.voxel; p.fine = this.fine; this.parts.push(p); return p; }
+  /** Small body: search margins in proportion to its size, builds much faster. */ snug = false;
+  part(): Body { const p = new Body(); p.snug = this.snug; p.joints = this.joints; p.meta = this.meta; p.defMat = this.defMat; p.furLen = this.furLen; p.voxel = this.voxel; p.fine = this.fine; this.parts.push(p); return p; }
   private join(m: BodyMesh, scale: number): BodyMesh { for (const p of this.parts) { p.fine = this.fine; const q = p.mesh(scale), n = m.data.length / BV, cat = <T extends Float32Array | Uint8Array | Uint32Array>(a: T, b: T): T => { const o = new (a.constructor as any)(a.length + b.length); o.set(a); o.set(b, a.length); return o; }; m = { ...m, data: cat(m.data, q.data), bones: cat(m.bones, q.bones), weights: cat(m.weights, q.weights), index: cat(m.index, q.index.map((i) => i + n)) }; } return m; }
   /** Named measurements for the animation code. */
   meta: Record<string, number> = {};
@@ -71,13 +72,13 @@ export class Body {
   }
   /** Flipper, fluke or web: a closed outline with thin edges that melts into the body. bones = [bone, place along the span]. */
   slab(bones: [string, number][], fr: { o: V3; X: V3; Y: V3 }, outline: [number, number][], edge: number, mid: number, rim: number, o: Opt & { bow?: number } = {}) {
-    const n = outline.length, pts: number[] = [], cr = (a: number, b: number, c: number, d: number, t: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); for (let i = 0; i < n; i++) for (let k = 0; k < 5; k++) { const q = [-1, 0, 1, 2].map((j) => outline[(i + j + n) % n]); pts.push(cr(q[0][0], q[1][0], q[2][0], q[3][0], k / 5), cr(q[0][1], q[1][1], q[2][1], q[3][1], k / 5)); }
+    const n = outline.length, pts: number[] = [], cr = (a: number, b: number, c: number, d: number, t: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const q = [-1, 0, 1, 2].map((j) => outline[(i + j + n) % n]); pts.push(cr(q[0][0], q[1][0], q[2][0], q[3][0], k / 3), cr(q[0][1], q[1][1], q[2][1], q[3][1], k / 3)); }
     const X = norm(fr.X), N = norm(cross(X, fr.Y)), Y = cross(N, X); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < pts.length; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); y0 = Math.min(y0, pts[i + 1]); y1 = Math.max(y1, pts[i + 1]); }
     const c = add(add(fr.o, X, (x0 + x1) / 2), Y, (y0 + y1) / 2), R = Math.hypot(x1 - x0, y1 - y0) / 2 + mid + Math.abs(o.bow ?? 0) * x1 * x1;
     this.prims.push({ type: 3, slab: { o: fr.o, X, Y, N, pts, edge, mid, rim, bow: o.bow ?? 0, bones: bones.map(([b, t]) => [this.id(b), t]) }, bone: this.id(bones[0][0]), a: c, b: c, ra: 0, rb: 0, r: [R, R, R], m: null, k: o.k ?? 0.03, mat: o.mat ?? this.defMat, col: o.col ?? null, fur: o.fur ?? 1, c, R, cut: !!o.cut, flat: 1 });
   }
   private static slabbed(p: Prim, x: number, y: number, z: number): number {
-    const S = p.slab!, dx = x - S.o[0], dy = y - S.o[1], dz = z - S.o[2], u = dx * S.X[0] + dy * S.X[1] + dz * S.X[2], v = dx * S.Y[0] + dy * S.Y[1] + dz * S.Y[2], w = Math.abs(dx * S.N[0] + dy * S.N[1] + dz * S.N[2] - S.bow * u * u), P = S.pts; let d = 1e9, inside = false;
+    const far = Math.hypot(x - p.c[0], y - p.c[1], z - p.c[2]) - p.R; if (far > p.R * 0.4) return far; /* outline only where it matters */ const S = p.slab!, dx = x - S.o[0], dy = y - S.o[1], dz = z - S.o[2], u = dx * S.X[0] + dy * S.X[1] + dz * S.X[2], v = dx * S.Y[0] + dy * S.Y[1] + dz * S.Y[2], w = Math.abs(dx * S.N[0] + dy * S.N[1] + dz * S.N[2] - S.bow * u * u), P = S.pts; let d = 1e9, inside = false;
     for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) { const ax = P[j], ay = P[j + 1], bx = P[i] - ax, by = P[i + 1] - ay, t = clamp(((u - ax) * bx + (v - ay) * by) / (bx * bx + by * by || 1), 0, 1), ex = u - ax - bx * t, ey = v - ay - by * t; d = Math.min(d, ex * ex + ey * ey); if (ay > v !== P[i + 1] > v && u < (bx * (v - ay)) / (by || 1e-12) + ax) inside = !inside; }
     d = inside ? -Math.sqrt(d) : Math.sqrt(d); /* round rim of radius edge, thicker towards the middle */ const a = d + S.edge, e = w - (S.mid - S.edge) * smooth(0, S.rim, -d); return a > 0 ? Math.hypot(a, Math.max(0, e)) - S.edge : Math.max(a, e) - S.edge;
   }
@@ -174,7 +175,7 @@ export class Body {
   /** Adds ready triangles when the mesh is made: far levels ask for fewer (lod = grid coarseness). */ late: ((lod: number) => void) | null = null;
   mesh(scale = 1): BodyMesh {
     this.late?.(scale); this.fine0 = scale <= 1;
-    const lo: V3 = [1e9, 1e9, 1e9], hi: V3 = [-1e9, -1e9, -1e9], P = this.prims, h0 = this.voxel * scale, tiny = this.defMat === M.wet ? 0.1 : 1; /* frogs: margins in proportion */
+    const lo: V3 = [1e9, 1e9, 1e9], hi: V3 = [-1e9, -1e9, -1e9], P = this.prims, h0 = this.voxel * scale, tiny = this.snug ? clamp(this.meta.size ?? 1, 0.1, 1) * 0.6 : this.defMat === M.wet ? 0.1 : 1; /* frogs: margins in proportion */
     for (const p of P) if (!p.cut) for (let i = 0; i < 3; i++) { const e = p.type === 2 ? (i === 0 ? p.r[0] : p.R) : p.type === 3 ? p.R : p.type === 1 ? Math.max(...p.r) : Math.max(p.ra, p.rb) * Math.max(1, i === 0 ? p.flat : 1); lo[i] = Math.min(lo[i], Math.min(p.a[i], p.b[i]) - e); hi[i] = Math.max(hi[i], Math.max(p.a[i], p.b[i]) + e); }
     const ax = [0, 1, 2].map((i) => { const g: number[] = []; for (let q = lo[i] - h0 * 2.5; q < hi[i] + h0 * 3; ) { g.push(q); let h = h0; for (const f of this.fine) if (f.axis === i) h = Math.min(h, h0 * lerp(f.k, 1, sat(Math.max(f.from - q, q - f.to, 0) / (h0 * 8)))); q += h; } return Float64Array.from(g); });
     const [X, Y, Z] = ax, nx = X.length, ny = Y.length, nz = Z.length, F = new Float32Array(nx * ny * nz), BL = 6, act: number[] = [];
@@ -233,7 +234,7 @@ export class Body {
     const n0 = pos.length / 3, NB = this.joints.length, P = this.prims, W = new Float32Array(n0 * NB), nrm = new Float32Array(n0 * 3), col: number[] = [], misc: number[] = [], mat = new Float32Array(n0), pcol: (RGB | null)[] = [], fur = new Float32Array(n0), ao = new Float32Array(n0);
     for (let i = 0; i < n0; i++) {
       let x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
-      const sm = clamp(this.meta.size ?? 1, 0.05, 1), near = P.filter((p) => Math.hypot(p.c[0] - x, p.c[1] - y, p.c[2] - z) - p.R < p.k + (this.defMat === M.wet ? 0.12 * sm : 0.09) + h * 2), e = Math.min(0.004, h * 0.3);
+      const sm = clamp(this.meta.size ?? 1, 0.05, 1), near = P.filter((p) => Math.hypot(p.c[0] - x, p.c[1] - y, p.c[2] - z) - p.R < p.k + (this.snug || this.defMat === M.wet ? 0.12 * sm : 0.09) + h * 2), e = Math.min(0.004, h * 0.3);
       let gx = 0, gy = 0, gz = 0;
       for (let it = 0; it < 2; it++) {
         const d = this.eval(near, x, y, z); gx = this.eval(near, x + e, y, z) - this.eval(near, x - e, y, z); gy = this.eval(near, x, y + e, z) - this.eval(near, x, y - e, z); gz = this.eval(near, x, y, z + e) - this.eval(near, x, y, z - e);
