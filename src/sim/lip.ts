@@ -34,11 +34,11 @@ function make(w: World, f: Waterfall): Lip | null {
   // On the lip: jets of 1 to 7 m with dry ribs between them, most of them held by a boulder.
   for (let s = (0.7 + 3 * r()) * big; s < all; ) {
     const h = (0.3 + 1.1 * r() * r()) * big; if (s + h > all - 0.7) break; ribs.push({ s, r: h });
-    for (let k = 0, n = r() < 0.72 ? (r() < 0.45 ? 2 : 1) : 0; k < n; k++) { const scale = Math.max(0.35, (h / 0.85) * (k ? 0.6 : 1.05)), q = s + (k ? (r() - 0.5) * 2.2 * h : 0), [p, d] = at(q), o = 0.15 + scale * (0.55 + 0.5 * r()), x = p[0] - d[0] * o, z = p[1] - d[1] * o; w.sample(x, z, g); stones.push({ x, z, y: g.water + scale * (0.1 + 0.3 * r()) - scale * 0.85, scale, slab: false, yaw: r() * 6.2832 }); }
+    for (let k = 0, n = r() < 0.72 ? (r() < 0.45 ? 2 : 1) : 0; k < n; k++) { const scale = Math.max(0.35, (h / 0.85) * (k ? 0.6 : 1.05)), q = s + (k ? (r() - 0.5) * 2.2 * h : 0), [p, d] = at(q), o = 0.3 + scale * (0.75 + 0.4 * r()), x = p[0] - d[0] * o, z = p[1] - d[1] * o; w.sample(x, z, g); stones.push({ x, z, y: g.water + scale * (0.25 + 0.3 * r()) - scale * 0.85, scale, slab: false, yaw: r() * 6.2832 }); }
     s += h * 2 + (1.1 + 5 * r() * r()) * big;
   }
   // In the pool: boulders that the water strikes or runs around.
   const reach = 1.3 * Math.sqrt((2 * Math.max(1, f.top - f.bottom)) / 9.81);
-  for (let i = 0, n = Math.round(4 + all * 0.45); i < n; i++) { const [p, d] = at(r() * all), o = reach + (r() - 0.25) * 7 * big, scale = (0.5 + 1.7 * r() * r()) * (0.6 + 0.5 * big), x = p[0] + d[0] * o, z = p[1] + d[1] * o, slab = r() < 0.25, yaw = r() * 6.2832, up = r(); w.sample(x, z, g); if (g.water > f.bottom + 1.5 || g.shore > 0.3 || g.water - g.h > scale * 0.75) continue; stones.push({ x, z, y: g.water + scale * (0.05 + 0.3 * up) - scale * 0.8, scale, slab, yaw }); }
+  for (let i = 0, n = Math.round(4 + all * 0.45); i < n; i++) { const [p, d] = at(r() * all), o = reach + (r() - 0.25) * 7 * big, s0 = (0.5 + 1.7 * r() * r()) * (0.6 + 0.5 * big), x = p[0] + d[0] * o, z = p[1] + d[1] * o, slab = r() < 0.25, yaw = r() * 6.2832, up = r(); w.sample(x, z, g); const deep = g.water - g.h, scale = Math.max(s0, deep / 0.72); if (g.water > f.bottom + 1.5 || g.shore > 0.3 || scale > (up < 0.5 ? s0 : 1.7 + 1.6 * big)) continue; const y = Math.min(g.water + scale * (0.05 + 0.3 * up) - scale * 0.8, g.h - 0.04 * scale); if (y + scale * (slab ? 0.55 : 0.9) > g.water) stones.push({ x, z, y, scale, slab, yaw }); }
   return { P, D, all, ribs, stones };
 }

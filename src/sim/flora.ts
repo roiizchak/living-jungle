@@ -220,6 +220,10 @@ export function treesOf(w: World, ci: number, cj: number): ChunkFlora {
     if (h < 0.5) { if (q > 0.5) continue; const sc = 0.45 + 0.75 * s * s, along = t < 0.45, k = put(KI.log, x, z, sc, 0, 0, along ? out + 1.571 + (t - 0.22) : out + (t - 0.72) * 1.6); if (k >= 0) { const y = wy - KINDS[KI.log].r * sc * (0.55 + 0.6 * e()), L = solids[solids.length - 1]; out2(k, y); L.top += y - L.y; L.y = y; } }
     else if (h > 0.6 && q < 0.55 && w.forest(x, z) > 0.3 && !solidAt(x, z, 0.6)) { w.regions(x, z, W); const kind = t < 0.4 ? KI.raffia : t < 0.7 ? treePick(W, s, ['cacao', 'cola', 'treefern']) : KI.inga, sc = 0.6 + 0.5 * s; if (put(kind, x, z, sc, 0.2) >= 0) crown(x, z, KINDS[kind].crown! * sc, KINDS[kind].h * sc, 0.4); }
   } }
+  // Bare mud along wide rivers holds stones, driftwood and dead branches.
+  { const e = rng(hash(w.seed, ci, cj, 37)); let m = 0, big = false; for (let i = 0; i < 1500 && m < 64 && (big || i < 60); i++) { const x = X0 + e() * CHUNK, z = Z0 + e() * CHUNK, q = e(), s = e(), t = e(); w.sample(x, z, g); if (g.big) big = true; if (!g.big || g.shore < -0.9 || g.shore > 1.1 || g.rock > 0.2 || nearSteep(x, z) < 2.6 || w.patch(x, z, 7, 21) < q * 1.1 - 0.75) continue; m++;
+    if (q < 0.7) { const c = 0.13 + 0.75 * s * s * s; put(t < 0.8 ? KI.rock : KI.slab, x, z, c, 0.35 * c, 0, e() * 6.2832); } else if (q < 0.8) for (let k = 0, a = e() * 3.14; k < 5; k++) put(KI.log, x + (e() - 0.5) * 1.6, z + (e() - 0.5) * 1.6, 0.07 + 0.13 * e(), -0.05 - 0.07 * k, 0, a + (e() - 0.5) * 1.5); // a heap of sticks left by high water
+    else if (q < 0.95) { const c = 0.13 + 0.25 * s, k = put(KI.log, x, z, c, 0, 0, e() * 6.2832); if (k >= 0 && g.shore < 0.2) { const L = solids[solids.length - 1], y = Math.max(g.water - KINDS[KI.log].r * c * (0.4 + t), w.groundHeight(x, z)); out2(k, y); L.top += y - L.y; L.y = y; } } else put(KI.snag, x, z, 0.16 + 0.2 * s, 0.15, 0, e() * 6.2832); } }
   // Stones small enough to pick up.
   layer(12.8, 0.55, 80, (x, z) => {
     if (g.shore < 0.3) return;
@@ -246,7 +250,7 @@ export function undergrowthOf(w: World, ci: number, cj: number): Float32Array {
     const q = r(), q2 = r(), q3 = r(), q4 = r();
     const c = ((v / 8) | 0) * 40 + ((u / 8) | 0) * 5, forest = gx[c + 3];
     let shore = gx[c + 4], rock = 0;
-    if (shore < 18) { w.sample(x, z, g); shore = g.shore; rock = g.rock; if (shore < 0.15) continue; }
+    if (shore < 18) { w.sample(x, z, g); shore = g.shore; rock = g.rock; if (shore < 0.15) continue; if (g.big && shore < 0.75 + 0.6 * w.patch(x, z, 6, 22) && q3 > 0.14) continue; }
     if (steep && steepAt(steep, u, v) < ROCKY) continue; // plants on rock come with the rock
     const p1 = w.patch(x, z, 9, 3), p2 = w.patch(x, z, 14, 4), p3 = w.patch(x, z, 23, 5), p4 = w.patch(x, z, 5, 6);
     const near = smooth(9, 0.5, shore), open = 1 - forest;

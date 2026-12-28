@@ -62,7 +62,7 @@ function fallSheet(w: World, f: Waterfall): Waterfall {
       if (over && !last) for (let n = 0; n < 30 && y > pool + 0.3 && w.groundHeight(x, z) > y - 0.35; n++) { a += 0.15; push += 0.15; x = px + dx * a; z = pz + dz * a; }
       if (!last) { out[j * FALL_C + i] = push; continue; }
       if (!over) { w.sample(x, z, g); y = Math.max(y, g.shore < 0.6 ? Math.min(g.water, y0 + 1) + 0.05 : y); }
-      const o = (j * FALL_C + i) * FALL_V; S[o] = x - f.x; S[o + 1] = y; S[o + 2] = z - f.z; S[o + 3] = s - all / 2; S[o + 4] = tau; S[o + 5] = edge; S[o + 6] = dx; S[o + 7] = dz;
+      const o = (j * FALL_C + i) * FALL_V; S[o] = x - f.x; S[o + 1] = y; S[o + 2] = z - f.z; S[o + 3] = s - all / 2; S[o + 4] = tau; S[o + 5] = edge - Math.max(0, push - 1) * 1.5; S[o + 6] = dx; S[o + 7] = dz;
       if (j === FALL_R - 1) { ix += (x - f.x) / FALL_C; iz += (z - f.z) / FALL_C; }
     }
   } }
@@ -85,10 +85,12 @@ function hugSheet(w: World, f: Waterfall) {
     }
     for (; row < FALL_R; row++) { const k = row * FALL_C + i; off[k] = a; when[k] = when[k - FALL_C] + 0.05; }
   }
-  for (let j = 0; j < FALL_R; j++) for (let i = 0; i < FALL_C; i++) {
-    const r = Math.max(j, FALL_J), k = r * FALL_C + i, o = G + (j * FALL_C + i) * FALL_V, p = (FALL_J * FALL_C + i) * FALL_V, m = Math.max(off[k], (off[k - (i ? 1 : 0)] + off[k + (i < FALL_C - 1 ? 1 : 0)]) / 2), s = S[p + 3] + all / 2;
-    S[o] = S[p] + S[p + 6] * m; S[o + 1] = S[p + 1] - ((S[p + 1] - pool + 0.2) * (r - FALL_J)) / (FALL_R - 1 - FALL_J); S[o + 2] = S[p + 2] + S[p + 7] * m; S[o + 3] = foam[k]; S[o + 4] = j < FALL_J ? -9 : when[k]; S[o + 5] = Math.min(s, all - s); S[o + 6] = S[p + 6]; S[o + 7] = S[p + 7];
+  for (let j = FALL_J; j < FALL_R; j++) for (let i = 0; i < FALL_C; i++) {
+    const r = j, k = r * FALL_C + i, o = G + (j * FALL_C + i) * FALL_V, p = (FALL_J * FALL_C + i) * FALL_V, m = Math.max(off[k], (off[k - (i ? 1 : 0)] + off[k + (i < FALL_C - 1 ? 1 : 0)]) / 2), s = S[p + 3] + all / 2;
+    S[o] = S[p] + S[p + 6] * m; S[o + 1] = S[p + 1] - ((S[p + 1] - pool + 0.2) * (r - FALL_J)) / (FALL_R - 1 - FALL_J); S[o + 2] = S[p + 2] + S[p + 7] * m; S[o + 3] = foam[k]; S[o + 4] = when[k]; S[o + 5] = Math.min(s, all - s) - Math.max(0, m - 1.5 - 0.35 * (S[p + 1] - S[o + 1])) * 1.5 - Math.max(0, Math.abs(off[k] - m) - 0.4) * 3; S[o + 6] = S[p + 6]; S[o + 7] = S[p + 7];
   }
+  // The first rows are the boiling water between the foot of the free sheet and the rock: the pool of the river ends short of the wall.
+  for (let i = 0; i < FALL_C; i++) { const p = ((FALL_R - 1) * FALL_C + i) * FALL_V, q = G + p; for (let j = 0; j < FALL_J; j++) { const o = G + (j * FALL_C + i) * FALL_V, t = j / (FALL_J - 1), dx = S[p + 6], dz = S[p + 7]; S[o] = S[p] + dx * 2.2 + (S[q] - dx * 0.9 - S[p] - dx * 2.2) * t; S[o + 1] = f.iy!; S[o + 2] = S[p + 2] + dz * 2.2 + (S[q + 2] - dz * 0.9 - S[p + 2] - dz * 2.2) * t; S[o + 3] = t; S[o + 4] = -9; S[o + 5] = Math.min(S[p + 3] + all / 2, all / 2 - S[p + 3]); S[o + 6] = dx; S[o + 7] = dz; } }
 }
 /** The falls of a chunk with both sheets. The rock around them is only borrowed: it is handed to the main thread afterwards, and neighbours would fill the memory of the worker. */
 function fallsOf(w: World, ci: number, cj: number, rock: ReturnType<typeof buildRock>) {
