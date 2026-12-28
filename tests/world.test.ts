@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHUNK, World, newGround } from '../src/sim/world';
+import { FALL_C, FALL_J, FALL_R, FALL_V, buildChunk } from '../src/workers/chunk';
 
 describe('world', () => {
   it('gives the same chunk from any approach direction', () => {
@@ -63,6 +64,13 @@ describe('world', () => {
       for (let x = -1800; x <= 1800; x += 20) for (let z = -1800; z <= 1800; z += 20) { const d = Math.hypot(x, z); if (d > 1800) continue; w.sample(w.start.x + x, w.start.z + z, g); if (g.shore > -9.5 || Math.hypot(g.fx, g.fz) < 0.05) continue; const r = w.regionAt(w.start.x + x, w.start.z + z); if (d < best[r]) { expect(g.water - g.h).toBeGreaterThan(2.4); best[r] = d; } }
       for (const d of best) expect(d).toBeLessThan(1800);
     }
+  });
+  it('falling water follows the whole lip down to the pool, and neighbouring chunks agree on it', () => {
+    const w = new World(1), s = w.start, f = w.waterfalls(s.x, s.z, 1500).sort((a, b) => b.top - b.bottom - (a.top - a.bottom))[0], ci = Math.floor(f.x / CHUNK), cj = Math.floor(f.z / CHUNK), a = buildChunk(w, ci, cj), b = buildChunk(new World(1), ci - 1, cj), q = a.falls.find((x) => x.id === f.id)!, S = q.sheet!;
+    expect(q.hw! * 2).toBeGreaterThan(f.width);
+    for (let i = 0; i < FALL_C; i++) { for (let j = FALL_J + 1; j < FALL_R; j++) expect(S[(j * FALL_C + i) * FALL_V + 1]).toBeLessThan(S[((j - 1) * FALL_C + i) * FALL_V + 1]); expect(S[((FALL_R - 1) * FALL_C + i) * FALL_V + 1]).toBeLessThan(f.bottom + 1.5); }
+    for (let j = 0; j <= CHUNK; j++) for (const k of [0, 1]) expect(b.flow[(j * 65 + 64) * 2 + k]).toBe(a.flow[j * 65 * 2 + k]);
+    let lip = 0, foam = 0; for (let k = 1; k < a.flow.length; k += 2) { lip = Math.max(lip, a.flow[k] & 255); foam = Math.max(foam, (a.flow[k] >> 8) & 255); } expect(lip).toBeGreaterThan(200); expect(foam).toBeGreaterThan(150);
   });
   it('groundHeight equals the drawn lattice', () => {
     const w = new World(3);
