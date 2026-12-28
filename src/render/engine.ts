@@ -46,7 +46,7 @@ export class Engine {
   async load(progress: (f: number, what: string) => void) {
     let n = 0; const jobs: Promise<any>[] = [], total = 16 + 9 + KINDS.length * VARIANTS * 4;
     const go = <T,>(t: string, a: any, p: number) => { const q = this.pool.run<T>(t, a, p).then((r) => { progress((0.45 * ++n) / total, 'Growing leaves and bark'); return r; }); jobs.push(q); return q; };
-    const leaves = Array.from({ length: 16 }, (_, i) => go<Painted>('leaf', i, 1)), mats = Array.from({ length: 9 }, (_, i) => go<Painted>('mat', i, 0)), plants: Promise<PlantOut>[] = [];
+    const leaves = Array.from({ length: 16 }, (_, i) => go<Painted>('leaf', i, 1)), mats = Array.from({ length: 10 }, (_, i) => go<Painted>('mat', i, 0)), plants: Promise<PlantOut>[] = [];
     for (let k = 0; k < KINDS.length; k++) for (let v = 0; v < VARIANTS; v++) for (let l = 0; l < 4; l++) plants.push(go<PlantOut>('plant', [k, v, l], 2));
     const [L, M, P] = await Promise.all([Promise.all(leaves), Promise.all(mats), Promise.all(plants)]);
     this.renderer.setPixelRatio(1); this.renderer.setSize(this.W, this.H, false);

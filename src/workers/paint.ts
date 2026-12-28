@@ -26,7 +26,7 @@ class Canvas {
     const ex = [0, len].flatMap((s) => [-m, m].map((t) => [x + ca * s - sa * t, y + sa * s + ca * t]));
     const x0 = Math.floor(Math.min(...ex.map((e) => e[0]))), x1 = Math.ceil(Math.max(...ex.map((e) => e[0])));
     const y0 = Math.floor(Math.min(...ex.map((e) => e[1]))), y1 = Math.ceil(Math.max(...ex.map((e) => e[1])));
-    const veins = o.veins ?? 9, fold = o.fold ?? 0.35, rib = o.rib ?? 0.05, dark = o.dark ?? 1, c2 = o.col2 ?? o.col, seed = r() * 100;
+    const mo = mottle(), veins = o.veins ?? 9, fold = o.fold ?? 0.35, rib = o.rib ?? 0.05, dark = o.dark ?? 1, c2 = o.col2 ?? o.col, seed = r() * 100;
     const yel = r() < 0.12 ? r() * 0.5 : 0, bite = o.holes && r() < o.holes ? [0.3 + 0.5 * r(), r() < 0.5 ? -0.8 : 0.8, 0.12 + 0.12 * r()] : null;
     for (let py = y0; py <= y1; py++) for (let px = x0; px <= x1; px++) {
       if (!this.wrap && (px < 1 || py < 1 || px >= TEX - 1 || py >= TEX - 1)) continue;
@@ -39,16 +39,17 @@ class Canvas {
       if (at > 1) continue;
       if (bite && Math.hypot((s - bite[0]) * len, t0 - bite[1] * w) < bite[2] * len) continue;
       const cov = sat((1 - at) * hw + 0.3);
-      const vp = (s * veins - at * 0.9 * (w / len) * veins) % 1, vein = smooth(0.12, 0.0, Math.min(Math.abs(vp), 1 - Math.abs(vp))) * (1 - at * 0.6);
+      const mk = ((py + ((seed * 71) | 0)) & 1023) * TEX + ((px + ((seed * 37) | 0)) & 1023), blot = mo[mk];
+      const vp = (s * veins - at * 0.9 * (w / len) * veins) % 1, vq = Math.min(Math.abs(vp), 1 - Math.abs(vp)), vein = smooth(0.09, 0.0, vq) * (1 - at * 0.6), net = smooth(0.62, 0.78, mo[((py * 3) & 1023) * TEX + ((px * 3 + mk) & 1023)]);
       const mid = smooth(rib, rib * 0.3, at * hw / w);
-      const mott = 0.92 + 0.08 * Math.sin(px * 0.21 + seed) * Math.sin(py * 0.17 + seed * 2);
-      const f = dark * mott * (0.9 + 0.16 * vein + 0.3 * mid) * (0.86 + 0.14 * (1 - at));
+      const mott = 0.86 + 0.26 * blot;
+      const old = smooth(0.74, 0.86, blot + 0.1 * at + yel * 0.3), f = dark * mott * (0.88 + 0.2 * vein + 0.34 * mid + 0.07 * net) * (0.86 + 0.14 * (1 - at)) * (0.96 + 0.07 * Math.sin(vq * 6.28));
       const q = ((py + TEX) % TEX) * TEX + ((px + TEX) % TEX), i = q * 4;
       if (cov < 0.5) { if (this.c[i + 3] < cov * 255) this.c[i + 3] = cov * 255; if (cov < 0.35) continue; }
       const m2 = sat(s * 0.7 + at * 0.4);
       for (let c = 0; c < 3; c++) {
         let v = lerp(o.col[c], c2[c], m2) * f;
-        v = lerp(v, [0.42, 0.36, 0.08][c], yel * sat(at + s - 0.4));
+        v = lerp(v, [0.42, 0.36, 0.08][c], yel * sat(at + s - 0.4)); v = lerp(v, [0.16, 0.1, 0.045][c] * dark, old * 0.55);
         this.c[i + c] = Math.min(255, v * 255);
       }
       this.c[i + 3] = Math.max(this.c[i + 3], cov * 255);
@@ -75,6 +76,9 @@ class Canvas {
   done(): Painted { return { color: this.c, normal: this.n }; }
 }
 
+let MOTTLE: Float32Array | null = null;
+/** Uneven growth of leaf tissue, 0..1. */
+const mottle = () => { if (!MOTTLE) { MOTTLE = tile(77, 10, 5, 0.62); for (let i = 0; i < MOTTLE.length; i++) MOTTLE[i] = sat(0.5 + MOTTLE[i] * 0.9); } return MOTTLE; };
 const vary = (c: RGB, r: Rng, a = 0.18): RGB => { const f = 1 - a + 2 * a * r(), g = 1 - a * 0.5 + a * r(); return [c[0] * f * g, c[1] * f, c[2] * f * (2 - g)]; };
 const GREEN: RGB = [0.105, 0.178, 0.045], DEEP: RGB = [0.052, 0.112, 0.034], LIME: RGB = [0.185, 0.255, 0.065], WOOD: RGB = [0.16, 0.11, 0.065];
 
@@ -215,7 +219,7 @@ function cells(seed: number, p: number, sx = 1): { d: Float32Array; e: Float32Ar
 }
 
 /** Ground and bark: colour with height in alpha; normal xy, roughness, occlusion. */
-export const MAT = { litter: 0, soil: 1, moss: 2, rock: 3, gravel: 4, barkSmooth: 5, barkRough: 6, barkPalm: 7, barkMossy: 8 } as const;
+export const MAT = { litter: 0, soil: 1, moss: 2, rock: 3, gravel: 4, barkSmooth: 5, barkRough: 6, barkPalm: 7, barkMossy: 8, cane: 9 } as const;
 export function paintMat(layer: number): Painted {
   const r = rng(hash(777, layer)), N = TEX * TEX, H = new Float32Array(N), C = new Float32Array(N * 3), R = new Float32Array(N).fill(0.9);
   const big = tile(hash(layer, 1), 4, 5), fine = tile(hash(layer, 2), 32, 5, 0.7);
@@ -272,9 +276,19 @@ export function paintMat(layer: number): Painted {
     for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) { const i = y * TEX + x, ring = 0.06 * Math.sin(y * 0.0491 * 4 + big[i] * 3), l = smooth(0.2, 0.42, li[i]), g = smooth(0.2, 0.5, l2[i]); H[i] = 0.5 + 0.1 * fine[i] + ring + 0.12 * l; const f = 0.88 + 0.15 * fine[i] + ring; set(i, [lerp(lerp(0.215, 0.36, l), 0.15, g * 0.7), lerp(lerp(0.185, 0.355, l), 0.2, g * 0.7), lerp(lerp(0.145, 0.31, l), 0.08, g * 0.7)], f); R[i] = 0.85; }
     bump = 4;
   } else if (layer === MAT.barkRough) {
-    const w = tile(41, 6, 4), c = cells(42, 5, 4);
-    for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) { const i = y * TEX + x, j = y * TEX + ((x + ((w[i] * 34) | 0) + TEX) & 1023), cr = smooth(0, 0.3, c.e[j]); H[i] = cr * 0.8 + 0.2 * fine[i] + 0.1 * big[i]; const f = (0.35 + 0.65 * cr) * (0.85 + 0.25 * fine[i] + 0.2 * (c.id[j] - 0.5)); set(i, [0.215, 0.15, 0.105], f); }
-    bump = 10;
+    // Fissured bark: long ridges that split and join, broken by short cross cracks; grey where the sun and lichens work.
+    const a = tile(41, 4, 5, 0.55), b = tile(42, 4, 5, 0.55), li = tile(43, 5, 5, 0.6);
+    for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) {
+      const i = y * TEX + x, u = (x / TEX) * 13 + a[i] * 0.85 + 0.16 * Math.sin((y / TEX) * 6.28318 * 3 + b[i] * 5), id = Math.floor(u), f0 = u - id, k = ((id % 13) + 13) % 13, h0 = hash(43, k) / 4294967296, v = (y / TEX) * (4 + Math.floor(h0 * 4)) + h0 * 7 + b[i] * 0.55, w0 = v - Math.floor(v), piece = hash(k, ((Math.floor(v) % 9) + 9) % 9, 5) / 4294967296;
+      const side = Math.min(f0, 1 - f0) * 2, ridge = smooth(0.0, 0.62, side + 0.16 * fine[i]), cross = smooth(0.0, 0.1, Math.min(w0, 1 - w0) + 0.03 * fine[i]), top = ridge * (0.75 + 0.25 * cross), l = smooth(0.18, 0.42, li[i]) * top; H[i] = top * (0.7 + 0.25 * piece) + 0.17 * fine[i] + 0.1 * big[i];
+      const f = (0.4 + 0.6 * top) * (0.85 + 0.22 * fine[i] + 0.26 * (piece - 0.5) + 0.12 * big[i]); set(i, [lerp(0.165, 0.235, l), lerp(0.125, 0.225, l), lerp(0.092, 0.185, l)], f); R[i] = 0.92;
+    }
+    bump = 8;
+  } else if (layer === MAT.cane) {
+    // One joint of a bamboo stem: smooth green tube, pale bloom under the node, a double ring.
+    const st = tile(45, 24, 4, 0.6);
+    for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) { const i = y * TEX + x, v = y / TEX, e = Math.min(v, 1 - v), ring = smooth(0.016, 0.008, e) + 0.7 * smooth(0.01, 0.0, Math.abs(e - 0.03)), bloom = smooth(0.8, 0.97, v), fib = st[(y >> 4) * TEX + x], brown = smooth(0.25, 0.5, big[i]); H[i] = 0.4 + 0.5 * ring + 0.05 * fib; const f = (0.82 + 0.16 * fib + 0.15 * big[i]) * (1 - 0.4 * smooth(0.012, 0.0, Math.abs(e - 0.018))); set(i, [lerp(lerp(0.135, 0.22, bloom * 0.6), 0.23, brown * 0.6), lerp(lerp(0.185, 0.25, bloom * 0.6), 0.2, brown * 0.6), lerp(lerp(0.05, 0.16, bloom * 0.6), 0.09, brown * 0.6)], f); R[i] = 0.45; }
+    bump = 5;
   } else if (layer === MAT.barkPalm) {
     for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) { const i = y * TEX + x, v = (y / 128 + 0.12 * big[i]) % 1, u = Math.abs(v < 0 ? v + 1 : v), ring = smooth(0, 0.1, u) * smooth(1, 0.82, u); H[i] = ring * 0.6 + u * 0.3 + 0.12 * fine[i]; set(i, [0.23, 0.195, 0.14], (0.45 + 0.55 * ring) * (0.85 + 0.25 * fine[i] + 0.15 * big[i])); }
     bump = 7;

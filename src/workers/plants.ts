@@ -141,7 +141,7 @@ function build(kind: number, variant: number, lod: number): PlantLod {
       for (let i = 0; i < n; i++) {
         const a = i * 2.4, d = 0.13 * Math.sqrt(i) + 0.1, h = H * (0.7 + 0.4 * r()), be = 0.8 + 2.4 * r(), x = Math.cos(a) * d, z = Math.sin(a) * d, pp: V3[] = [], pr: number[] = [], m = [8, 5, 3, 2][lod];
         for (let k = 0; k <= m; k++) { const t = k / m; pp.push([x + Math.cos(a) * be * Math.pow(t, 2.5), h * t * (1 - 0.06 * t * t) - (k ? 0 : 0.3), z + Math.sin(a) * be * Math.pow(t, 2.5)]); pr.push(0.045 * (1 - 0.75 * t) * [1, 1, 1.3, 1.8][lod]); }
-        tube(bark, pp, pr, [6, 4, 3, 3][lod], bl, 0.45);
+        tube(bark, pp, pr, [8, 5, 3, 3][lod], MAT.cane, 0.38);
         const c = [13, 8, 5, 4][lod];
         for (let k = 0; k < c; k++) { const t = lerp(0.35, 1, (k + r()) / c), q = Math.min(m - 0.001, t * m), p = mix3(pp[q | 0], pp[(q | 0) + 1], q % 1), g = r() * 6.28, d2: V3 = nrm([Math.cos(g), 0.35 - r() * 0.5, Math.sin(g)]), s = [0.95, 1.25, 1.7, 2.3][lod]; strip(leaf, p, d2, [0, 1, 0], s, s * 0.9, lod ? 1 : 2, 0.9, K.leaf!, 0.55 + 0.4 * t, 0.6 + 0.4 * t, 1, 0, nrm([d2[0], 0.6, d2[2]]), 0.5); }
       }
