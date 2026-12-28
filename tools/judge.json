@@ -97,7 +97,9 @@
   },
   "cliff": { "far": { "down": 14, "across": 16, "up": 1.7, "to": [ 0, 17, 0.4 ] }, "near": { "down": 12, "across": 10, "up": 1.7, "to": [ 0, 12, 0.3 ] }, "along": { "down": 15, "across": -5, "up": 1.7, "to": [ 0, -12, 0.4 ] }, "edge": { "down": 2.5, "across": 9, "up": 3, "top": 1, "to": [ 0, 17, 0.8 ] }
   },
-  "judge": "You see four pictures of one place, made by a computer, and real photos of the same kind of place. Give one score from 1 to 10 for how real the %s looks. 5 = clearly a game. 8 = at first look it could be a frame from a nature film; you must search for the faults. 10 = you cannot tell it from the photo. Then name the three worst faults, the worst first, in one short line each."
+  "judge": "You see four pictures of one place, made by a computer, and real photos of the same kind of place. Give one score from 1 to 10 for how real the %s looks. 5 = clearly a game. 8 = at first look it could be a frame from a nature film; you must search for the faults. 10 = you cannot tell it from the photo. Then name the three worst faults, the worst first, in one short line each.",
+  "river": { "rule": "Nearest point to the start in each region where the water edge is at least 12 m away (grid of 12 m). From there straight to the right bank until the water edge. Camera 1.7 m above the water, turned 45 degrees between straight across and downstream. \"middle\": the Amazon point itself, 1.2 m above the water, looking downstream.", "amazon": { "reg": 0 }, "congo": { "reg": 1 }, "asia": { "reg": 2 }, "middle": { "reg": 0, "mid": 1 }
+  }
  },
  "photos": {
   "note": "refs/photos/<name>/<n>.jpg used in refs/sheets/<name>.jpg",
@@ -160,6 +162,34 @@
   "orang": [ 3, 6, 0, 5
   ],
   "buffalo": [ 4, 5, 6, 0
+  ],
+  "cliff": [ "cliff/3", "cliff/0", "cliff2/2", "cliff/6"
+  ],
+  "river": [ "bigriver/8", "bigriver/7", "bigriver/9", "bigriver/0"
+  ],
+  "piranha": [ 2, 6, 4, 0
+  ],
+  "arapaima": [ 8, 9, 4, 3
+  ],
+  "softshell": [ 1, 3, 4, 7
+  ],
+  "carp": [ 9, 7, 1, 4
+  ],
+  "terrapin": [ 3, 2, 1, 8
+  ],
+  "toucan": [ 0, 4, 8, 9
+  ],
+  "podocnemis": [ 8, 9, 3, 4
+  ],
+  "tigerfish": [ 1, 2, 4, 6
+  ],
+  "okapi": [ 0, 6, 7, 9
+  ],
+  "heron": [ 1, 4, 7, 5
+  ],
+  "otter2": [ 0, 1, 2, 3
+  ],
+  "lizard": [ 0, 1, 2, 3
   ]
  },
  "wrapper": {
