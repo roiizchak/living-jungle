@@ -69,7 +69,7 @@ export interface Body3 { x: number; y: number; z: number; yaw: number; speed: nu
 export type GroundFn = (x: number, z: number) => number;
 
 export interface Leg { names: [string, string, string, string]; scap: string | null; front: boolean; s: number; off: V3; hip: V3; l1: number; l2: number; foot: V3; from: V3; plant: V3; swing: number; stance: boolean; step: number; tilt: number; ts: number; phase: number; bend: { b: V3 | null } }
-export interface GaitCfg { walkOnly?: boolean; bounce?: number; stride?: number; sprawl?: number; spine?: number; kneeOut?: number; tail?: { up: number; sway: number; droop: number; stiff?: number }; plant?: number; knuckle?: boolean; hop?: number; hands?: boolean; /** Share of a lowered head that neck1, neck2 and head turn: a short stiff neck bends at its root. */ dip?: [number, number, number]; /** How far the forequarters sink when the head goes to the ground. */ bow?: number; /** Low bodies: share of the hip height kept while lying, and while dead on the side. */ rest?: [number, number] }
+export interface GaitCfg { /** Standing: how far one front and one hind foot stand before the other, in leg lengths. */ stagger?: [number, number]; /** Swimming: how far down the feet paddle, in lengths of the upper leg. Long cannon bones need more, or the leg folds up and flips. */ paddle?: number; walkOnly?: boolean; bounce?: number; stride?: number; sprawl?: number; spine?: number; kneeOut?: number; tail?: { up: number; sway: number; droop: number; stiff?: number }; plant?: number; knuckle?: boolean; hop?: number; hands?: boolean; /** Share of a lowered head that neck1, neck2 and head turn: a short stiff neck bends at its root. */ dip?: [number, number, number]; /** How far the forequarters sink when the head goes to the ground. */ bow?: number; /** Low bodies: share of the hip height kept while lying, and while dead on the side. */ rest?: [number, number] }
 
 export const damp = (a: number, b: number, k: number, dt: number) => lerp(a, b, 1 - Math.exp(-k * dt));
 
@@ -117,7 +117,7 @@ export class QuadAnim {
     const drop = Math.max(A.lie * (hipsR[1] - low), A.crouch * hipsR[1] * 0.24, A.dead * (hipsR[1] - (c.rest ? hipsR[1] * c.rest[1] : half * 0.95)));
     const bob = (Math.sin(th2 * 2 + 0.6) * 0.012 * this.g[0] + Math.sin(th2 * 2 + 2.6) * 0.03 * this.g[1] + Math.sin(th2 + 1.2) * 0.05 * this.g[2]) * L * k2 * bo;
     const gp = Math.sin(th2 + 2.7) * 0.13 * this.g[2] * k2 * (c.spine ?? 1), sp = A.sit * 0.82 - A.rear * 0.95, br = Math.sin(this.t * (1.5 + v * 0.7)) * 0.004 * (1 - A.dead);
-    const pitch = this.pitch * (1 - A.dead) + A.headDown * (c.bow ?? 0) + gp - A.sit * (c.hands ? 0.95 : 0.8) - A.rear * (c.hands ? 0.9 : 0.55) - A.hang * 1.3, roll = this.rollG + A.dead * 1.5 * (this.t % 2 > -1 ? 1 : 1) + Math.sin(th2) * 0.03 * this.g[0] * k2 * bo - this.yawRate * v * 0.012, yawS = clamp(this.yawRate * 0.22, -0.5, 0.5);
+    const pitch = this.pitch * (1 - A.dead) + gp + A.headDown * (c.bow ?? 0) * (1 - Math.max(rest, A.sit)) - A.sit * (c.hands ? 0.95 : 0.8) - A.rear * (c.hands ? 0.9 : 0.55) - A.hang * 1.3, roll = this.rollG + A.dead * 1.5 * (this.t % 2 > -1 ? 1 : 1) + Math.sin(th2) * 0.03 * this.g[0] * k2 * bo - this.yawRate * v * 0.012, yawS = clamp(this.yawRate * 0.22, -0.5, 0.5);
     this.hipLag = damp(this.hipLag, yawS, 8, dt);
     const hy = this.y + hipsR[1] - drop - A.sit * hipsR[1] * 0.62 + bob + br - A.rear * L * 0.12;
     const cR = Math.cos(b.yaw - this.hipLag), sR = Math.sin(b.yaw - this.hipLag), hz = hipsR[2];
@@ -133,7 +133,7 @@ export class QuadAnim {
     for (const l of this.legs) {
       const S: V3 = rig.rot(l.front ? 'chest' : 'hips') as any, base = l.front ? 'chest' : 'hips', p = (this.phase + 1 - off(l) + 1) % 1; l.phase = p;
       const loose = Math.max(rest, A.sit, free ? 1 : 0, A.rear);
-      const neutral: V3 = l.front ? [l.off[0], 0, l.off[2] + A.lie * L * 0.3 + A.sit * -L * 0.1] : [l.off[0] * (1 + A.lie * 0.75 + A.sit * 0.5), 0, l.off[2] + A.lie * L * 0.42 + A.sit * L * 0.32];
+      const neutral: V3 = l.front ? [l.off[0], 0, l.off[2] + A.lie * L * 0.3 + A.sit * -L * 0.1] : [l.off[0] * (1 + A.lie * 0.75 + A.sit * 0.5), 0, l.off[2] + A.lie * L * 0.42 + A.sit * L * 0.32]; if (c.stagger) neutral[2] += l.s * c.stagger[l.front ? 0 : 1] * L * (1 - k2) * (1 - loose);
       const n = w2(neutral); n[1] = gh(n); const D = v * duty * T;
       if (!this.init) { l.foot = [...n]; l.plant = [...n]; l.from = [...n]; l.stance = true; }
       let lift = 0; const before = l.foot;
@@ -141,7 +141,7 @@ export class QuadAnim {
         // Feet belong to the body while lying, sitting, swimming or in the air.
         let q: V3 = n;
         if (free || A.dead > 0.35 || (A.rear > 0.35 && l.front)) {
-          const pad = (this.t * (1.1 + v * 0.8) + off(l)) % 1, sw = Math.sin(pad * 6.28318), h0 = rig.point(base, rig.restOf(l.names[0])), reach = (l.l1 + l.l2) * (A.dead > 0.3 ? 0.94 : 0.8), mo = free ? 1 : 0;
+          const pad = (this.t * (1.1 + v * 0.8) + off(l)) % 1, sw = Math.sin(pad * 6.28318), h0 = rig.point(base, rig.restOf(l.names[0])), reach = (l.l1 + l.l2) * (A.dead > 0.3 ? 0.94 : c.paddle ?? 0.8), mo = free ? 1 : 0;
           const d = app(S, [l.s * (0.1 + sprawl * 0.8), -1, A.dead > 0.3 ? (l.front ? 0.24 : -0.16) + (l.s > 0 ? 0.13 : -0.1) : sw * 0.55 * mo + (A.rear > 0.35 ? 0.42 : air ? (l.front ? 0.5 : -0.45) : 0.1)]), k = 1 / len(d); q = [h0[0] + d[0] * k * reach, h0[1] + d[1] * k * reach + (free ? Math.max(0, Math.cos(pad * 6.28318)) * L * 0.12 : 0), h0[2] + d[2] * k * reach]; if (!free) q[1] = Math.max(q[1], gh(q) + 0.015 * L);
         }
         q = this.limb(l, q, A, act);
@@ -180,6 +180,8 @@ export class QuadAnim {
     if (rig.has('trunk1')) neck(down * 0.45); /* the trunk goes to the ground, not the mouth */ else if (down > 0.02) { let lo = 0, hi = c.dip ? 1.55 : 2.6; for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2; neck(m); const q = rig.point('head', this.mouth); if (q[1] > ground(q[0], q[2]) + 0.02 * L) lo = m; else hi = m; } this.neckDown = damp(this.neckDown, (lo + hi) / 2, 9, dt); neck(this.neckDown * down); } else { this.neckDown = 0; neck(0); }
     const chew = act.eat > 0.3 && !rig.has('trunk1') ? Math.max(0, Math.sin(this.t * 9)) * 0.14 : 0;
     if (rig.has('jaw')) rig.fk('jaw', A.jaw * 0.75 + chew + A.dead * 0.12 + A.call * 0.3);
+    // The tapir's nose feels about, more while it eats or sniffs at the ground.
+    if (rig.has('nose1')) { const w = Math.sin(this.t * 1.7) * Math.sin(this.t * 0.61), e = 0.5 + A.eat + 0.6 * A.headDown; rig.fk('nose1', w * 0.14 * e - A.eat * 0.12, Math.sin(this.t * 1.1) * 0.09 * e); rig.fk('nose2', w * 0.24 * e - A.eat * 0.2, Math.sin(this.t * 1.1 - 0.7) * 0.14 * e); }
     // ---- eyes, lids, ears, tail ----
     this.nextBlink -= dt; if (this.nextBlink < 0) { this.nextBlink = 1.5 + ((this.t * 7.31) % 1) * 5; this.blink = 0; } this.blink = Math.min(1, this.blink + dt * 5.5); this.nextEar -= dt; if (this.nextEar < 0) { this.nextEar = 0.7 + ((this.t * 3.17) % 1) * 4; this.ears = ((this.t * 11.3) % 1) - 0.5; }
     const shut = Math.max(1 - Math.abs(this.blink * 2 - 1), A.sleep, A.dead * 0.55), er = Math.sin(clamp(this.nextEar * 5, 0, 3.14)) * this.ears;

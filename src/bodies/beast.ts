@@ -10,7 +10,7 @@ export interface Beast {
   /** Radii: shoulder blade, upper arm, elbow, forearm, wrist, cannon. */ fore: number[]; /** thigh, knee, calf, hock, cannon */ hind: number[];
   stance: number; hstance: number; /** Heights of elbow, wrist, front toe joint; knee, hock, hind toe joint. */ fy: [number, number, number]; hy: [number, number, number];
   /** z offsets from zf / zr of shoulder point, elbow, wrist, toe; knee, hock, toe. */ fz: [number, number, number, number]; hz: [number, number, number];
-  tail: { n: number; y: number; z: number; len: number; r0: number; r1: number; dir: V3 }; k?: number;
+  tail: { n: number; y: number; z: number; len: number; r0: number; r1: number; dir: V3 }; k?: number; /** Below 1: less swelling where the parts of a leg meet. */ legK?: number;
 }
 export function beast(b: Body, q: Beast) {
   const S = q.sh, k = (q.k ?? 0.075) * S, Y = (v: number) => v * S; b.meta.size = S / 0.7; b.meta.sh = S;
@@ -20,7 +20,7 @@ export function beast(b: Body, q: Beast) {
   let tp: V3 = [0, Y(q.tail.y), Y(q.tail.z)], prev = 'hips'; const td = norm(q.tail.dir);
   for (let i = 1; i <= q.tail.n; i++) { b.j('tail' + i, prev, tp); prev = 'tail' + i; const nx = add(tp, td, Y(q.tail.len) / q.tail.n), r = (j: number) => Y(lerp(q.tail.r0, q.tail.r1, j / q.tail.n)); b.cone(prev, tp, nx, r(i - 1), r(i), { k: i === 1 ? k * 0.8 : 0.012 * S }); tp = nx; }
   b.both((s, N) => {
-    const x = Y(q.stance) * s, [fs, fu, fe, ff, fw, fc] = q.fore.map(Y), z = (v: number) => zc + Y(v), sc: V3 = [x * 0.6, Y(0.95), z(-0.1)], hu: V3 = [x * 0.98, Y(0.62), z(q.fz[0])], el: V3 = [x, Y(q.fy[0]), z(q.fz[1])], wr: V3 = [x, Y(q.fy[1]), z(q.fz[2])], to: V3 = [x, Y(q.fy[2]), z(q.fz[3])], o = (kk: number) => ({ k: k * kk });
+    const x = Y(q.stance) * s, [fs, fu, fe, ff, fw, fc] = q.fore.map(Y), z = (v: number) => zc + Y(v), sc: V3 = [x * 0.6, Y(0.95), z(-0.1)], hu: V3 = [x * 0.98, Y(0.62), z(q.fz[0])], el: V3 = [x, Y(q.fy[0]), z(q.fz[1])], wr: V3 = [x, Y(q.fy[1]), z(q.fz[2])], to: V3 = [x, Y(q.fy[2]), z(q.fz[3])], o = (kk: number) => ({ k: k * kk * (kk < 0.4 ? q.legK ?? 1 : 1) });
     b.j('scap' + N, 'chest', sc); b.j('hum' + N, 'scap' + N, hu); b.j('rad' + N, 'hum' + N, el); b.j('car' + N, 'rad' + N, wr); b.j('toe' + N, 'car' + N, to);
     // shoulder blade, point of the shoulder, triceps, forearm muscles, wrist
     b.ell('scap' + N, add(mixV(sc, hu, 0.52), [s * fs * 0.1, 0, -fs * 0.2]), [fs * 0.62, Y(0.19), fs * 1.35], [0.42, 0, s * 0.1], o(1)); b.ell('hum' + N, add(hu, [0, 0, 0]), [fu * 0.8, fu * 1.15, fu * 1.0], [0, 0, 0], o(0.9)); b.ell('hum' + N, add(mixV(hu, el, 0.45), [0, Y(0.02), -fu * 0.62]), [fu * 0.82, Y(0.14), fu * 1.12], [-0.4, 0, 0], o(0.9)); b.cone('hum' + N, hu, el, fu * 0.85, fe, o(0.7));
