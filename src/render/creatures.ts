@@ -1,10 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { BV, RW, type BodyMesh } from '../bodies/sdf';
 import { U, canopyAt, ign, motion, mrt, shade, skyColor, sunShadow, sunShadowV } from './core';
-import { Discard, If, atan, attribute, cos, cross, dot, dFdx, dFdy, float, floor, fract, fwidth, instanceIndex, int, max, min, mix, mod, normalize, pow, reflect, refract, saturate, screenCoordinate, select, sin, smoothstep, sqrt, storage, tex3, unpackHalf2x16, unpackSnorm4x8, unpackUnorm4x8, varying, vec2, vec3, vec4, vertexIndex, Fn, sign, abs } from './tsl';
+import { Discard, If, Loop, atan, attribute, cos, cross, dot, dFdx, dFdy, float, floor, fract, fwidth, instanceIndex, int, uint, max, min, mix, mod, normalize, pow, reflect, refract, saturate, screenCoordinate, select, sin, smoothstep, sqrt, storage, tex3, unpackHalf2x16, unpackSnorm4x8, unpackUnorm4x8, varying, vec2, vec3, vec4, vertexIndex, Fn, sign, abs } from './tsl';
 import { bitcast } from './tsl';
 
-const MAXA = 220, MAXBONES = 220 * 46, MAXL = 4096, MAXD = 1200, MAXROOT = 4_200_000, STRAND = 130000;
+const MAXA = 220, MAXBONES = 220 * 46, MAXL = 4096, MAXD = 1200, MAXROOT = 4_200_000, STRAND = 130000, MAXINK = 3_000_000;
 export interface Look { pattern: number; dark: number[]; seed: number; scale: number; wet: number; blood: number; furK: number; tint: number; /** Metres that the belly and ribs swell with a breath. */ breath?: number }
 
 /** Hash of a 3D cell, 0..1. */
@@ -137,7 +137,7 @@ const SHARE = [1, 0.3, 0.09];
 const strandKey = (key: string) => key.replace(/\d$/, '');
 /** All animals: one material, bones in a storage buffer, hair and feathers as strips that grow from roots on the skin. */
 export class CreatureGfx {
-  private bones = new THREE.StorageBufferAttribute(new Float32Array(MAXBONES * 24), 4); private anim = new THREE.StorageBufferAttribute(new Float32Array(MAXA * 16), 4); private roots = new THREE.StorageBufferAttribute(new Uint32Array(MAXROOT * RW), 1); private nRoot = 0; private sR = storage(this.roots, 'uint', MAXROOT * RW).toReadOnly();
+  private bones = new THREE.StorageBufferAttribute(new Float32Array(MAXBONES * 24), 4); private anim = new THREE.StorageBufferAttribute(new Float32Array(MAXA * 16), 4); private roots = new THREE.StorageBufferAttribute(new Uint32Array(MAXROOT * RW), 1); private nRoot = 0; private inkBuf = new THREE.StorageBufferAttribute(new Uint32Array(MAXINK), 1); private nInk = 0; private inkAt = new Map<string, number>(); private sI = storage(this.inkBuf, 'uint', MAXINK).toReadOnly(); private sR = storage(this.roots, 'uint', MAXROOT * RW).toReadOnly();
   private strands = new Map<string, { base: number; n: number; slot: number; q: number[][]; o: THREE.Mesh[] }>(); private strip = (() => { const ix = new Uint32Array(STRAND * 18); for (let i = 0; i < STRAND; i++) for (let s = 0; s < 3; s++) { const a = i * 8 + s * 2, k = i * 18 + s * 6; ix.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], k); } return new THREE.BufferAttribute(ix, 1); })();
   private list = new THREE.StorageBufferAttribute(new Uint32Array(MAXL), 1); private args = new THREE.IndirectStorageBufferAttribute(new Uint32Array(MAXD * 5), 5);
   private sB = storage(this.bones, 'vec4', MAXBONES * 6).toReadOnly(); private sA = storage(this.anim, 'vec4', MAXA * 4).toReadOnly(); private sL = storage(this.list, 'uint', MAXL).toReadOnly();
@@ -155,6 +155,7 @@ export class CreatureGfx {
     const bi = new THREE.BufferAttribute(m.bones, 4), bw = new THREE.BufferAttribute(m.weights, 4, true), ix = new THREE.BufferAttribute(m.index, 1), A = this.args.array as Uint32Array;
     const mk = (s: number, count: number, mt: THREE.Material, grp: THREE.Object3D) => { const g0 = g(); at(g0); (g0 as any).setIndirect(this.args, s * 20); A[s * 5] = count; const o = new THREE.Mesh(g0, mt); o.frustumCulled = false; o.matrixAutoUpdate = false; o.visible = false; grp.add(o); return o; };
     const o = [mk(slot, m.index.length, this.mat, this.group), mk(slot + 1, m.index.length, this.smat[0], this.shadow[0]), mk(slot + 2, m.index.length, this.smat[1], this.shadow[1])];
+    if (m.inks.length) { if (this.nInk + m.inks.length > MAXINK) console.warn('no room for ink', key); else { (this.inkBuf.array as Uint32Array).set(m.inks, this.nInk); this.inkBuf.addUpdateRange(this.nInk, m.inks.length); this.inkBuf.needsUpdate = true; this.inkAt.set(strandKey(key), this.nInk); this.nInk += m.inks.length; } }
     if (m.roots.length) this.plant(key, m.roots, !!m.meta.feathers);
     (this as any)['o' + slot] = o; this.meshes.set(key, { slot, m, q: [[], [], []] });
   }
@@ -170,7 +171,7 @@ export class CreatureGfx {
     const B = this.bones.array as Float32Array, a = this.nA++, b = this.nB; this.nB += n; let p = this.prev.get(id);
     if (!p || p.d.length !== bones.length || p.f !== this.frame - 1) { p = { d: bones.slice(), f: 0 }; this.prev.set(id, p); } else if (this.shift[0] || this.shift[1]) for (let i = 0; i < n; i++) { p.d[i * 12 + 3] -= this.shift[0]; p.d[i * 12 + 11] -= this.shift[1]; }
     B.set(bones, b * 24); B.set(p.d, b * 24 + n * 12); p.d.set(bones); p.f = this.frame;
-    const S = share > 0 ? this.strands.get(strandKey(key)) : undefined; (this.anim.array as Float32Array).set([b * 6, L.seed, L.pattern, L.furK, L.dark[0], L.dark[1], L.dark[2], L.scale, L.wet, L.blood, n * 3, L.tint, S?.base ?? 0, share, S?.n ?? 1, L.breath ?? 0], a * 16);
+    const S = share > 0 ? this.strands.get(strandKey(key)) : undefined; (this.anim.array as Float32Array).set([b * 6, /* pattern 12: where its strokes start */ L.pattern === 12 ? this.inkAt.get(strandKey(key)) ?? 0 : L.seed, L.pattern, L.furK, L.dark[0], L.dark[1], L.dark[2], L.scale, L.wet, L.blood, n * 3, L.tint, S?.base ?? 0, share, S?.n ?? 1, L.breath ?? 0], a * 16);
     e.q[0].push(a); if (S) S.q[share > SHARE[1] ? 0 : share > SHARE[2] ? 1 : 2].push(a); if (shadow > 0) e.q[1].push(a); if (shadow > 1) e.q[2].push(a);
   }
   end() {
@@ -210,7 +211,7 @@ export class CreatureGfx {
       wide = max(lw.y.mul(0.5).mul(pow(far, 0.75)), px.mul(0.42)); pos = P0.add(d0.mul(L.mul(t.sub(t.mul(t).mul(0.5))))).add(d1.mul(L.mul(t.mul(t).mul(0.5)))).add(S.mul(side.mul(wide).mul(keep).mul(t.mul(t).mul(0.8).oneMinus())));
     }
     const wp = vec4(pos, 1); m.vertexNode = U.jvp.mul(wp); const q = p0.div(A1.w), pt = pattern(q, nl.xyz, A0.y.mul(31.7), A0.z, ex.x), c0 = cs.xyz.mul(cs.xyz).toVar(), c1 = mix(mix(c0, c0.mul(vec3(0.78, 0.6, 0.48)), pt.y), A1.xyz, pt.x.mul(ex.y));
-    const col = varying(plume ? c0 : c1.mul(fract(seed.mul(57.1)).mul(0.5).add(0.75)).mul(A2.w)).setInterpolation(THREE.InterpolationSamplingType.FLAT, THREE.InterpolationSamplingMode.EITHER), edge = varying(A1.xyz), P = varying(pos), Nv = varying(N), Tv = varying(T), tv = varying(vec4(t, side, seed, A0.z)), sleek = float(1).sub(smoothstep(0.55, 0.95, A0.w)).toVar(), slk = varying(sleek.mul(-0.6).add(1)), root = varying(mix(0.5, mix(0.9, 0.5, smoothstep(0.006, 0.022, lw.x)), sleek)), sh = varying(sunShadowV(P0, N, vis.y).mul(mix(1, smoothstep(-0.06, 0.3, dot(N, U.sunDir)), sleek))), vv = varying(vec4(vis, wet, min(A0.w, 1))), now = varying(U.vp.mul(wp)), was = varying(U.pvp.mul(vec4(was0.add(pos.sub(P0)), 1))), bl = varying(A2.y.mul(smoothstep(0.45, 0.75, vnoise(p0.mul(17).add(4))))), Xv = varying(S), soft = plume ? varying(ex.x) : null;
+    const col = varying(plume ? c0 : c1.mul(fract(seed.mul(57.1)).mul(0.5).add(0.75)).mul(A2.w)).setInterpolation(THREE.InterpolationSamplingType.FLAT, THREE.InterpolationSamplingMode.EITHER), edge = varying(A1.xyz), P = varying(pos), Nv = varying(N), Tv = varying(T), tv = varying(vec4(t, plume ? side : /* short hair is not darker at the root */ mix(float(0.5), float(0.92), smoothstep(0.009, 0.003, lw.x).mul(smoothstep(11.5, 11.6, A0.z))), seed, A0.z)), sleek = float(1).sub(smoothstep(0.55, 0.95, A0.w)).toVar(), slk = varying(sleek.mul(-0.6).add(1)), root = varying(mix(0.5, mix(0.9, 0.5, smoothstep(0.006, 0.022, lw.x)), sleek)), sh = varying(sunShadowV(P0, N, vis.y).mul(mix(1, smoothstep(-0.06, 0.3, dot(N, U.sunDir)), sleek))), vv = varying(vec4(vis, wet, min(A0.w, 1))), now = varying(U.vp.mul(wp)), was = varying(U.pvp.mul(vec4(was0.add(pos.sub(P0)), 1))), bl = varying(A2.y.mul(smoothstep(0.45, 0.75, vnoise(p0.mul(17).add(4))))), Xv = varying(S), soft = plume ? varying(ex.x) : null;
     m.fragmentNode = mrt(() => {
       const n = normalize(Nv).toVar(), Tn = normalize(Tv), alb = mix(col, vec3(0.16, 0.012, 0.008), bl.mul(0.7)).mul(LIGHT).toVar(), tt = tv.x, w = vv.z;
       if (plume) {
@@ -219,10 +220,19 @@ export class CreatureGfx {
         const e = smoothstep(0.2, 0.03, min(rim.sub(as), tt.oneMinus().mul(1.3))).mul(smoothstep(0.3, 0.7, tt)), shaft = smoothstep(0.07, 0.02, as).mul(smoothstep(1, 0.7, tt)); alb.mulAssign(mix(0.86, 1.08, barb).mul(mix(mix(0.45, 0.9, soft), 1, smoothstep(0.1, 0.55, tt))).mul(tv.z.sub(0.47).mul(mix(0.3, 0.14, soft)).add(1))); alb.assign(mix(alb, select(tv.w.greaterThan(10.5), edge, alb.mul(0.72)), e.mul(soft.oneMinus().mul(0.75)))); alb.assign(mix(alb, alb.mul(1.35).add(0.01), shaft.mul(soft.mul(-0.5).add(0.6))));
         n.assign(normalize(n.add(normalize(Xv).mul(s.mul(mix(0.55, 0.25, soft)))).add(Tn.mul(barb.sub(0.5).mul(0.22))))); const c = hairLight(alb.mul(mix(1, 0.6, w)), n, normalize(Xv), P, vec2(vv.x, vv.y), sh, smoothstep(-0.2, 0.55, tt).mul(0.5).add(0.5), mix(0.3, 0.1, soft), w); return [c, vec4(motion(now, was), 0, 0), vec4(n.mul(0.5).add(0.5), 1)];
       }
-      const c = hairLight(alb.mul(mix(root, 1.12, tt)).mul(mix(1, 0.5, w)), n, Tn, P, vec2(vv.x, vv.y), sh, mix(root, 1, tt), vv.w, w); return [c, vec4(motion(now, was), 0, 0), vec4(n.mul(0.5).add(0.5), 1)];
+      const c = hairLight(alb.mul(mix(max(root, tv.y), 1.12, tt)).mul(mix(1, 0.5, w)), n, Tn, P, vec2(vv.x, vv.y), sh, mix(root, 1, tt), /* ink is dull */ vv.w.mul(select(tv.w.greaterThan(11.5), smoothstep(0.0, 0.06, alb.y).mul(0.85).add(0.15), 1)), w); return [c, vec4(motion(now, was), 0, 0), vec4(n.mul(0.5).add(0.5), 1)];
     });
     return m;
   }
+  /** Pattern 12: dark (x) and warm (y) ink strokes of the body at rest-pose point p; soft = half width of their edge. See Body.packInks. */
+  private strokes = Fn(([p, base, soft]: any) => {
+    const I = (i: any) => this.sI.element(i), b = base.add(0.5).toUint().toVar(), N = vec3(I(b.add(4)).toFloat(), I(b.add(5)).toFloat(), I(b.add(6)).toFloat()).toVar(), c = floor(p.sub(vec3(bits(I(b)), bits(I(b.add(1))), bits(I(b.add(2))))).mul(bits(I(b.add(3))))).toVar(), d = float(-9).toVar(), m = float(-9).toVar();
+    If(min(c.x, min(c.y, c.z)).greaterThanEqual(0).and(max(c.x.sub(N.x), max(c.y.sub(N.y), c.z.sub(N.z))).lessThan(-0.5)), () => {
+      const e = I(b.add(8).add(c.z.mul(N.y).add(c.y).mul(N.x).add(c.x).add(0.5).toUint())).toVar(), s = b.add(8).add(N.x.mul(N.y).mul(N.z).add(0.5).toUint()).add(e.bitAnd(0xffffff).mul(4)).toVar(), w = p.add(sin(p.yzx.mul(210).add(sin(p.zxy.mul(130)).mul(1.5))).mul(0.0016)).toVar();
+      Loop({ start: uint(0), end: e.shiftRight(24), type: 'uint', condition: '<' }, ({ i }: any) => { const k = s.add(i.mul(4)).toVar(), h = (o: number) => unpackHalf2x16(I(k.add(o))).toVar(), h0 = h(0), h1 = h(1), h2 = h(2), r = h(3), A = vec3(h0.x, h0.y, h1.x), D = vec3(h1.y, h2.x, h2.y).sub(A).toVar(), q = w.sub(A).toVar(), t = saturate(dot(q, D).div(max(dot(D, D), 1e-9))), v = abs(mix(r.x, r.y, t)).sub(q.sub(D.mul(t)).length()).toVar(); d.assign(select(r.x.lessThan(0), d, max(d, v))); m.assign(select(r.x.lessThan(0), max(m, v), m)); });
+    });
+    return vec2(smoothstep(soft.negate(), soft, d), smoothstep(soft.negate(), soft, m));
+  }, { p: 'vec3', base: 'float', soft: 'float', return: 'vec2' } as any);
   private material() {
     const m = new THREE.NodeMaterial(); m.name = 'creature'; m.side = THREE.DoubleSide; const s = this.skin(true); m.vertexNode = U.jvp.mul(vec4(s.pos, 1));
     const P = varying(s.pos), N = varying(s.n), D = varying(s.dir), O = varying(s.p0), On = varying(s.n0), Od = varying(attribute('fdir', 'vec3')), C = varying(attribute('col', 'vec3')), X = varying(s.misc), E = varying(s.ext), A0 = varying(s.A0), A1 = varying(s.A1), A2 = varying(s.A2), mFlat = varying(attribute('misc', 'vec3').y).setInterpolation(THREE.InterpolationSamplingType.FLAT, THREE.InterpolationSamplingMode.EITHER), now = varying(U.vp.mul(vec4(s.pos, 1))), was = varying(U.pvp.mul(vec4(s.was, 1))), vis = varying(canopyAt(s.pos.add(vec3(0, 0.3, 0))));
@@ -234,10 +244,9 @@ export class CreatureGfx {
       const bl = A2.y.mul(smoothstep(0.45, 0.75, vnoise(O.mul(17).add(4)))).mul(smoothstep(0.2, 0.6, vnoise(O.mul(5))));
       If(fur, () => {
         // Under the strands, and the whole coat from further away: noise drawn out along the lay of the hair.
-        const pt = pattern(q, On, seed, pat, E.x); alb.assign(mix(mix(alb, alb.mul(vec3(0.78, 0.6, 0.48)), pt.y), A1.xyz, pt.x.mul(E.y)));
-        const lic = (p: any, f: number, st: number) => { let v: any = float(0); for (let i = -3; i <= 3; i++) v = v.add(n3(p.add(Od.mul(i * st)).mul(f)).y); return v.div(7).sub(0.5).mul(2.4).add(0.5); }, fine = lic(O, 19, 0.0016).toVar(), broad = lic(O.add(0.013), 6.5, 0.005).toVar(), fx = lic(O.add(Ox.mul(0.0006)), 19, 0.0016);
+        const pt = pattern(q, On, seed, pat, E.x).toVar(); If(abs(pat.sub(12)).lessThan(0.5), () => { pt.assign(this.strokes(O, A0.y, dist.mul(0.0005).add(0.0009)).mul(vec2(1, 0.6))); }); alb.assign(mix(mix(alb, alb.mul(vec3(0.78, 0.6, 0.48)), pt.y), A1.xyz, pt.x.mul(E.y)));        const lic = (p: any, f: number, st: number) => { let v: any = float(0); for (let i = -3; i <= 3; i++) v = v.add(n3(p.add(Od.mul(i * st)).mul(f)).y); return v.div(7).sub(0.5).mul(2.4).add(0.5); }, fine = lic(O, 19, 0.0016).toVar(), broad = lic(O.add(0.013), 6.5, 0.005).toVar(), fx = lic(O.add(Ox.mul(0.0006)), 19, 0.0016);
         const cl = n3(O.mul(0.45)).x, v = mix(broad.mul(0.55).add(cl.mul(0.45)), fine.mul(0.6).add(broad.mul(0.4)), near); alb.mulAssign(v.mul(0.75).add(0.6)).mulAssign(A2.w); n.assign(normalize(n.add(Sx.mul(fine.sub(fx).mul(near).mul(0.9).add(cl.sub(0.5).mul(0.35)))))); alb.assign(mix(alb, vec3(0.16, 0.012, 0.008), bl.mul(0.75))); alb.mulAssign(mix(1, 0.55, wet));
-        alb.mulAssign(LIGHT); out.assign(hairLight(alb, n, normalize(D.add(Sx.mul(broad.sub(0.5).mul(0.5)))), P, vis, select(A0.w.lessThan(0.75), sunShadow(P.add(n0.mul(0.012)), n0, vis.y).mul(smoothstep(-0.06, 0.3, dot(n0, U.sunDir))), sunShadow(P, n, vis.y)), ao.mul(mix(0.72, 1, saturate(v))), min(A0.w, 1).mul(min(A0.w, 1)).mul(0.8), wet));
+        alb.mulAssign(LIGHT); out.assign(hairLight(alb, n, normalize(D.add(Sx.mul(broad.sub(0.5).mul(0.5)))), P, vis, select(A0.w.lessThan(0.75), sunShadow(P.add(n0.mul(0.012)), n0, vis.y).mul(smoothstep(-0.06, 0.3, dot(n0, U.sunDir))), sunShadow(P, n, vis.y)), ao.mul(mix(0.72, 1, saturate(v))), mix(min(A0.w, 1).mul(min(A0.w, 1)).mul(0.8), float(0.1), pt.x.mul(E.y).mul(smoothstep(11.5, 11.6, pat))), wet));
       }).Else(() => {
         // ---- bare skin: pores, fine wrinkles, uneven colour ----
         // Birds: bare face with rows of soft beads (E.y 2, E.x = how strong), scutes on the feet (3), beak horn with growth lines and scuffs (2).
@@ -307,11 +316,11 @@ const hairLight = Fn(([alb, n, T, p, vis, sh, ao, k, wet]: any) => {
 });
 /** Wet eyeball: the iris lies behind a clear dome, the lid throws a shadow, the surface mirrors sky and trees. slit 0 = round pupil, below 0 = a wider one. */
 const eye = Fn(([p, n, V, ax, iris, slit, X, vis]: any) => {
-  const up = normalize(vec3(0, 1, 0).sub(ax.mul(ax.y))), rt = cross(up, ax), In = refract(V.negate(), n, 0.75), t = max(0, dot(n, ax).sub(0.62)).div(max(0.25, dot(In, ax).negate())), h = n.add(In.mul(t)), u = dot(h, rt), v = dot(h, up), r = sqrt(u.mul(u).add(v.mul(v))).toVar(), th = atan(v, u), R1 = X.z, r1 = r.div(R1).toVar();
+  const up = normalize(vec3(0, 1, 0).sub(ax.mul(ax.y))), rt = cross(up, ax), In = refract(V.negate(), n, 0.75), t = max(0, dot(n, ax).sub(0.62)).div(max(0.25, dot(In, ax).negate())), h = n.add(In.mul(t)), u = dot(h, rt), v = dot(h, up), r = sqrt(u.mul(u).add(v.mul(v))).toVar(), th = atan(v, u), gloss = smoothstep(1.4, 1.6, X.z), R1 = X.z.sub(gloss.mul(2)), r1 = r.div(R1).toVar();
   const fib = n3(vec3(th.mul(0.35), r1.mul(0.035), 0.2)).w.mul(0.6).add(n3(vec3(cos(th).mul(0.5), sin(th).mul(0.5), r1.mul(0.02))).y.mul(0.5)), col = iris.mul(fib.mul(0.9).add(0.42)).mul(mix(1.25, 0.8, smoothstep(0.35, 0.8, r1))).mul(smoothstep(1.02, 0.8, r1).mul(0.88).add(0.12));
   const wideP = slit.lessThan(0), pw = select(wideP, float(0.36).sub(slit.mul(0.35)), mix(0.36, 0.13, slit)), ph = select(wideP, float(0.36).sub(slit.mul(0.35)), mix(0.36, 0.86, slit)), pe = sqrt(u.mul(u).div(pw.mul(pw)).add(v.mul(v).div(ph.mul(ph)))).div(R1), alb = mix(mix(vec3(0.16, 0.115, 0.09).mul(n3(n.mul(0.4)).w.mul(0.5).add(0.6)), col, smoothstep(1.06, 0.97, r1)), vec3(0.002), smoothstep(1.06, 0.94, pe)).toVar();
   const lid = smoothstep(0.75, 0.1, dot(n, up)).mul(0.75).add(0.25).mul(smoothstep(-0.95, -0.35, dot(n, up)).mul(0.5).add(0.5)), sh = sunShadow(p, n, vis.y), L = U.sunDir, nl = saturate(dot(n, L).mul(0.75).add(0.25)), amb = mix(U.ambBot, U.ambTop, n.y.mul(0.5).add(0.5)).mul(vis.x.mul(0.9).add(0.1));
   const c = alb.mul(U.sunCol.mul(sh).mul(nl).add(amb)).mul(lid).toVar(), R = reflect(V.negate(), n), f = pow(saturate(dot(n, V)).oneMinus(), 5).mul(0.7).add(0.035), tree = n3(vec3(R.x, R.z, 0.1).div(max(R.y.add(0.6), 0.2)).mul(0.12)).w, sky = smoothstep(tree.mul(0.55), tree.mul(0.55).add(0.12), R.y);
-  c.addAssign(mix(amb.mul(0.25), skyColor(vec3(R.x, max(R.y, 0.05), R.z)).mul(vis.x.mul(0.8).add(0.2)).mul(1.5), sky).mul(f).mul(lid)); c.addAssign(U.sunCol.mul(pow(saturate(dot(R, L)), 900).mul(2.2)).mul(sh.mul(0.85).add(0.1)));
+  c.addAssign(mix(amb.mul(0.25), skyColor(vec3(R.x, max(R.y, 0.05), R.z)).mul(vis.x.mul(0.8).add(0.2)).mul(1.5), sky).mul(f).mul(lid)); c.mulAssign(mix(1, smoothstep(0.62, -0.1, dot(n, up)).mul(0.65).add(0.42).mul(smoothstep(1, 0.62, r1).mul(0.45).add(0.55)), gloss)); /* the sky as a small window on the wet ball, and a faint wide sheen */ const cl = dot(n, normalize(ax.add(V.mul(0.6)).add(up.mul(0.42)).add(rt.mul(0.3)))); c.addAssign(mix(U.ambTop, U.sunCol.mul(0.25), 0.3).mul(smoothstep(0.991, 0.9945, cl).mul(1.3).add(smoothstep(0.86, 1, cl).mul(0.02))).mul(gloss)); c.addAssign(U.sunCol.mul(pow(saturate(dot(R, L)), 900).mul(2.2)).mul(sh.mul(0.85).add(0.1)));
   return vec4(c, 0.4);
 });
