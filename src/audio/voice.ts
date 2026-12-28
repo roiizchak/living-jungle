@@ -1,15 +1,18 @@
 import { lerp, smooth, type Rng } from '../sim/rng';
 /** The voice model. A source (vocal folds or syrinx: pulses with jitter, shimmer, period doubling and chaos, plus turbulence that follows the pulses) goes through a throat (a spectrum that moves in time, minimum phase, scaled by body size). Mono, 32 kHz. */
 export const SR = 32000;
-/** A constant, or points [share of the note 0..1, value] joined by lines. */
+/** A constant, or points [share of the note 0..1, value] joined by a soft curve that never overshoots. */
 export type Curve = number | [number, number][];
-export const at = (c: Curve, x: number): number => { if (typeof c === 'number') return c; const n = c.length; if (x <= c[0][0]) return c[0][1]; for (let i = 1; i < n; i++) if (x <= c[i][0]) return lerp(c[i - 1][1], c[i][1], (x - c[i - 1][0]) / Math.max(1e-6, c[i][0] - c[i - 1][0])); return c[n - 1][1]; };
+const steep = (c: [number, number][], i: number) => (c[i][1] - c[i - 1][1]) / Math.max(1e-6, c[i][0] - c[i - 1][0]);
+/** Slope at a point: flat at a top or a bottom, between its neighbours otherwise. */
+const slope = (c: [number, number][], i: number) => { if (i === 0) return steep(c, 1); if (i === c.length - 1) return steep(c, i); const a = steep(c, i), b = steep(c, i + 1); return a * b <= 0 ? 0 : (2 * a * b) / (a + b); };
+export const at = (c: Curve, x: number): number => { if (typeof c === 'number') return c; const n = c.length; if (x <= c[0][0]) return c[0][1]; for (let i = 1; i < n; i++) if (x <= c[i][0]) { const h = Math.max(1e-6, c[i][0] - c[i - 1][0]), t = (x - c[i - 1][0]) / h, u = 1 - t; return c[i - 1][1] * u * u * (1 + 2 * t) + c[i][1] * t * t * (3 - 2 * t) + h * t * u * (u * slope(c, i - 1) - t * slope(c, i)); } return c[n - 1][1]; };
 /** Loudness of a throat in dB at a frequency. */
 export type Throat = (hz: number) => number;
 /** From measured third octaves (24 values from 63 Hz up). f0 = pitch of the measured sound when it was a clear tone: then a band holds one harmonic, not a stretch of noise. */
 export const bands = (b: number[], f0 = 0): Throat => (f) => { const x = 3 * Math.log2(Math.max(20, f) / 63), i = Math.max(0, Math.min(22, Math.floor(x))), v = x <= 0 ? b[0] + x * 5 : x >= 23 ? b[23] - (x - 23) * 6 : lerp(b[i], b[i + 1], x - i); return v - 10 * Math.log10(f0 ? Math.max(1, (0.23 * f) / f0) : Math.max(20, f) / 1000); };
-/** From resonances [Hz, width, dB]; slope in dB per octave above 200 Hz. */
-export const tract = (list: [number, number, number][], slope = -6): Throat => (f) => { let p = 1e-5; for (const [c, w, g] of list) { const q = (f - c) / (w * 0.5); p += 10 ** (g / 10) / (1 + q * q); } return 10 * Math.log10(p) + slope * Math.max(-1, Math.log2(Math.max(20, f) / 200)); };
+/** From resonances [Hz, width, dB]; slope in dB per octave above 200 Hz; little comes out far below the lowest one. */
+export const tract = (list: [number, number, number][], slope = -6): Throat => { const low = 0.55 * Math.min(...list.map((q) => q[0])); return (f) => { let p = 1e-5; for (const [c, w, g] of list) { const q = (f - c) / (w * 0.5); p += 10 ** (g / 10) / (1 + q * q); } return 10 * Math.log10(p) + slope * Math.max(-1, Math.log2(Math.max(20, f) / 200)) - 12 * Math.max(0, Math.log2(low / f)); }; };
 /** Sharper resonances on top of a throat: [Hz, width, dB]. */
 export const peaks = (t: Throat, list: [number, number, number][]): Throat => (f) => { let s = t(f); for (const [c, w, g] of list) { const q = (f - c) / (w * 0.5); s += g / (1 + q * q); } return s; };
 /** Resonances of a tube of this length in metres, closed at one end; open 0..1 moves the lowest one up as the mouth opens. */
