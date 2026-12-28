@@ -7,7 +7,7 @@ import { angDiff, clamp, hash, hash01, lerp, rng, sat, smooth, type Rng } from '
  *  Where things live is a pure function of (seed, place); how they move is seeded state. Nothing appears or vanishes in
  *  view: animals only start and end beyond the distance where they are too small to see, in a hole, or inside a crown. */
 export type V3 = [number, number, number];
-const CELL = 16, REACH = 50, DUSK = 17.9, MIDNIGHT = 23.95;
+const CELL = 16, REACH = 50, DUSK = 17.7, MIDNIGHT = 23.95;
 
 // ---- when ----
 /** How active each kind is, 0..1, from the hour and the rain. */
@@ -15,9 +15,9 @@ export const active = {
   dragonfly: (h: number, rain: number) => smooth(6.8, 7.6, h) * smooth(18.2, 17.6, h) * smooth(0.45, 0.25, rain),
   butterfly: (h: number, rain: number) => smooth(6.3, 7, h) * smooth(18.1, 17.5, h) * smooth(0.3, 0.12, rain),
   /** Flocks that leave at dusk, and come back before dawn. */
-  stream: (h: number, rain: number) => (smooth(18, 18.25, h) * smooth(19.6, 19.1, h) + smooth(4.3, 4.6, h) * smooth(5.7, 5.3, h)) * smooth(0.8, 0.4, rain),
+  stream: (h: number, rain: number) => (smooth(17.75, 17.9, h) * smooth(19.6, 19.1, h) + smooth(4.3, 4.6, h) * smooth(5.7, 5.3, h)) * smooth(0.8, 0.4, rain),
   /** Bats that hunt insects over open water: many at dusk, a few until midnight. */
-  hunter: (h: number, rain: number) => Math.max(smooth(DUSK, 18.2, h) * lerp(1, 0.35, smooth(19.4, 20.4, h)) * smooth(MIDNIGHT, MIDNIGHT - 0.3, h), smooth(4.2, 4.6, h) * smooth(5.9, 5.5, h)) * smooth(0.8, 0.4, rain),
+  hunter: (h: number, rain: number) => Math.max(smooth(DUSK, 17.95, h) * lerp(1, 0.35, smooth(19.4, 20.4, h)) * smooth(MIDNIGHT, MIDNIGHT - 0.3, h), smooth(4.2, 4.6, h) * smooth(5.9, 5.5, h)) * smooth(0.8, 0.4, rain),
 };
 
 // ---- surfaces of trunks and logs, as drawn (workers/plants.ts) ----
@@ -54,10 +54,10 @@ export const mound = (r: number, R: number) => (R <= 0 ? 0 : R * 0.24 * smooth(R
 /** The ant trail of a chunk, if it has one: a pure function of the chunk and its solids, so workers can keep the plants off it. */
 export function trailOf(w: World, ci: number, cj: number, solids: Solid[]): Trail | null {
   if (!solids.length) return null; const r = rng(hash(w.seed, ci, cj, 0x5a17)), g = newGround(); if (r() > 0.95) return null;
-  const X0 = ci * CHUNK, Z0 = cj * CHUNK, inside = (x: number, z: number) => x > X0 + 2 && z > Z0 + 2 && x < X0 + CHUNK - 2 && z < Z0 + CHUNK - 2, logs = solids.filter((s) => KINDS[s.kind].form === 'log'), posts = solids.filter((s) => !s.len);
+  const X0 = ci * CHUNK, Z0 = cj * CHUNK, inside = (x: number, z: number) => x > X0 + 2 && z > Z0 + 2 && x < X0 + CHUNK - 2 && z < Z0 + CHUNK - 2, logs = solids.filter((s) => KINDS[s.kind].form === 'log'), all = solids.filter((s) => !s.len); let posts = all;
   const free = (x: number, z: number, m: number) => !posts.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + m), good = (x: number, z: number) => { w.sample(x, z, g); return inside(x, z) && g.shore > 1.2 && g.rock < 0.5 && w.groundNormal(x, z)[1] > 0.76; };
   for (let t = 0; t < 14; t++) {
-    const x0 = X0 + 5 + 54 * r(), z0 = Z0 + 5 + 54 * r(); if (!good(x0, z0) || !free(x0, z0, 0.6) || logs.some((s) => Math.hypot(s.x - x0, s.z - z0) < s.len / 2 + 0.3)) continue;
+    const x0 = X0 + 5 + 54 * r(), z0 = Z0 + 5 + 54 * r(); posts = all.filter((s) => Math.abs(s.x - x0) < 22 && Math.abs(s.z - z0) < 22); if (!good(x0, z0) || !free(x0, z0, 0.6) || logs.some((s) => Math.hypot(s.x - x0, s.z - z0) < s.len / 2 + 0.3)) continue;
     const kind = ([Ant.leafcutter, Ant.driver, Ant.marauder] as const)[w.regionAt(x0, z0)], way: [number, number][] = []; let L = 0, tree: Solid | null = null, ang = 0;
     // Over a log when there is one, then up a trunk or into a second hole.
     const log = logs.find((s) => { const d = Math.hypot(s.x - x0, s.z - z0); return d > s.len / 2 + 0.8 && d < s.len / 2 + 6; }); let ex = x0, ez = z0;
@@ -71,15 +71,15 @@ export function trailOf(w: World, ci: number, cj: number, solids: Solid[]): Trai
       for (const s of posts) { if (s === tree && last) continue; const m = s.r * 1.12 + 0.16, q = Math.hypot(x - s.x, z - s.z); if (q < m) { const b = Math.atan2(z - s.z, x - s.x) + (Math.sin(a - Math.atan2(z - s.z, x - s.x)) > 0 ? 0.05 : -0.05) / m; x = s.x + Math.cos(b) * m; z = s.z + Math.sin(b) * m; } }
       let y = w.groundHeight(x, z) + mound(Math.hypot(x - x0, z - z0), size); const nn = w.groundNormal(x, z), N: V3 = [nn[0], nn[1], nn[2]]; for (const s of logs) { const h = logTop(s, x, z); if (h > y) { y = h; const e = 0.03, hx = logTop(s, x + e, z), hz = logTop(s, x, z + e), gx = hx > -1e6 ? (hx - h) / e : 0, gz = hz > -1e6 ? (hz - h) / e : 0, l = Math.hypot(gx, 1, gz); N[0] = -gx / l; N[1] = 1 / l; N[2] = -gz / l; } }
       if (P.length % 12 === 0 && !good(x, z)) { ok = false; break; } if (P.length && y - yc > 0.02 + st * 3) { const q = P[P.length - 1], m = Math.ceil((y - yc) / 0.05); for (let i = 1; i < m; i++) P.push([lerp(q[0], x, i / m), lerp(yc, y, i / m), lerp(q[2], z, i / m), -Math.cos(a) * 0.95, 0.3, -Math.sin(a) * 0.95]); } else if (P.length && yc - y > 0.02 + st * 3) { const q = P[P.length - 1], m = Math.ceil((yc - y) / 0.05); for (let i = 1; i < m; i++) P.push([lerp(q[0], x, i / m), lerp(yc, y, i / m), lerp(q[2], z, i / m), Math.cos(a) * 0.95, 0.3, Math.sin(a) * 0.95]); }
-      yc = y; L += st; P.push([x, y, z, N[0], N[1], N[2]]); if (P.length > 900) ok = false;
+      yc = y; L += st; P.push([x, y, z, N[0], N[1], N[2]]); if (P.length > 900 || L > 19) { ok = false; break; }
       if (last && tree && Math.hypot(x - tree.x, z - tree.z) < tree.r * 1.4) break;
     } }
-    if (!ok || L < 5 || L > 19) continue; const e = P[P.length - 1];
+    if (!ok || L < 5 || L > (kind === Ant.driver ? 13 : 19)) continue; const e = P[P.length - 1];
     if (tree) { const s = tree, c = Math.cos(s.yaw), q = Math.sin(s.yaw); let a = Math.atan2(e[2] - s.z, e[0] - s.x); const top = Math.min(3.4 + 2.2 * r(), s.h * 0.45), a0 = a, h0 = e[1] - s.y; for (let h = h0; h < h0 + top; h += 0.05) { a = a0 + 0.5 * Math.sin((h - h0) * 1.1) + 0.18 * Math.sin((h - h0) * 3.1); const lx = Math.cos(a) * c - Math.sin(a) * q, lz = Math.cos(a) * q + Math.sin(a) * c, k = trunkSkin(s, h, Math.atan2(lz, lx)); P.push([...k.p, ...k.n]); } }
     else for (const q of P) q[1] += mound(Math.hypot(q[0] - e[0], q[2] - e[2]), size * 0.8);
     // Even spacing.
     const len = [0]; for (let i = 1; i < P.length; i++) len.push(len[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2])); const total = len[len.length - 1]; if (total < 6 || total > 20) continue;
-    const T: Trail = { id: hash(w.seed, ci, cj, 0x5a18), kind, L: total, o: [P[0][0], P[0][1], P[0][2]], p: new Float32Array(NP * 3), n: new Float32Array(NP * 3), s: new Float32Array(NP * 3), up: !!tree, mound: [size, tree ? 0 : size * 0.8], w: [0.05, 0.075, 0.04][kind], ants: 0, at: new Float32Array(0), v: new Float32Array(0), lat: new Float32Array(0), size: new Float32Array(0), load: new Uint8Array(0), go: 100 * r(), was: 0 };
+    const T: Trail = { id: hash(w.seed, ci, cj, 0x5a18), kind, L: total, o: [P[0][0], P[0][1], P[0][2]], p: new Float32Array(NP * 3), n: new Float32Array(NP * 3), s: new Float32Array(NP * 3), up: !!tree, mound: [size, tree ? 0 : size * 0.8], w: [0.05, 0.06, 0.035][kind], ants: 0, at: new Float32Array(0), v: new Float32Array(0), lat: new Float32Array(0), size: new Float32Array(0), load: new Uint8Array(0), go: 100 * r(), was: 0 };
     for (let i = 0, k = 0; i < NP; i++) { const d = (i / (NP - 1)) * total; while (k < P.length - 2 && len[k + 1] < d) k++; const f = sat((d - len[k]) / Math.max(1e-6, len[k + 1] - len[k])), l = Math.hypot(...[3, 4, 5].map((c) => lerp(P[k][c], P[k + 1][c], f))) || 1; for (let c = 0; c < 3; c++) { T.p[i * 3 + c] = lerp(P[k][c], P[k + 1][c], f) - T.o[c]; T.n[i * 3 + c] = lerp(P[k][c + 3], P[k + 1][c + 3], f) / l; } }
     for (let i = 0; i < NP; i++) { const a = Math.max(0, i - 2) * 3, b = Math.min(NP - 1, i + 2) * 3, o = i * 3, f = [0, 1, 2].map((c) => T.p[b + c] - T.p[a + c]), n = T.n, sx = n[o + 1] * f[2] - n[o + 2] * f[1], sy = n[o + 2] * f[0] - n[o] * f[2], sz = n[o] * f[1] - n[o + 1] * f[0], l = Math.hypot(sx, sy, sz) || 1; T.s.set([sx / l, sy / l, sz / l], o); }
     T.was = T.go; crowd(T, r); return T;
@@ -87,7 +87,7 @@ export function trailOf(w: World, ci: number, cj: number, solids: Solid[]): Trai
   return null;
 }
 function crowd(T: Trail, r: Rng) {
-  const n = (T.ants = Math.round(T.L * [42, 105, 60][T.kind])); T.at = new Float32Array(n); T.v = new Float32Array(n); T.lat = new Float32Array(n); T.size = new Float32Array(n); T.load = new Uint8Array(n);
+  const n = (T.ants = Math.round(T.L * [42, 230, 70][T.kind])); T.at = new Float32Array(n); T.v = new Float32Array(n); T.lat = new Float32Array(n); T.size = new Float32Array(n); T.load = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const guard = T.kind === Ant.driver ? r() < 0.05 : false, home = r() < (T.kind === Ant.driver ? 0.3 : 0.5), k = r(); let q = r() + r() - 1; T.at[i] = r();
     // Leafcutters keep loosely to two lanes; driver ants fill the whole road; soldiers stand at its edge.
@@ -96,10 +96,11 @@ function crowd(T: Trail, r: Rng) {
     T.size[i] = (T.kind === Ant.driver ? (guard ? 0.017 : 0.0085 + 0.005 * k * k) : T.kind === Ant.leafcutter ? 0.0105 + 0.006 * k * k : k > 0.94 ? 0.016 : 0.0085 + 0.003 * k);
   }
 }
-/** Keeps the undergrowth (layout as in flora.ts) off a trail and its craters. */
-export function clearTrail(u: Float32Array, stride: number, T: Trail | null, ci: number, cj: number, wide: (kind: number) => number): Float32Array {
-  if (!T) return u; const ox = T.o[0] - ci * CHUNK, oz = T.o[2] - cj * CHUNK; let n = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < NP; i++) { x0 = Math.min(x0, T.p[i * 3]); x1 = Math.max(x1, T.p[i * 3]); z0 = Math.min(z0, T.p[i * 3 + 2]); z1 = Math.max(z1, T.p[i * 3 + 2]); }
-  for (let o = 0; o < u.length; o += stride) { const x = u[o] - ox, z = u[o + 2] - oz, m = wide(u[o + 6]) * u[o + 3] + T.w + 0.04; let hit = false; if (x > x0 - m && x < x1 + m && z > z0 - m && z < z1 + m) { for (let i = 0; i < NP && !hit; i++) hit = Math.hypot(T.p[i * 3] - x, T.p[i * 3 + 2] - z) < m; if (Math.hypot(x, z) < m + T.mound[0] * 0.7) hit = true; } if (!hit) { if (n !== o) u.copyWithin(n, o, o + stride); n += stride; } }
+/** Keeps the undergrowth (layout as in flora.ts) off a trail, its craters and the wet sand where butterflies drink. */
+export function clearTrail(u: Float32Array, stride: number, w: World, solids: Solid[], ci: number, cj: number, wide: (kind: number) => number): Float32Array {
+  const T0 = trailOf(w, ci, cj, solids), sand = new Small(w, { solids() {}, spots() {} }).sand(ci, cj); if (!T0 && !sand.length) return u; const T = T0 ?? ({ o: [1e7, 0, 1e7], p: new Float32Array(NP * 3), w: 0, mound: [0, 0] } as unknown as Trail);
+  const ox = T.o[0] - ci * CHUNK, oz = T.o[2] - cj * CHUNK; let n = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < NP; i++) { x0 = Math.min(x0, T.p[i * 3]); x1 = Math.max(x1, T.p[i * 3]); z0 = Math.min(z0, T.p[i * 3 + 2]); z1 = Math.max(z1, T.p[i * 3 + 2]); }
+  for (let o = 0; o < u.length; o += stride) { const x = u[o] - ox, z = u[o + 2] - oz, k = wide(u[o + 6]) * u[o + 3], m = k + T.w + 0.04; let hit = sand.some((s) => Math.hypot(u[o] + ci * CHUNK - s.x, u[o + 2] + cj * CHUNK - s.z) < k * 1.5 + PUD + 0.1); if (x > x0 - m && x < x1 + m && z > z0 - m && z < z1 + m) { for (let i = 0; i < NP && !hit; i++) hit = Math.hypot(T.p[i * 3] - x, T.p[i * 3 + 2] - z) < m; if (Math.hypot(x, z) < m + T.mound[0] * 0.7) hit = true; } if (!hit) { if (n !== o) u.copyWithin(n, o, o + stride); n += stride; } }
   return u.subarray(0, n);
 }
 
@@ -116,29 +117,32 @@ export interface Flyer {
 }
 interface Puddle { x: number; y: number; z: number; n: number }
 interface Pond { x: number; z: number; y: number; n: number; stems: { x: number; y: number; z: number; h: number; lean: number; seed: number }[]; wide: boolean }
-interface Cell { i: number; j: number; pond: Pond | null; leaf: { x: number; z: number; y: number; sp: number; seed: number }[]; pud: Puddle | null; reg: number }
+interface Cell { i: number; j: number; pond: Pond | null; leaf: { x: number; z: number; y: number; sp: number; seed: number }[]; pud: Puddle | null; /** A cloud of dancing gnats. */ gnats: { x: number; y: number; z: number; seed: number } | null; reg: number }
 /** Butterfly species per region: wing length in metres, beats per second, speed. Colours are in render/small.ts, same order. */
 export const BUTTERFLIES = [
   [0.066, 5, 2.6], [0.041, 8, 1.5], [0.033, 9.5, 2.1], [0.044, 9, 2.4], // Amazon: morpho, postman, sulphur, kite swallowtail
   [0.036, 8, 1.4], [0.05, 8, 2.6], [0.031, 9.5, 2], [0.038, 8, 2], // Congo: acraea, green-banded swallowtail, orange tip, blood-red glider
   [0.082, 4.6, 2.7], [0.041, 10, 2.8], [0.026, 10, 1.6], [0.062, 4.4, 1.2], // Asia: birdwing, bluebottle, grass yellow, paper kite
 ];
+/** Radius of the bare place where butterflies drink. */
+const PUD = 0.42;
 /** The two species per region that gather on wet sand. */
 const PUDDLERS = [[2, 3], [5, 6], [9, 10]];
 
 export interface Beetle { x: number; y: number; z: number; f: V3; u: V3; kind: number; size: number; seed: number; vis: number; /** Metres walked. */ way: number }
-export interface Bat { x: number; y: number; z: number; px: number; py: number; pz: number; f: V3; u: V3; wing: number; was: number; vis: number; size: number; fruit: boolean; seed: number; s: number; on: boolean; k: number }
+export interface Bat { x: number; y: number; z: number; px: number; py: number; pz: number; f: V3; u: V3; wing: number; was: number; vis: number; size: number; fruit: boolean; seed: number; s: number; on: boolean; k: number; vx: number; vy: number; vz: number; ax: number; ay: number; az: number; beat: number; late: number }
 interface Route { id: number; p: Float32Array; L: number; x: number; z: number; fruit: boolean }
 const NR = 72;
 
 export class Small {
   /** Dragonflies, butterflies and hunting bats near the player. */ readonly flyers: Flyer[] = [];
+  /** Clouds of gnats close to the player: x, y, z, seed. */ readonly gnats: { x: number; y: number; z: number; seed: number; k: number }[] = [];
   /** The trails that are drawn; places in this list stay with a trail. */ readonly trails: (Trail | null)[] = [null, null, null];
   readonly beetles: Beetle[] = []; readonly bats: Bat[] = []; readonly stems: Pond['stems'] = [];
   /** Feet that ants walk around: x, y, z, radius. */ readonly foot: [number, number, number, number] = [0, 0, 0, 0];
-  private cells = new Map<number, Cell>(); private live = new Map<number, Flyer[]>(); private paths = new Map<number, Trail | null>(); private routes = new Map<number, Route | null>(); private g = newGround();
+  private cells = new Map<number, Cell>(); private live = new Map<number, Flyer[]>(); private paths = new Map<number, Trail | null>(); private asked = new Set<number>(); private odd = 0; private routes = new Map<number, Route | null>(); private g = newGround();
   private lx = 1e9; private lz = 1e9; private scan = 0; private time = 0; private seats: Solid[] = []; private flock: (Route | null)[] = [null, null]; private hour = 12; private rain = 0; private hunters: Flyer[] = []; private r: Rng;
-  constructor(readonly w: World, private near0: Near & { items?: { spot: number; x: number; y: number; z: number; size: number; type: string }[] }) { this.r = rng(hash(w.seed, 0x5a1)); }
+  constructor(readonly w: World, private near0: Near & { /** Finds a trail elsewhere: it takes some milliseconds, too long for one frame. */ findTrail?: (ci: number, cj: number) => Promise<Trail | null>; items?: { spot: number; x: number; y: number; z: number; size: number; type: string }[] }) { this.r = rng(hash(w.seed, 0x5a1)); }
 
   // ---- where: pure functions of the place ----
   /** The water edge close to a point, if there is one within ten metres. */
@@ -147,57 +151,64 @@ export class Small {
     return null;
   }
   private cell(i: number, j: number): Cell {
-    const k = i * 1048583 + j; let c = this.cells.get(k); if (c) return c; const w = this.w, r = rng(hash(w.seed, i, j, 0x5a2)), X = i * CELL, Z = j * CELL, reg = w.regionAt(X + 8, Z + 8), inside = (x: number, z: number) => Math.floor(x / CELL) === i && Math.floor(z / CELL) === j; c = { i, j, pond: null, leaf: [], pud: null, reg };
+    const k = i * 1048583 + j; let c = this.cells.get(k); if (c) return c; const w = this.w, r = rng(hash(w.seed, i, j, 0x5a2)), X = i * CELL, Z = j * CELL, reg = w.regionAt(X + 8, Z + 8), inside = (x: number, z: number) => Math.floor(x / CELL) === i && Math.floor(z / CELL) === j; c = { i, j, pond: null, leaf: [], pud: null, gnats: null, reg };
     for (let t = 0; t < 2 && !c.pond; t++) {
       const e = this.edge(X + CELL * (t ? r() : 0.5), Z + CELL * (t ? r() : 0.5)); if (!e || !inside(e.x, e.z)) continue; const m = w.sample(e.x + e.dx * 9, e.z + e.dz * 9, this.g).shore, wide = m < -5, q = w.sample(e.x + e.dx * 2, e.z + e.dz * 2, this.g).shore;
       if (q > -0.3 || Math.abs(this.g.water - e.y) > 0.7) continue; c.pond = { x: e.x, z: e.z, y: e.y, n: 1 + Math.floor(r() * (wide ? 3 : 2.5)), stems: [], wide };
       for (let n = 0; n < 9 && c.pond.stems.length < 4; n++) { const a = r() * 6.283, d = 0.4 + 2.8 * r(), x = e.x + Math.cos(a) * d, z = e.z + Math.sin(a) * d, s = w.sample(x, z, this.g).shore; if (s < -1.6 || s > 0.5 || Math.abs(this.g.water - e.y) > 0.3) continue; const y = w.groundHeight(x, z) - 0.02; c.pond.stems.push({ x, y, z, h: Math.max(e.y - y, 0) + 0.28 + 0.5 * r(), lean: r() * 6.283, seed: r() }); }
       if (wide && r() < 0.5) { const b = this.edge(e.x, e.z, 0.55); if (b) { const y = w.groundHeight(b.x, b.z); if (y - b.y < 0.6 && w.groundNormal(b.x, b.z)[1] > 0.8) c.pud = { x: b.x, y, z: b.z, n: 9 + Math.floor(13 * r()) }; } }
     }
-    const open = 1 - w.forest(X + 8, Z + 8), n = Math.floor(1.1 + 1.5 * r() + 3 * open + (c.pond ? 1.2 : 0)); for (let q = 0; q < n; q++) { const x = X + r() * CELL, z = Z + r() * CELL; let sp = Math.floor(r() * r() * 4 * 0.999); if (reg === 0 && r() < 0.3) sp = 0; if (w.sample(x, z, this.g).shore < -7) { r(); continue; } c.leaf.push({ x, z, y: Math.max(w.groundHeight(x, z), this.g.shore < 1 ? this.g.water : -1e9), sp: reg * 4 + sp, seed: hash(w.seed, i * 64 + q, j, 0x5a3) }); }
+    const open = 1 - w.forest(X + 8, Z + 8), n = Math.floor(3.5 + 4 * r() + 4 * open + (c.pond ? 3 : 0)); for (let q = 0; q < n; q++) { const x = X + r() * CELL, z = Z + r() * CELL; let sp = Math.floor(r() * r() * 4 * 0.999); if (reg === 0 && r() < 0.3) sp = 0; if (w.sample(x, z, this.g).shore < -7) { r(); continue; } c.leaf.push({ x, z, y: Math.max(w.groundHeight(x, z), this.g.shore < 1 ? this.g.water : -1e9), sp: reg * 4 + sp, seed: hash(w.seed, i * 64 + q, j, 0x5a3) }); }
+    { const x = X + r() * CELL, z = Z + r() * CELL, s = w.sample(x, z, this.g).shore; if (r() < (Math.abs(s) < 6 ? 0.85 : 0.5)) c.gnats = { x, z, y: Math.max(w.groundHeight(x, z), s < 1 ? this.g.water : -1e9) + 1.3 + 0.9 * r(), seed: r() }; }
     if (this.cells.size > 1500) this.cells.clear(); this.cells.set(k, c); return c;
   }
+  /** Places in a chunk where butterflies drink. */
+  sand(ci: number, cj: number): { x: number; z: number }[] { const o: Puddle[] = [], m = CHUNK / CELL; for (let i = -1; i <= m; i++) for (let j = -1; j <= m; j++) { const c = this.cell(ci * m + i, cj * m + j); if (c.pud) o.push(c.pud); } return o; }
   /** Ant trail of a chunk; undefined while the chunk is not loaded. */
-  private trail(ci: number, cj: number): Trail | null | undefined {
-    const k = ci * 1048583 + cj; if (this.paths.has(k)) return this.paths.get(k); const L: Solid[] = []; this.near0.solids((ci + 0.5) * CHUNK, (cj + 0.5) * CHUNK, 40, (s) => { if (Math.floor(s.x / CHUNK) === ci && Math.floor(s.z / CHUNK) === cj) L.push(s); }); if (!L.length) return undefined;
+  private trail(ci: number, cj: number, now = false): Trail | null | undefined {
+    const k = ci * 1048583 + cj, find = this.near0.findTrail; if (this.paths.has(k)) return this.paths.get(k); if (find && !now) { if (!this.asked.has(k)) { this.asked.add(k); void find(ci, cj).then((T) => { this.asked.delete(k); this.paths.set(k, T); }, () => this.asked.delete(k)); } return undefined; } const L: Solid[] = []; this.near0.solids((ci + 0.5) * CHUNK, (cj + 0.5) * CHUNK, 40, (s) => { if (Math.floor(s.x / CHUNK) === ci && Math.floor(s.z / CHUNK) === cj) L.push(s); }); if (!L.length) return undefined;
     if (this.paths.size > 60) for (const [q, t] of this.paths) if (!t || !this.trails.includes(t)) { this.paths.delete(q); break; } const T = trailOf(this.w, ci, cj, L); this.paths.set(k, T); return T;
   }
-  /** The way of a bat flock: out of a crown, over open ground and water, and down into the forest far away. */
+  /** The way of a bat flock: out of a crown, right over an open place or water, and down into the forest far away. One for every 64 m cell that has an opening. */
   private route(i: number, j: number): Route | null {
-    const k = i * 1048583 + j; let q = this.routes.get(k); if (q !== undefined) return q; const S = 260, w = this.w, r = rng(hash(w.seed, i, j, 0x5a4)), X = (i + 0.2 + 0.6 * r()) * S, Z = (j + 0.2 + 0.6 * r()) * S; q = null;
-    const open = (x: number, z: number) => { const s = w.sample(x, z, this.g).shore; return Math.max(1 - w.forest(x, z), smooth(1, -7, s) * 1.2) + 0.2 * r(); }, floor = (x: number, z: number) => { const s = w.sample(x, z, this.g).shore; return Math.max(this.g.h, s < 0 ? this.g.water : -1e9); };
-    const best = (x: number, z: number, lo: number, hi: number, n: number) => { let b = -1, o: [number, number] = [x + lo, z]; for (let t = 0; t < n; t++) { const a = r() * 6.283, d = lerp(lo, hi, r()), u = x + Math.cos(a) * d, v = z + Math.sin(a) * d, s = open(u, v); if (s > b) { b = s; o = [u, v]; } } return o; };
-    if (w.forest(X, Z) > 0.9 && w.sample(X, Z, this.g).shore > 6) {
-      const A = best(X, Z, 60, 190, 22), B = best(A[0] + (A[0] - X) * 0.5, A[1] + (A[1] - Z) * 0.5, 40, 150, 16), wood = (a: number) => w.forest(B[0] + Math.cos(a) * 200, B[1] + Math.sin(a) * 200) > 0.9 && w.sample(B[0] + Math.cos(a) * 200, B[1] + Math.sin(a) * 200, this.g).shore > 5; let ea = Math.atan2(B[1] - A[1], B[0] - A[0]); for (let t = 0; t < 12 && !wood(ea); t++) ea += (t % 2 ? -1 : 1) * 0.25 * (t + 1); const E = [B[0] + Math.cos(ea) * 190, B[1] + Math.sin(ea) * 190], a0 = Math.atan2(A[1] - Z, A[0] - X), h = 15 + 8 * r();
-      const C: V3[] = [[X, floor(X, Z) + 7, Z], [X + Math.cos(a0) * 22, floor(X, Z) + 31, Z + Math.sin(a0) * 22], [A[0], floor(A[0], A[1]) + h, A[1]], [B[0], floor(B[0], B[1]) + h + 3, B[1]], [E[0], floor(E[0], E[1]) + 34, E[1]], [E[0] + Math.cos(ea) * 26, floor(E[0], E[1]) + 6, E[1] + Math.sin(ea) * 26]];
+    const k = i * 1048583 + j; let q = this.routes.get(k); if (q !== undefined) return q; const w = this.w, r = rng(hash(w.seed, i, j, 0x5a4)); q = null;
+    const open = (x: number, z: number) => { const s = w.sample(x, z, this.g).shore; return Math.max(1 - w.forest(x, z), smooth(1, -7, s)); }, floor = (x: number, z: number) => { const s = w.sample(x, z, this.g).shore; return Math.max(this.g.h, s < 0 ? this.g.water : -1e9); };
+    let O: [number, number] = [0, 0], top = 0; for (let t = 0; t < 14; t++) { const x = (i + r()) * CHUNK, z = (j + r()) * CHUNK, s = open(x, z); if (s > top) { top = s; O = [x, z]; } }
+    // A crown to come from and one to go to, about on opposite sides.
+    const crown = (a0: number, wide: number, lo: number, hi: number): [number, number] | null => { for (let t = 0; t < 12; t++) { const a = a0 + (r() - 0.5) * wide, d = lerp(lo, hi, r()), x = O[0] + Math.cos(a) * d, z = O[1] + Math.sin(a) * d; if (w.forest(x, z) > 0.9 && w.sample(x, z, this.g).shore > 6) return [x, z]; } return null; };
+    const A = top > 0.7 ? crown(r() * 6.283, 6.283, 90, 140) : null, B = A && crown(Math.atan2(O[1] - A[1], O[0] - A[0]), 2.6, 130, 200);
+    if (A && B) {
+      const a0 = Math.atan2(O[1] - A[1], O[0] - A[0]), b0 = Math.atan2(B[1] - O[1], B[0] - O[0]), h = 14 + 6 * r(), C: V3[] = [[A[0], floor(A[0], A[1]) + 7, A[1]], [A[0] + Math.cos(a0) * 20, floor(A[0], A[1]) + 31, A[1] + Math.sin(a0) * 20], [O[0], floor(O[0], O[1]) + h, O[1]], [B[0] - Math.cos(b0) * 40, floor(B[0], B[1]) + 35, B[1] - Math.sin(b0) * 40], [B[0], floor(B[0], B[1]) + 7, B[1]]];
       const at = (t: number): V3 => { const n = C.length - 1, m = Math.min(n - 1, Math.floor(t * n)), f = t * n - m, c = (d: number) => C[clamp(m + d, 0, n)]; return [0, 1, 2].map((e) => { const p0 = c(-1)[e], p1 = c(0)[e], p2 = c(1)[e], p3 = c(2)[e]; return 0.5 * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (3 * p1 - p0 - 3 * p2 + p3) * f * f * f); }) as V3; };
-      const F: V3[] = [], len = [0]; for (let t = 0; t <= 300; t++) { F.push(at(t / 300)); if (t) len.push(len[t - 1] + Math.hypot(F[t][0] - F[t - 1][0], F[t][1] - F[t - 1][1], F[t][2] - F[t - 1][2])); } const L = len[300], p = new Float32Array(NR * 3); for (let t = 0, m = 0; t < NR; t++) { const d = (t / (NR - 1)) * L; while (m < 299 && len[m + 1] < d) m++; const f = sat((d - len[m]) / (len[m + 1] - len[m] || 1)); for (let e = 0; e < 3; e++) p[t * 3 + e] = lerp(F[m][e], F[m + 1][e], f) - (e === 0 ? X : e === 2 ? Z : 0); }
-      q = { id: hash(w.seed, i, j, 0x5a5), p, L, x: X, z: Z, fruit: w.regionAt(X, Z) !== 0 && r() < 0.6 };
+      const F: V3[] = [], len = [0]; for (let t = 0; t <= 300; t++) { F.push(at(t / 300)); if (t) len.push(len[t - 1] + Math.hypot(F[t][0] - F[t - 1][0], F[t][1] - F[t - 1][1], F[t][2] - F[t - 1][2])); } const L = len[300], p = new Float32Array(NR * 3); for (let t = 0, m = 0; t < NR; t++) { const d = (t / (NR - 1)) * L; while (m < 299 && len[m + 1] < d) m++; const f = sat((d - len[m]) / (len[m + 1] - len[m] || 1)); for (let e = 0; e < 3; e++) p[t * 3 + e] = lerp(F[m][e], F[m + 1][e], f) - (e === 0 ? O[0] : e === 2 ? O[1] : 0); }
+      q = { id: hash(w.seed, i, j, 0x5a5), p, L, x: O[0], z: O[1], fruit: w.regionAt(O[0], O[1]) !== 0 && r() < 0.6 };
     }
     if (this.routes.size > 200) this.routes.clear(); this.routes.set(k, q); return q;
   }
-  private routesNear(x: number, z: number, R: number): { q: Route; d: number }[] { const out: { q: Route; d: number }[] = [], a = Math.floor(x / 260), b = Math.floor(z / 260); for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const q = this.route(a + i, b + j); if (!q) continue; let d = 1e9; for (let t = 12; t < NR - 12; t += 3) d = Math.min(d, Math.hypot(q.x + q.p[t * 3] - x, q.z + q.p[t * 3 + 2] - z)); if (d < R) out.push({ q, d }); } return out.sort((p, q) => p.d - q.d); }
+  private routesNear(x: number, z: number, R: number): { q: Route; d: number }[] { const out: { q: Route; d: number }[] = [], a = Math.floor(x / CHUNK), b = Math.floor(z / CHUNK); for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const q = this.route(a + i, b + j), d = q ? Math.hypot(q.x - x, q.z - z) : 1e9; if (q && d < R) out.push({ q, d }); } return out.sort((p, q) => p.d - q.d); }
+  /** Finds one more flock way around here; true when all are known. One takes about half a millisecond. */
+  private scout(x: number, z: number): boolean { const a = Math.floor(x / CHUNK), b = Math.floor(z / CHUNK); for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (!this.routes.has((a + i) * 1048583 + b + j)) { this.route(a + i, b + j); return false; } return true; }
   private insects(s: Solid): number { return plainTree(s) && hash01(s.id, 0x5a6) < 0.42 ? 1 + (hash01(s.id, 0x5a7) < 0.3 ? 1 : 0) : 0; }
 
-  /** Small animals that can be seen around a point, by kind. A trail counts as one, and only close by. The same places and hours as the drawn ones. */
+  /** Small animals that can be seen around a point, by kind. A trail or a cloud of gnats counts as one, and only close by. The same places and hours as the drawn ones. */
   census(x: number, z: number, r: number, hour: number, rain: number) {
-    const o = { dragonfly: 0, butterfly: 0, bat: 0, trail: 0, beetle: 0 }, df = active.dragonfly(hour, rain) > 0.5, bf = active.butterfly(hour, rain) > 0.5, R = Math.min(r, 34), hu = active.hunter(hour, rain); let pond = false;
-    for (let i = Math.floor((x - r) / CELL) - 1; i <= Math.floor((x + r) / CELL) + 1; i++) for (let j = Math.floor((z - r) / CELL) - 1; j <= Math.floor((z + r) / CELL) + 1; j++) { const c = this.cell(i, j), d = (q: { x: number; z: number }) => Math.hypot(q.x - x, q.z - z); if (c.pond && d(c.pond) < R) { if (df) o.dragonfly += c.pond.n; pond = true; } if (bf) { for (const q of c.leaf) if (d(q) < R) o.butterfly++; if (c.pud && d(c.pud) < R) o.butterfly += c.pud.n; } }
-    if (pond) o.bat += Math.round(6 * hu); if (active.stream(hour, rain) > 0.3) for (const { q } of this.routesNear(x, z, Math.min(r, 120)).slice(0, 2)) for (let t = 0; t < NR; t++) if (Math.hypot(q.x + q.p[t * 3] - x, q.z + q.p[t * 3 + 2] - z) < Math.min(r, 120)) o.bat += Math.round((130 / NR) * active.stream(hour, rain));
-    const q = Math.min(r, 40); for (let i = Math.floor((x - q) / CHUNK); i <= Math.floor((x + q) / CHUNK); i++) for (let j = Math.floor((z - q) / CHUNK); j <= Math.floor((z + q) / CHUNK); j++) { const T = this.trail(i, j); if (T && this.far(T, x, z) < q) o.trail++; }
+    const o = { dragonfly: 0, butterfly: 0, bat: 0, trail: 0, beetle: 0, gnats: 0 }, df = active.dragonfly(hour, rain) > 0.5, bf = active.butterfly(hour, rain) > 0.5, R = Math.min(r, 25), hu = active.hunter(hour, rain); let pond = false;
+    for (let i = Math.floor((x - r) / CELL) - 1; i <= Math.floor((x + r) / CELL) + 1; i++) for (let j = Math.floor((z - r) / CELL) - 1; j <= Math.floor((z + r) / CELL) + 1; j++) { const c = this.cell(i, j), d = (q: { x: number; z: number }) => Math.hypot(q.x - x, q.z - z); if (c.pond && d(c.pond) < R) { if (df) o.dragonfly += c.pond.n; pond = true; } if (bf && c.gnats && d(c.gnats) < Math.min(r, 9)) o.gnats++; if (bf) { for (const q of c.leaf) if (d(q) < R) o.butterfly++; if (c.pud && d(c.pud) < R) o.butterfly += c.pud.n; } }
+    if (pond) o.bat += Math.round(6 * hu); if (active.stream(hour, rain) > 0.3) for (const { q } of this.routesNear(x, z, Math.min(r, 120)).slice(0, 2)) for (let t = 0; t < NR; t++) if (Math.hypot(q.x + q.p[t * 3] - x, q.z + q.p[t * 3 + 2] - z) < Math.min(r, 120)) o.bat += Math.round((200 / NR) * active.stream(hour, rain));
+    const q = Math.min(r, 40); for (let i = Math.floor((x - q) / CHUNK); i <= Math.floor((x + q) / CHUNK); i++) for (let j = Math.floor((z - q) / CHUNK); j <= Math.floor((z + q) / CHUNK); j++) { const T = this.trail(i, j, true); if (T && this.far(T, x, z) < q) o.trail++; }
     const b = Math.min(r, 12); this.near0.solids(x, z, b, (s) => { if (Math.hypot(s.x - x, s.z - z) < b) o.beetle += this.insects(s); }); return o;
   }
   /** How many visible small animals are near a point. */
-  near(x: number, z: number, r: number, hour: number, rain: number): number { const c = this.census(x, z, r, hour, rain); return c.dragonfly + c.butterfly + c.bat + c.trail + c.beetle; }
+  near(x: number, z: number, r: number, hour: number, rain: number): number { const c = this.census(x, z, r, hour, rain); return c.dragonfly + c.butterfly + c.bat + c.trail + c.beetle + c.gnats; }
   private far(T: Trail, x: number, z: number) { let d = 1e9; for (let i = 0; i < NP; i += 6) d = Math.min(d, Math.hypot(T.o[0] + T.p[i * 3] - x, T.o[2] + T.p[i * 3 + 2] - z)); return d; }
 
   // ---- what happens ----
   private make(kind: FlyKind, sp: number, seed: number, x: number, y: number, z: number, size: number): Flyer { const r = rng(seed), a = r() * 6.283; return { kind, sp, size, seed: r(), r, x, y, z, px: x, py: y, pz: z, vx: 0, vy: 0, vz: 0, f: [Math.sin(a), 0, Math.cos(a)], u: [0, 1, 0], vis: 0, wing: 0, was: 0, mode: 'go', t: 0, tx: x, ty: y, tz: z, speed: 2, seat: null, mate: null, home: [x, y, z], roam: 5, yaw: a, turn: 0, beat: 0, phase: r() * 6.283, pud: null, shy: 1, far: [48, 32], gy: y }; }
   private settle(c: Cell) {
     const k = c.i * 1048583 + c.j, L: Flyer[] = [], w = this.w; this.live.set(k, L);
-    if (c.pond) { for (let i = 0; i < c.pond.n; i++) { const a = this.make('dragonfly', c.reg * 3 + (hash(w.seed, c.i, c.j, 80 + i) % 3), hash(w.seed, c.i, c.j, 90 + i), c.pond.x + i * 0.7 - 1, c.pond.y + 0.6 + 0.2 * i, c.pond.z + (i % 2) * 0.9, 0.062 + 0.018 * hash01(w.seed, c.i, c.j, 70 + i)); a.wing = 1; a.mode = 'hover'; a.t = a.r() * 2; a.roam = 5.5; L.push(a); } this.stems.push(...c.pond.stems); }
-    for (const q of c.leaf) { const a = this.make('butterfly', q.sp, q.seed, q.x, q.y + 1.2, q.z, BUTTERFLIES[q.sp][0] * (0.9 + 0.2 * hash01(q.seed, 1))); a.home[1] = q.y; a.gy = q.y; a.mode = 'flap'; a.roam = 6; a.far = a.size > 0.055 ? [48, 34] : [44, 30]; L.push(a); }
-    if (c.pud) for (let i = 0; i < c.pud.n; i++) { const p = c.pud, seed = hash(w.seed, c.i * 97 + i, c.j, 0x5a8), sp = PUDDLERS[c.reg][hash01(seed, 2) < 0.75 ? 0 : 1] , a = 6.283 * hash01(seed, 3), d = 0.75 * Math.sqrt(hash01(seed, 4)), x = p.x + Math.cos(a) * d * 1.5, z = p.z + Math.sin(a) * d, y = w.groundHeight(x, z), b = this.make('butterfly', sp, seed, x, y, z, BUTTERFLIES[sp][0] * (0.85 + 0.2 * hash01(seed, 1))), ya = 6.283 * hash01(seed, 5), nn = w.groundNormal(x, z); if (w.sample(x, z, this.g).shore < 0.12) continue; b.pud = p; b.home = [p.x, p.y, p.z]; b.gy = y; b.roam = 2.2; b.far = [44, 30]; b.shy = 0.9 + 1.1 * hash01(seed, 6); b.seat = { p: [x, y, z], f: [Math.sin(ya), 0, Math.cos(ya)], u: [nn[0], nn[1], nn[2]] }; b.mode = 'sit'; b.t = 5 + 40 * b.r(); b.wing = b.was = 1.4; L.push(b); }
+    if (c.pond) { for (let i = 0; i < c.pond.n; i++) { const a = this.make('dragonfly', c.reg * 3 + (hash(w.seed, c.i, c.j, 80 + i) % 3), hash(w.seed, c.i, c.j, 90 + i), c.pond.x + i * 0.7 - 1, c.pond.y + 0.6 + 0.2 * i, c.pond.z + (i % 2) * 0.9, 0.076 + 0.022 * hash01(w.seed, c.i, c.j, 70 + i)); a.wing = 1; a.mode = 'hover'; a.t = a.r() * 2; a.roam = 5.5; L.push(a); } this.stems.push(...c.pond.stems); }
+    for (const q of c.leaf) { const a = this.make('butterfly', q.sp, q.seed, q.x, q.y + 1.2, q.z, BUTTERFLIES[q.sp][0] * (0.9 + 0.2 * hash01(q.seed, 1))); a.home[1] = q.y; a.gy = q.y; a.mode = 'flap'; a.roam = 6; a.far = a.size > 0.055 ? [44, 30] : [30, 20]; L.push(a); }
+    if (c.pud) for (let i = 0; i < c.pud.n; i++) { const p = c.pud, seed = hash(w.seed, c.i * 97 + i, c.j, 0x5a8), sp = PUDDLERS[c.reg][hash01(seed, 2) < 0.75 ? 0 : 1] , a = 6.283 * hash01(seed, 3), d = PUD * Math.sqrt(hash01(seed, 4)), x = p.x + Math.cos(a) * d * 1.3, z = p.z + Math.sin(a) * d, y = w.groundHeight(x, z), b = this.make('butterfly', sp, seed, x, y, z, BUTTERFLIES[sp][0] * (0.85 + 0.2 * hash01(seed, 1))), ya = 6.283 * hash01(seed, 5), nn = w.groundNormal(x, z); if (w.sample(x, z, this.g).shore < 0.12) continue; b.pud = p; b.home = [p.x, p.y, p.z]; b.gy = y; b.roam = 2.2; b.far = [30, 20]; b.shy = 0.9 + 1.1 * hash01(seed, 6); b.seat = { p: [x, y, z], f: [Math.sin(ya), 0, Math.cos(ya)], u: [nn[0], nn[1], nn[2]] }; b.mode = 'sit'; b.t = 5 + 40 * b.r(); b.wing = b.was = 1.4; L.push(b); }
     this.flyers.push(...L);
   }
   private refresh(px: number, pz: number, all: boolean) {
@@ -229,7 +240,7 @@ export class Small {
       case 'hover': {
         a.tx += (Math.sin(this.time * 2.3 + a.seed * 40) * 0.05) * dt * 6; a.ty += Math.sin(this.time * 3.1 + a.seed * 70) * 0.05 * dt * 6; this.steer(a, 1.2, 9, dt); if ((a.turn -= dt) < 0) { a.turn = 0.35 + 0.9 * a.r(); a.yaw += (a.r() - 0.5) * 3.4; }
         if (a.t < 0) {
-          const q = a.r(), near = d < 3; if (q < 0.3 && !near) { const c = this.cells.get(Math.floor(a.home[0] / CELL) * 1048583 + Math.floor(a.home[2] / CELL)), S = c?.pond?.stems ?? [], s = S[Math.floor(a.r() * S.length)], stones = (this.near0.items ?? []).filter((i) => i.type === 'stone' && Math.abs(i.x - a.home[0]) < 6 && Math.abs(i.z - a.home[2]) < 6), st = stones[Math.floor(a.r() * stones.length)]; const ya = a.r() * 6.283; let p: V3 | null = null; if (st && a.r() < 0.4) p = [st.x, st.y + st.size * 0.8 + 0.006, st.z]; else if (s) p = stemTop(s); if (p && !this.flyers.some((o) => o.seat && o !== a && Math.hypot(o.seat.p[0] - p![0], o.seat.p[2] - p![2]) < 0.05)) { a.seat = { p: [p[0], p[1] + a.size * 0.1, p[2]], f: [Math.sin(ya), 0.12, Math.cos(ya)], u: [0, 1, 0] }; a.mode = 'land'; a.t = 5; break; } }
+          const q = a.r(), near = d < 3; if (q < 0.3 && !near) { const c = this.cells.get(Math.floor(a.home[0] / CELL) * 1048583 + Math.floor(a.home[2] / CELL)), S = c?.pond?.stems ?? [], s = S[Math.floor(a.r() * S.length)], stones = (this.near0.items ?? []).filter((i) => i.type === 'stone' && Math.abs(i.x - a.home[0]) < 6 && Math.abs(i.z - a.home[2]) < 6), st = stones[Math.floor(a.r() * stones.length)]; const ya = a.r() * 6.283; let p: V3 | null = null; if (st && a.r() < 0.4) p = [st.x, st.y + st.size * 0.8 + 0.006, st.z]; else if (s) p = stemTop(s); if (p && !this.flyers.some((o) => o.seat && o !== a && Math.hypot(o.seat.p[0] - p![0], o.seat.p[2] - p![2]) < 0.09)) { a.seat = { p: [p[0] - Math.sin(ya) * a.size * 0.24, p[1] + a.size * 0.075, p[2] - Math.cos(ya) * a.size * 0.24], f: [Math.sin(ya), 0.12, Math.cos(ya)], u: [0, 1, 0] }; /* the feet hold the tip, and they are in front of the middle */ a.mode = 'land'; a.t = 5; break; } }
           if (q < 0.5) { const o = this.flyers.find((o) => o.kind === 'dragonfly' && o !== a && (o.mode === 'hover' || o.mode === 'go') && Math.hypot(o.x - a.x, o.z - a.z) < 7); if (o) { a.mode = 'chase'; a.mate = o; a.t = 1.5 + 2.5 * a.r(); o.mode = 'go'; o.speed = 6.5; o.t = 0; this.spot(o, 6, 0.4, 2); break; } }
           a.mode = 'go'; a.t = 0; a.speed = a.r() < 0.35 ? 7 : 2.2 + 1.5 * a.r(); this.spot(a, a.roam, 0.25, a.r() < 0.2 ? 1.9 : 0.95);
         } break;
@@ -254,7 +265,7 @@ export class Small {
     const hx = a.home[0] - a.x, hzz = a.home[2] - a.z, off = Math.hypot(hx, hzz), land = a.mode === 'land', s = a.seat;
     if (a.mode === 'flap') {
       if ((a.turn -= dt) < 0) { // a new heading, often a sharp one
-        a.turn = 0.22 + 0.8 * a.r() * a.r(); a.yaw += (a.r() - 0.5) * (a.r() < 0.35 ? 4 : 1.7); if (off > a.roam * (0.5 + a.r())) a.yaw += angDiff(a.yaw, Math.atan2(hx, hzz)) * 0.75; a.gy = off < 30 ? this.w.groundHeight(a.x + a.vx * 0.5, a.z + a.vz * 0.5) : a.home[1]; a.gy = Math.max(a.gy, a.home[1] - 1.5); a.ty = a.gy + (P ? 0.25 + 0.7 * a.r() : 0.45 + 2.1 * a.r() * a.r() + (a.size > 0.055 ? 0.7 : 0));
+        a.turn = 0.22 + 0.8 * a.r() * a.r(); a.yaw += (a.r() - 0.5) * (a.r() < 0.35 ? 4 : 1.7); if (off > a.roam * (0.5 + a.r())) a.yaw += angDiff(a.yaw, Math.atan2(hx, hzz)) * 0.75; a.gy = off < 30 ? this.w.groundHeight(a.x + a.vx * 0.5, a.z + a.vz * 0.5) : a.home[1]; a.gy = Math.max(a.gy, a.home[1] - 1.5); a.ty = a.gy + (P ? 0.25 + 0.7 * a.r() : 0.6 + 2.2 * a.r() * a.r() + (a.size > 0.055 ? 0.6 : 0));
         for (const q of this.seats) { const ex = q.x - a.x, ez = q.z - a.z, l = Math.hypot(ex, ez); if (l < 1.6 + q.r && Math.sin(a.yaw) * ex + Math.cos(a.yaw) * ez > 0) a.yaw = Math.atan2(-ex, -ez) + (a.r() - 0.5); }
       }
       if (d < 1.1) a.yaw += angDiff(a.yaw, Math.atan2(dx, dz)) * (1 - Math.exp(-8 * dt));
@@ -276,12 +287,13 @@ export class Small {
     a.phase += dt * 6.283 * (10.5 + 2 * Math.sin(this.time * 1.7 + a.seed * 30)); a.wing = a.phase; const v = Math.hypot(a.vx, a.vy, a.vz) || 1, h = Math.atan2(a.vx, a.vz), ln = clamp(angDiff(Math.atan2(a.f[0], a.f[2]), h) * 1.6, -1.1, 1.1); this.face(a, a.vx / v, a.vy / v, a.vz / v, Math.cos(h) * ln, 1, -Math.sin(h) * ln, 1 - Math.exp(-11 * dt));
   }
   private stream(dt: number, px: number, py: number, pz: number, fresh: boolean) {
-    const env = active.stream(this.hour, this.rain); if (env <= 0 && !this.bats.length) return; if (fresh) { this.bats.length = 0; this.flock = [null, null]; }
-    if (env > 0) for (let k = 0; k < 2; k++) if (!this.flock[k] && !this.bats.some((b) => b.k === k)) { const q = this.routesNear(px, pz, 170).find((o) => !this.flock.some((f) => f?.id === o.q.id)); if (!q) break; this.flock[k] = q.q; const r = rng(hash(q.q.id, 1)), n = q.q.fruit ? 90 : 150; for (let i = 0; i < n; i++) this.bats.push({ x: 0, y: 0, z: 0, px: NaN, py: 0, pz: 0, f: [0, 0, 1], u: [0, 1, 0], wing: r() * 6.283, was: 0, vis: 0, size: q.q.fruit ? 0.42 + 0.1 * r() : 0.15 + 0.05 * r(), fruit: q.q.fruit, seed: r(), s: (Math.floor(r() * 7) / 7 + (r() * r()) / 7) * q.q.L, on: false, k }); if (this.time < 0.1 || fresh) for (const b of this.bats) if (b.k === k) b.on = b.seed < env; }
-    for (let i = this.bats.length - 1; i >= 0; i--) {
-      const b = this.bats[i], q = this.flock[b.k]!; b.s += dt * (b.fruit ? 8 : 9.5) * (0.93 + 0.14 * b.seed); if (b.s >= q.L) { b.s -= q.L; b.on = b.seed < env; b.px = NaN; if (env <= 0) b.on = false; } if (!b.on) { b.vis = 0; b.px = NaN; if (env <= 0) this.bats.splice(i, 1); continue; }
+    const env = active.stream(this.hour, this.rain); const h = this.hour, known = (h > 17 && h < 19.7) || (h > 4 && h < 5.8) ? this.scout(px, pz) : false; if (env <= 0 && !this.bats.length) return; if (fresh) { this.bats.length = 0; this.flock = [null, null]; }
+    if (env > 0 && known) for (let k = 0; k < 2; k++) if (!this.flock[k] && !this.bats.some((b) => b.k === k)) { const q = this.routesNear(px, pz, 110).find((o) => !this.flock.some((f) => f?.id === o.q.id)); if (!q) break; this.flock[k] = q.q; const r = rng(hash(q.q.id, 1)), n = q.q.fruit ? 120 : 220; for (let i = 0; i < n; i++) this.bats.push({ x: 0, y: 0, z: 0, px: NaN, py: 0, pz: 0, f: [0, 0, 1], u: [0, 1, 0], wing: r() * 6.283, was: 0, vis: 0, size: q.q.fruit ? 0.42 + 0.1 * r() : 0.15 + 0.05 * r(), fruit: q.q.fruit, seed: r(), s: (Math.floor(r() * 5) / 5 + (r() * r()) / 7) * q.q.L, on: false, k, vx: 0, vy: 0, vz: 0, ax: 0, ay: 0, az: 0, beat: 6.283 * (q.q.fruit ? 3.1 : 8.5) * (0.92 + 0.16 * r()), late: 0 }); if (this.time < 0.1 || fresh) for (const b of this.bats) if (b.k === k) b.on = b.seed < env; }
+    this.odd = (this.odd + 1) % 3; for (let i = this.bats.length - 1; i >= 0; i--) {
+      const b = this.bats[i], q = this.flock[b.k]!; if (b.on && i % 3 !== this.odd && !Number.isNaN(b.px) && b.vis > 0) { b.late += dt; b.px = b.x; b.py = b.y; b.pz = b.z; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.was = b.wing; b.wing += dt * b.beat; continue; } // two frames of three it just flies straight on
+      const step = dt + b.late; b.late = 0; b.s += step * (b.fruit ? 8 : 9.5) * (0.93 + 0.14 * b.seed); if (b.s >= q.L) { b.s -= q.L; b.on = b.seed < env && Math.hypot(q.x - px, q.z - pz) < 150; b.px = NaN; } if (!b.on) { b.vis = 0; b.px = NaN; if (env <= 0 || Math.hypot(q.x - px, q.z - pz) > 150) this.bats.splice(i, 1); continue; }
       const t = (b.s / q.L) * (NR - 1), m = Math.min(NR - 2, Math.floor(t)), f = t - m, o = m * 3, p = q.p, T = this.time, j = b.seed * 90, wide = smooth(0, 60, b.s) * smooth(q.L, q.L - 60, b.s) * (b.fruit ? 7 : 5), x = q.x + lerp(p[o], p[o + 3], f) + wide * (Math.sin(T * 0.7 + j) * 0.7 + 0.25 * Math.sin(T * 2.3 + j * 3)), y = lerp(p[o + 1], p[o + 4], f) + wide * 0.6 * (Math.sin(T * 0.9 + j * 2) * 0.6 + 0.2 * Math.sin(T * 2.9 + j)), z = q.z + lerp(p[o + 2], p[o + 5], f) + wide * (Math.cos(T * 0.6 + j * 1.7) * 0.7 + 0.25 * Math.sin(T * 2.1 + j * 5));
-      const first = Number.isNaN(b.px); b.px = first ? x : b.x; b.py = first ? y : b.y; b.pz = first ? z : b.z; b.x = x; b.y = y; b.z = z; b.was = b.wing; b.wing += dt * 6.283 * (b.fruit ? 3.1 : 8.5) * (0.92 + 0.16 * b.seed); const vx = x - b.px, vy = y - b.py, vz = z - b.pz, v = Math.hypot(vx, vy, vz); if (v > 1e-5) this.face(b, vx / v, vy / v, vz / v, 0, 1, 0, first ? 1 : 1 - Math.exp(-8 * dt)); const d = Math.hypot(x - px, y - py, z - pz); b.vis = first ? 0 : smooth(b.fruit ? 420 : 260, b.fruit ? 300 : 180, d) * smooth(0, 8, b.s) * smooth(q.L, q.L - 8, b.s); // the first and last metres are inside a crown
+      const first = Number.isNaN(b.px); b.px = first ? x : b.x; b.py = first ? y : b.y; b.pz = first ? z : b.z; b.x = x; b.y = y; b.z = z; b.was = b.wing; b.wing += dt * b.beat; if (!first) { b.vx = (x - b.ax) / step; b.vy = (y - b.ay) / step; b.vz = (z - b.az) / step; } b.ax = x; b.ay = y; b.az = z; const v = Math.hypot(b.vx, b.vy, b.vz); if (v > 1e-5) this.face(b, b.vx / v, b.vy / v, b.vz / v, 0, 1, 0, first ? 1 : 1 - Math.exp(-8 * step)); const d = Math.hypot(x - px, y - py, z - pz); b.vis = first ? 0 : smooth(b.fruit ? 420 : 260, b.fruit ? 300 : 180, d) * smooth(0, 8, b.s) * smooth(q.L, q.L - 8, b.s); // the first and last metres are inside a crown
     }
     if (!this.bats.length) this.flock = [null, null]; else for (let k = 0; k < 2; k++) if (!this.bats.some((b) => b.k === k)) this.flock[k] = null;
   }
@@ -301,11 +313,12 @@ export class Small {
     if (hu > 0 && !this.hunters.length) for (let i = 0; i < 7; i++) { const a = this.make('hunter', this.w.regionAt(px, pz), hash(this.w.seed, 0x5aa, i), px, py + 200, pz, 0.14 + 0.03 * this.r()); a.far = [115, 80]; a.mode = 'off'; a.seed = (i + 0.5) / 7; this.hunters.push(a); this.flyers.push(a); }
     if (this.hunters.length) { let b: Pond | null = null, bd = 60; for (const k of this.live.keys()) { const c = this.cells.get(k); if (c?.pond) { const d = Math.hypot(c.pond.x - px, c.pond.z - pz) - (c.pond.wide ? 12 : 0); if (d < bd) { bd = d; b = c.pond; } } } for (const a of this.hunters) { if (b) a.home = [b.x, b.y, b.z]; (a as any).go = !!b && a.seed < hu; } if (hu <= 0 && this.hunters.every((a) => a.mode === 'off')) { for (const a of this.hunters) this.flyers.splice(this.flyers.indexOf(a), 1); this.hunters.length = 0; } }
     for (const a of this.flyers) {
+      if (a.vis <= 0 && a.kind === 'butterfly' && (a.mode === 'off' ? Math.hypot(a.home[0] - px, a.home[2] - pz) : Math.hypot(a.x - px, a.z - pz)) > a.far[0] + 1) continue; // far too small to see: it waits where it is
       a.px = a.x; a.py = a.y; a.pz = a.z; a.was = a.wing;
       if (a.kind === 'dragonfly') { if (first && df <= a.seed) a.mode = 'off'; this.dragonfly(a, dt, px, py, pz, df > a.seed); } else if (a.kind === 'butterfly') { if (first && bf <= a.seed) a.mode = 'off'; this.butterfly(a, dt, px, py, pz, bf > a.seed); } else this.hunter(a, dt, px, pz, (a as any).go);
       a.vis = a.mode === 'off' ? 0 : smooth(a.far[0], a.far[1], Math.hypot(a.x - px, a.y - py - 1.6, a.z - pz)); if (a.vis <= 0) { a.px = a.x; a.py = a.y; a.pz = a.z; }
     }
-    this.stream(dt, px, py, pz, first); this.trunks(px, py, pz);
+    this.stream(dt, px, py, pz, first); this.trunks(px, py, pz); this.gnats.length = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const q = this.cells.get((Math.floor(px / CELL) + i) * 1048583 + Math.floor(pz / CELL) + j)?.gnats; if (q) { const k = smooth(16, 9, Math.hypot(q.x - px, q.z - pz)) * bf; if (k > 0) this.gnats.push({ ...q, k }); } }
     // Ants walk slower in rain, and make room slowly around feet that stand still.
     for (const t of this.trails) if (t) { t.was = t.go; t.go += dt * [0.042, 0.062, 0.05][t.kind] * (1 - 0.7 * sat(rain * 1.3)); } const f = this.foot, still = v < 0.7 && Math.hypot(f[0] - px, f[2] - pz) < 0.4; if (!still) f[3] = Math.max(0, f[3] - dt * 0.6); if (f[3] <= 0 || jump) { f[0] = px; f[1] = py; f[2] = pz; f[3] = 0; } if (still) f[3] = Math.min(0.24, f[3] + dt * 0.12);
   }

@@ -8,7 +8,7 @@ import { Engine, makeRenderer, type View } from './render/engine';
 import { AnimalView } from './render/animals';
 import { Extras } from './render/extras';
 import { FallsGfx } from './render/falls';
-import { Small } from './sim/small';
+import { Small, type Trail } from './sim/small';
 import { SmallGfx } from './render/small';
 import { splashes } from './render/ground';
 import { U } from './render/core';
@@ -72,7 +72,7 @@ async function main() {
     extras.update(dt, e.ox, e.oz, sim.items, item, V, sky.light > 0.1 || true ? fish : [], view.x, p.y, view.z, sky.light, sky.rain, sky.wet);
   };
   // Small life: dragonflies, butterflies, bats, ants, insects on trunks. The old butterflies in Extras are retired.
-  const small = new Small(world, sim), smallGfx = new SmallGfx(small); e.scene.add(smallGfx.solid); e.wet.add(smallGfx.clear); extras.zoom.value = 0;
+  const small = new Small(world, { solids: (x, z, r, f) => sim.solids(x, z, r, f), spots: (x, z, r, f) => sim.spots(x, z, r, f), items: sim.items, findTrail: (ci, cj) => e.pool.run<Trail | null>('trail', [ci, cj], 60) }), smallGfx = new SmallGfx(small); e.scene.add(smallGfx.solid); e.wet.add(smallGfx.clear); extras.zoom.value = 0;
   e.pre.push((en) => { const a = performance.now(); smallGfx.warm = en.warming; if (!J.noSmall) { small.update(dtNow, view.x, p.y, view.z, sky.hour, sky.rain); smallGfx.update(en.ox, en.oz, view.x, view.y, view.z, (x, y, z, r) => en.inView(x, y, z, r)); } smallGfx.solid.visible = smallGfx.clear.visible = !J.noSmall; smallGfx.ms = performance.now() - a; });
   let dtNow = 0; e.pre.push((en) => { animals.gfx.warm = extras.warm = falls.warm = en.warming; if (en.shift[0] || en.shift[1]) for (const s of splashes) { s.x -= en.shift[0]; s.y -= en.shift[1]; } animals.update(sim, acc, dtNow, view.x, view.y, view.z, en.shift); things(dtNow); animals.end(); });
   Object.assign(J, { e, sim, world, sky, view, animals, extras, ui, settings, place: (x: number, z: number, y = yaw) => { p.place(x, z, y); yaw = y; return e.settle(x, z).then(() => { (sim.fauna as any).manage(true); }); }, look: (y: number, pt: number) => { yaw = y; pitch = pt; }, enter: () => { startAudio(); enter(); }, store, loadMs: 0 });
