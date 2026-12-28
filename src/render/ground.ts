@@ -164,19 +164,19 @@ export class GroundGfx {
       const mirror = V.negate().add(N1.mul(dot(N1, V).mul(2))), up = V.negate().mul(eta).add(N1.mul(nv.mul(eta).sub(sin2.oneMinus().max(0).sqrt()))), R = normalize(select(below.and(total.not()), up, mirror)).toVar();
       R.y.assign(select(below, R.y, max(R.y, 0.025)));
       const refl = forestRef(P, R, vis).toVar(), beam = saturate(dot(R, U.sunDir)); refl.assign(select(total, U.waterAlb.mul(0.35).add(vec3(0.01, 0.022, 0.016)).mul(sunv), select(below, refl.mul(1.5).add(sun.mul(pow(beam, 60).mul(0.5).add(pow(beam, 900).mul(6)))), refl)));
-      const pt = (t: any) => { const c = U.jvp.mul(vec4(P.add(R.mul(t)), 1)); return vec3(c.x.div(c.w).mul(0.5).add(0.5), c.y.div(c.w).mul(-0.5).add(0.5), c.w); }, j = select(below, 1, ign(screenCoordinate.xy).mul(0.35).add(0.82));
-      // Coarse steps find a crossing, halving makes it exact, so the noise of the steps does not show as grain.
+      const pt = (t: any) => { const c = U.jvp.mul(vec4(P.add(R.mul(t)), 1)); return vec3(c.x.div(c.w).mul(0.5).add(0.5), c.y.div(c.w).mul(-0.5).add(0.5), c.w); };
+      // Coarse steps find a crossing, halving makes it exact. No random step length: it showed as grain.
       const t0 = float(0).toVar(), t1 = float(0).toVar(), found = float(0).toVar();
-      Loop(13, ({ i }: any) => { If(found.lessThan(0.5), () => { const t = pow(float(1.62), float(i)).mul(0.4).mul(j).toVar(), c = pt(t).toVar(); If(c.z.lessThan(0.1).or(c.x.lessThan(0)).or(c.x.greaterThan(1)).or(c.y.lessThan(0)).or(c.y.greaterThan(1)), () => { found.assign(2); }).Else(() => { const z = zAt(c.xy); If(c.z.greaterThan(z).and(c.z.sub(z).lessThan(t.mul(0.45).add(0.5))), () => { t1.assign(t); found.assign(1); }).Else(() => { t0.assign(t); }); }); }); });
+      Loop(15, ({ i }: any) => { If(found.lessThan(0.5), () => { const t = pow(float(1.52), float(i)).mul(0.45).toVar(), c = pt(t).toVar(); If(c.z.lessThan(0.1).or(c.x.lessThan(0)).or(c.x.greaterThan(1)).or(c.y.lessThan(0)).or(c.y.greaterThan(1)), () => { found.assign(2); }).Else(() => { const z = zAt(c.xy); If(c.z.greaterThan(z).and(c.z.sub(z).lessThan(t.mul(0.45).add(0.5))), () => { t1.assign(t); found.assign(1); }).Else(() => { t0.assign(t); }); }); }); });
       If(found.greaterThan(0.5).and(found.lessThan(1.5)), () => {
         for (let i = 0; i < 5; i++) { const mid = t0.add(t1).mul(0.5).toVar(), c = pt(mid), h = c.z.greaterThan(zAt(c.xy)); t1.assign(select(h, mid, t1)); t0.assign(select(h, t0, mid)); }
-        const c = pt(t1).toVar(), gap = c.z.sub(zAt(c.xy)).abs(), fade = smoothstep(0, 0.08, c.y).mul(smoothstep(0, 0.05, c.x)).mul(smoothstep(1, 0.95, c.x)).mul(smoothstep(t1.mul(0.08).add(0.6), t1.mul(0.03).add(0.2), gap)); refl.assign(mix(refl, texture(color, c.xy).level(0).rgb, fade.mul(select(total, 0.6, 1))));
+        const c = pt(t1).toVar(), gap = c.z.sub(zAt(c.xy)).abs(), fade = smoothstep(0, 0.12, c.y).mul(smoothstep(0, 0.16, c.x)).mul(smoothstep(1, 0.84, c.x)).mul(smoothstep(t1.mul(0.08).add(0.6), t1.mul(0.03).add(0.2), gap)); const px = vec2(0, float(1.5).div(U.res.y)), seen = texture(color, c.xy).level(0).rgb.mul(0.5).add(texture(color, c.xy.add(px)).level(0).rgb.mul(0.25)).add(texture(color, c.xy.sub(px)).level(0).rgb.mul(0.25)); refl.assign(mix(refl, select(below, seen, airy(seen, t1)), fade.mul(select(total, 0.6, 1))));
       });
       const H = normalize(V.add(U.sunDir)), gl = pow(saturate(dot(N1, H)), mix(260, 2600, near)).mul(mix(5, 22, near)), glint = select(below, vec3(0), sun.mul(gl).div(amp.mul(16).add(0.5)));
       const col = mix(select(below, refl, through), select(below, refl, refl.add(glint)), fres).toVar();
       // Foam: only where water is torn: rapids, the lip and the pool of a fall, and thin lines that drift on slow water.
       const fA = wave(noiseTex, qs, 7.9, 0.4, 0.94, 0.342, vec2(0)), fB = wave(noiseTex, qs, 2.3, 0.7, 0.29, 0.957, vec2(0)), net = max(float(1).sub(fA.g.sub(0.5).abs().mul(7)), float(1).sub(fB.r.sub(0.5).abs().mul(5)).mul(0.8)).max(0), lace = fA.r.mul(0.38).add(fB.g.mul(0.24)).add(net.mul(0.28)).add(n64.a.mul(0.1)), rapid = max(steep, smoothstep(1.5, 2.6, sp)).mul(0.75).mul(smoothstep(1.6, 0.5, D));
-      const churn = max(rapid, boil), body = smoothstep(churn.oneMinus().mul(0.72).add(0.16), churn.oneMinus().mul(0.72).add(0.42), lace).mul(smoothstep(0.03, 0.2, churn));
+      const churn = max(rapid, boil), old = texture(noiseTex, qs.div(0.53)), body = smoothstep(churn.oneMinus().mul(0.72).add(0.16), churn.oneMinus().mul(0.72).add(0.42), lace).mul(smoothstep(0.03, 0.2, churn)).mul(mix(smoothstep(0.42, 0.7, old.g.mul(0.6).add(old.b.mul(0.4))).mul(0.6), 1, smoothstep(0.45, 0.8, churn))); // foam far from the fall is only bubbles
       const line = smoothstep(0.035, 0.0, texture(noiseTex, qs.div(17)).b.sub(0.5).abs()).mul(smoothstep(0.55, 0.8, lace)).mul(smoothstep(0.55, 0.7, n64.b)).mul(smoothstep(30, 6, dist)).mul(smoothstep(0.5, 0.72, texture(noiseTex, qs.div(0.37)).g)).mul(0.08), foam = saturate(max(body, line)).mul(select(below, 0.5, 1)).toVar();
       const fd = F.xy.div(max(sp, 0.05)), run = vec2(q.x.mul(fd.y).sub(q.y.mul(fd.x)), q.x.mul(fd.x).add(q.y.mul(fd.y)).sub(U.time.mul(2.4))), str = texture(noiseTex, run.mul(vec2(0.33, 0.07))).r.mul(0.5).add(texture(noiseTex, run.mul(vec2(1.1, 0.19)).add(0.3)).g.mul(0.5)); foam.assign(max(foam, smoothstep(0.66, 0.9, str.add(lip.mul(0.16))).mul(smoothstep(0.25, 0.85, lip)).mul(0.35)));
       col.assign(mix(col, sunv.mul(mix(0.55, 1.0, fB.r)).mul(vec3(0.8, 0.82, 0.78)), foam.mul(0.9)));
@@ -251,11 +251,14 @@ const forestRef = Fn(([p, R, vis]: any) => {
   for (let i = 0; i < 8; i++) {
     const t = 3.2 * Math.pow(1.66, i), at = p.add(R.mul(t)), c = texture(canopyTex, at.xz.add(U.org).div(CANOPY_N * 2)).level(0), top = c.g.mul(512).add(texture(noiseTex, at.xz.add(U.org).div(31)).level(0).r.mul(5).sub(3)), low = top.sub(at.y);
     const a = smoothstep(-0.5, 2.5, low).mul(smoothstep(0.12, 0.5, c.r)).mul(open), lit = smoothstep(14, 0, low);
-    wood.addAssign(mix(vec3(0.012, 0.018, 0.008), vec3(0.05, 0.078, 0.022), lit).mul(U.ambTop.mul(1.1).add(U.sunCol.mul(lit.mul(0.3)))).mul(a)); wood.addAssign(U.fogCol.mul(a).mul(float(1).sub(exp1(U.fogDens.mul(-t))))); open.mulAssign(a.oneMinus());
+    wood.addAssign(airy(mix(vec3(0.012, 0.018, 0.008), vec3(0.05, 0.078, 0.022), lit).mul(U.ambTop.mul(1.1).add(U.sunCol.mul(lit.mul(0.3)))), float(t)).mul(a)); open.mulAssign(a.oneMinus());
   }
-  void vis; return wood.add(skyColor(R).mul(open));
+  // Further out there is forest everywhere: a dark line above the horizon.
+  const line = smoothstep(0.15, 0.07, R.y).mul(open); wood.addAssign(airy(vec3(0.026, 0.04, 0.014).mul(U.ambTop.mul(1.1).add(U.sunCol.mul(0.12))), float(38)).mul(line)); open.mulAssign(line.oneMinus());
+  void vis; return wood.add(airy(skyColor(R), float(60)).mul(open));
 }, { p: 'vec3', R: 'vec3', vis: 'vec2', return: 'vec3' } as any);
-const exp1 = (v: any) => v.exp();
+/** The haze between the water and what it mirrors, as in the light shafts pass (post.ts) but without the marching. */
+const airy = (c: any, t: any) => mix(U.fogCol.mul(0.6).add(U.sunCol.mul(0.02)), c, U.fogDens.mul(t).mul(-0.85).exp());
 /** Sunlight gathered by the waves on what lies `d` metres below the surface: 1 on average. */
 export const caustics = (q: any, d: any) => { const a = texture(waveTex, q.div(3.9).add(vec2(U.time.mul(0.021), U.time.mul(0.013)))).a, b = texture(waveTex, vec2(q.y, q.x.negate()).div(5.3).sub(vec2(U.time.mul(0.017), U.time.mul(-0.019)))).a; return mix(1, min(a, b).mul(2.1).add(0.35), smoothstep(0, 0.5, d).mul(smoothstep(9, 2, d).mul(0.75).add(0.25))); };
 /** Nearest tree crown on a jittered grid: xy = slope, z = height 0..1, w = tree id. */
