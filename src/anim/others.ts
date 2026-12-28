@@ -115,7 +115,7 @@ export class BirdAnim {
 }
 const crossV = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dist = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-const axis = (x: V3, k: number): number[] => { const c = Math.cos(k), q = Math.sin(k), t = 1 - c; return [t * x[0] * x[0] + c, t * x[0] * x[1] - q * x[2], t * x[0] * x[2] + q * x[1], t * x[0] * x[1] + q * x[2], t * x[1] * x[1] + c, t * x[1] * x[2] - q * x[0], t * x[0] * x[2] - q * x[1], t * x[1] * x[2] + q * x[0], t * x[2] * x[2] + c]; };
+export const axis = (x: V3, k: number): number[] => { const c = Math.cos(k), q = Math.sin(k), t = 1 - c; return [t * x[0] * x[0] + c, t * x[0] * x[1] - q * x[2], t * x[0] * x[2] + q * x[1], t * x[0] * x[1] + q * x[2], t * x[1] * x[1] + c, t * x[1] * x[2] - q * x[0], t * x[0] * x[2] - q * x[1], t * x[1] * x[2] + q * x[0], t * x[2] * x[2] + c]; };
 
 /** Snakes: the body follows the exact track of the head, so it never slides sideways. */
 export class SnakeAnim {

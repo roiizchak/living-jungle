@@ -1,7 +1,8 @@
 import type { BodyMesh } from '../bodies/sdf';
 import { DEFS } from '../bodies/species';
 import { QuadAnim, Rig, type Act, type Body3, type GroundFn } from './rig';
-import { BirdAnim, CrocAnim, ElephantAnim, FrogAnim, PrimateAnim, SlothAnim, SnakeAnim } from './others';
+import { BirdAnim, CrocAnim, ElephantAnim, FrogAnim, PrimateAnim, SnakeAnim } from './others';
+import { SlothAnim } from './sloth';
 
 export interface Anim { rig: Rig; slide: number; mouth: [number, number, number]; update(b: Body3, a: Act, dt: number, g: GroundFn, air?: boolean): void }
 /** The right animator for a species, chosen by what its skeleton has. */
