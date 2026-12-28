@@ -47,6 +47,7 @@ export class Body {
   /** Strands: density factor at a point (0 = bald). */
   thick: (p: V3, n: V3, bone: string) => number = () => 1;
   /** True while paint is asked for one hair, not for the skin under it. */ perHair = false;
+  /** Raggedness of the edge of ink strokes in the strands, in metres. */ inkFuzz = 0.001;
   /** Radius of the spiky locks that wet hair sticks together in (pattern 16); 0 = none. */ locks = 0;
   /** Width factor of the strands. */ slim: (p: V3, n: V3, bone: string) => number = () => 1;
   hair: Hair | null = null; /** Feather length at a point, 0 = none; the coat is then feathers. */ plume: ((p: V3, n: V3, bone: string) => number) | null = null; roots: Root[] = []; /** Width of a feather in lengths; distance between feathers. */ plumeW = 0.62; plumeGap = 1;
@@ -155,7 +156,7 @@ export class Body {
     for (let k = 0; k < segs; k++) for (const o of [0, 1]) { const a = s0 + k * 3 + o; this.exI.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }
   }
   /** Cupped ear: base point, axis to the tip, direction it opens to; half width w. round 1 = disc, 0 = pointed. Furred outside, short hair or skin inside. */
-  ear(bone: string, base: V3, axis: V3, face: V3, len: number, w: number, out: RGB, inn: RGB, round = 0.6, cup = 0.45, tip?: RGB, o: { fur?: number; bend?: number; mat?: number; spot?: RGB; /** Length of the hair inside. */ inside?: number; edge?: RGB } = {}) {
+  ear(bone: string, base: V3, axis: V3, face: V3, len: number, w: number, out: RGB, inn: RGB, round = 0.6, cup = 0.45, tip?: RGB, o: { fur?: number; bend?: number; mat?: number; spot?: RGB; /** Length of the hair inside. */ inside?: number; edge?: RGB; /** Colour deep in the cup. */ hollow?: RGB } = {}) {
     const b = this.id(bone), a = norm(axis), f0 = sub(face, [a[0] * dot(face, a), a[1] * dot(face, a), a[2] * dot(face, a)]), f = norm(f0), s = cross(a, f), T = 16, U = 14, fl = o.fur ?? 0.004, bend = o.bend ?? 0.12, om = o.mat ?? M.fur;
     for (const side of [1, -1]) {
       const s0 = this.ex.length, P: V3[] = [];
@@ -166,7 +167,7 @@ export class Body {
       const at = (k: number, i: number) => P[clamp(k, 0, T) * (U + 1) + clamp(i, 0, U)];
       for (let k = 0; k <= T; k++) for (let i = 0; i <= U; i++) {
         const t = k / T, au = Math.abs((i / U) * 2 - 1); let n = norm(cross(sub(at(k + 1, i), at(k - 1, i)), sub(at(k, i + 1), at(k, i - 1)))); if (dot(n, f) * side < 0) n = [-n[0], -n[1], -n[2]]; if (side > 0 && o.inside) n = norm(add(add(f, n, 0.5), [0, 1, 0], 0.5)); /* light falls through the thin ear */
-        const edge = Math.max(smooth(0.72, 0.98, au), smooth(0.86, 0.99, t)); let c = side > 0 ? mixV(inn, o.edge ?? out, edge) : out; if (tip) c = mixV(c, tip, smooth(0.66, 0.84, t)); if (side < 0 && o.spot) c = mixV(c, o.spot, smooth(0.5, 0.36, Math.hypot(au, (t - 0.55) * 2)));
+        const edge = Math.max(smooth(0.72, 0.98, au), smooth(0.86, 0.99, t)); let c = side > 0 ? mixV(inn, o.edge ?? out, edge) : out; if (tip) c = mixV(c, tip, smooth(0.66, 0.84, t)); if (side > 0 && o.hollow) c = mixV(c, o.hollow, smooth(0.85, 0.3, t) * smooth(0.95, 0.45, au)); if (side < 0 && o.spot) c = mixV(c, o.spot, smooth(0.5, 0.36, Math.hypot(au, (t - 0.55) * 2)));
         this.vert(at(k, i), n, c, side > 0 && edge < 0.3 && !o.inside ? M.skin : om, b, side > 0 && o.inside && edge < 0.3 ? o.inside * (0.35 + 0.65 * au) * (1 - 0.6 * t) : fl * (side > 0 ? 0.8 : 1) * (om === M.fur ? 1 : 0), side > 0 ? lerp(o.inside ? 1 : 0.3, 0.95, Math.max(t, au)) : 0.95, a, [-1, 0, 0, 1]);
       }
       for (let k = 0; k < T; k++) for (let i = 0; i < U; i++) { const q = s0 + k * (U + 1) + i; this.exI.push(q, q + 1, q + U + 1, q + 1, q + U + 2, q + U + 1); }
@@ -232,7 +233,7 @@ export class Body {
       for (let t = 0; t < index.length; t += 3) { const [a, b, c] = [index[t], index[t + 1], index[t + 2]]; if (data[a * BV + 10] !== M.fur || data[b * BV + 10] !== M.fur || data[c * BV + 10] !== M.fur) continue; const l = data[a * BV + 9]; if (l < 0.0006) continue; const p = P3(a, 0), n = P3(a, 3), x = cross(sub(P3(b, 0), p), sub(P3(c, 0), p)), k = this.thick(p, n, names[bones[a * 4]]); if (k <= 0) continue; sum += Math.hypot(...x) * k; cum.push(sum); tri.push(t); }
       for (let q = 0; q < H.n && sum > 0; q++) {
         const want = r() * sum; let lo = 0, hi = cum.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < want) lo = m + 1; else hi = m; } const t = tri[lo]; let u = r(), v = r(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const k = [1 - u - v, u, v], id = [index[t], index[t + 1], index[t + 2]], mx = (o: number): V3 => { let s: V3 = [0, 0, 0]; id.forEach((i, c) => (s = add(s, P3(i, o), k[c]))); return s; }, s1 = (o: number) => id.reduce((s, i, c) => s + data[i * BV + o] * k[c], 0);
-        const p = mx(0), eyeD = Math.min(9, ...this.eyes.map((e) => Math.hypot(...sub(p, e.pos)) / e.r)); if (eyeD < this.bare[0]) continue; const n = norm(mx(3)), B = bw(id.map((i, c) => [i, k[c]])), bn = names[B.bones[0]], c: V3 = [...(id[0] >= pcol.length || pcol[id[0]] ? mx(6) : this.paint(p, n, bn))], ao = s1(11), L = s1(9) * (0.72 + 0.5 * r()) * smooth(this.bare[1], this.bare[2], eyeD); if (this.inkMap) { const [dk, wm] = this.inkAt(add(p, norm(mx(12)), L * 0.35)), j = (r() - 0.5) * 0.002; if (dk > j) for (let a = 0; a < 3; a++) c[a] = this.inkCol[a]; else if (wm > j) { c[0] *= 0.87; c[1] *= 0.76; c[2] *= 0.68; } }
+        const p = mx(0), eyeD = Math.min(9, ...this.eyes.map((e) => Math.hypot(...sub(p, e.pos)) / e.r)); if (eyeD < this.bare[0]) continue; const n = norm(mx(3)), B = bw(id.map((i, c) => [i, k[c]])), bn = names[B.bones[0]], c: V3 = [...(id[0] >= pcol.length || pcol[id[0]] ? mx(6) : this.paint(p, n, bn))], ao = s1(11), L = s1(9) * (0.72 + 0.5 * r()) * smooth(this.bare[1], this.bare[2], eyeD); if (this.inkMap) { const [dk, wm] = this.inkAt(add(p, norm(mx(12)), L * 0.35)), j = (r() - 0.5) * 2 * this.inkFuzz; if (dk > j) for (let a = 0; a < 3; a++) c[a] = this.inkCol[a]; else if (wm > j) { c[0] *= 0.87; c[1] *= 0.76; c[2] *= 0.68; } }
         out.push({ pos: p, n, d: norm(mx(12)), len: L, w: H.w * this.slim(p, n, bn) * (0.75 + 0.5 * r()) * (H.fine ? Math.pow(Math.min(1, s1(9) / this.furLen), H.fine) : 1), col: [c[0] * lerp(0.55, 1, ao), c[1] * lerp(0.55, 1, ao), c[2] * lerp(0.55, 1, ao)], ...B, lift: H.lift, curl: (H.curl ?? 0) * (r() * 2 - 1), ext: [s1(15), this.inkMap ? 0 : s1(16), s1(17)] });
       }
     }
