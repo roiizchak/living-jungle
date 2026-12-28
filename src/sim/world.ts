@@ -16,6 +16,8 @@ export interface Ground {
   fz: number;
   /** Bare-rock amount from outcrops and cliffs. */
   rock: number;
+  /** 1 = the nearest water is a wide river. */
+  big?: number;
 }
 export const newGround = (): Ground => ({ h: 0, water: -1e9, shore: 200, fx: 0, fz: 0, rock: 0 });
 
@@ -278,7 +280,7 @@ export class World {
       }
       const e = d - w;
       E[k] = e; W[k] = wl; G[k] = rise;
-      if (e < emin) { emin = e; depth = dep; fx = sx; fz = sz; cliff = c; }
+      if (e < emin) { emin = e; depth = dep; fx = sx; fz = sz; cliff = c; o.big = s.big ? 1 : 0; }
     }
     o.fx = fx; o.fz = fz; o.shore = emin; o.water = -1e9;
     if (emin < REACH - 1) {

@@ -8,8 +8,8 @@ const h1 = (n: any) => fract(sin(n.mul(12.9898)).mul(43758.5453)); const hv = (n
 const NP = 420, NR = 48, NB = 900;
 interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; kind: number }
 
-/** Blend colour only; motion and normal behind stay (their alpha is 0). */
-const soften = (m: THREE.NodeMaterial) => { m.transparent = true; m.depthWrite = false; m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; };
+/** Blend colour; motion and normal behind stay (their alpha is 0). Colour alpha keeps the share that shines through, which the sky needs. */
+const soften = (m: THREE.NodeMaterial) => { m.transparent = true; m.depthWrite = false; m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; };
 /** Small things: loose items, vines, rain, drips, fireflies, dust, butterflies, fish, splashes, flies. */
 export class Extras {
   readonly group = new THREE.Group(); private items = new THREE.StorageBufferAttribute(new Float32Array(NP * 12), 4); private ropes = new THREE.StorageBufferAttribute(new Float32Array(NR * 8), 4); private bits = new THREE.StorageBufferAttribute(new Float32Array(NB * 8), 4);

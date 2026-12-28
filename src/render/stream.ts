@@ -8,6 +8,8 @@ import { SLOTS, type GroundGfx } from './ground';
 import { USLOTS, type VegGfx } from './veg';
 
 export const RADIUS = 8; // chunks
+/** The canopy map wraps after 16 chunks: two chunks 16 apart would overwrite each other there, so only -8..7 around the player are ever held. */
+const own = (i: number, j: number) => i >= -8 && i < 8 && j >= -8 && j < 8;
 export interface Chunk { ci: number; cj: number; slot: number; under: number; lo: number; hi: number; wet: boolean; solids: Solid[]; spots: Spot[]; falls: Waterfall[] }
 /** Diagnosis only: what was uploaded lately. */
 const mark = (s: string) => { const m = (globalThis as any).J?.marks; if (m) { m.push([performance.now(), s]); if (m.length > 60) m.shift(); } };
@@ -24,7 +26,7 @@ export class Stream {
   get(ci: number, cj: number) { return this.chunks.get(key(ci, cj)); }
   at(x: number, z: number) { return this.get(Math.floor(x / CHUNK), Math.floor(z / CHUNK)); }
   /** Share of the wanted chunks that are ready. */
-  progress() { return Math.min(1, this.chunks.size / 197) * 0.7 + 0.3 * Math.min(1, [...this.chunks.values()].filter((c) => c.under >= 0).length / 9); }
+  progress() { return Math.min(1, this.chunks.size / 195) * 0.7 + 0.3 * Math.min(1, [...this.chunks.values()].filter((c) => c.under >= 0).length / 9); }
   private dist(ci: number, cj: number) { const dx = Math.max(Math.abs((ci + 0.5) * CHUNK - this.px) - CHUNK / 2, 0), dz = Math.max(Math.abs((cj + 0.5) * CHUNK - this.pz) - CHUNK / 2, 0); return Math.hypot(dx, dz); }
 
   update(x: number, z: number, budget = 1) {
@@ -32,9 +34,9 @@ export class Stream {
     const ci = Math.floor(x / CHUNK), cj = Math.floor(z / CHUNK);
     if (ci !== this.ci || cj !== this.cj) {
       this.ci = ci; this.cj = cj;
-      for (const [k, c] of this.chunks) if (Math.hypot(c.ci - ci, c.cj - cj) > RADIUS + 1.6) this.drop(k, c);
+      for (const [k, c] of this.chunks) if (Math.hypot(c.ci - ci, c.cj - cj) > RADIUS + 1.6 || !own(c.ci - ci, c.cj - cj)) this.drop(k, c);
       for (let i = -RADIUS; i <= RADIUS; i++) for (let j = -RADIUS; j <= RADIUS; j++) {
-        if (Math.hypot(i, j) > RADIUS) continue;
+        if (Math.hypot(i, j) > RADIUS || !own(i, j)) continue;
         const a = ci + i, b = cj + j, k = key(a, b);
         if (this.chunks.has(k) || this.wait.has(k)) continue;
         this.wait.add(k);
@@ -58,7 +60,7 @@ export class Stream {
   get farReady() { return this.farAt.x < 1e8; }
   private add(d: ChunkData) {
     const k = key(d.ci, d.cj); this.wait.delete(k);
-    if (Math.hypot(d.ci - this.ci, d.cj - this.cj) > RADIUS + 1.6 || this.chunks.has(k) || !this.free.length) return;
+    if (Math.hypot(d.ci - this.ci, d.cj - this.cj) > RADIUS + 1.6 || !own(d.ci - this.ci, d.cj - this.cj) || this.chunks.has(k) || !this.free.length) return;
     const slot = this.free.pop()!, c: Chunk = { ci: d.ci, cj: d.cj, slot, under: -1, lo: d.lo - 1, hi: d.hi + 0.5, wet: d.wet, solids: d.solids, spots: d.spots, falls: d.falls };
     this.w.setHeights(d.ci, d.cj, d.heights); this.ground.upload(slot, d.ground, d.flow); this.veg.setTrees(slot, d.trees);
     const T = canopyTex.image.data as unknown as Uint16Array, H = THREE.DataUtils.toHalfFloat, M = CANOPY_N - 1, bx = (d.ci * 32) & M, bz = (d.cj * 32) & M;

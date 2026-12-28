@@ -101,6 +101,17 @@ Butterflies and fish are only decoration today and are not counted.
 
 (R1 = before commit 56a05b1, R2 = commit 56a05b1.)
 
+## Water (build 2, 2026-12-28)
+
+- **Falls** (`render/falls.ts`, geometry in `workers/chunk.ts`): `lipLine` follows the real lip from bank to bank, `fallSheet` lets each column fall freely and pushes it out where rock is in the way. Three sheets (clumps and strings from `tornTex`, two phases so that nothing stretches for ever), 1500 loose pieces and 46 mist puffs per fall, all stateless on the GPU. The spray cloud is density in the haze pass (`cloudAt` in `post.ts`).
+- **Chunk data:** `flow` has two words per vertex. Second word: closeness of a lip (the river surface stops there and the sheet takes over), pool foam, wide river (mud).
+- **Surface** (`ground.ts`): ripples from `waveTex` (real sine waves, slope in rg), screen reflections with exact hits, else `forestRef` (canopy map, then sky). Colours per region: `WATER_ALB`, `WATER_ABS` in `engine.ts`. Under water the view is clearer than the real rivers on purpose.
+- **`U.rings` / `U.nRings`** (`core.ts`): up to 24 rings from swimmers, each (x, z relative to the render origin, strength 0..1, age in s). Rings spread at 0.9 m/s and are gone after 4 s; one every 0.2 s draws a wake. Nothing fills them yet. On an origin move, correct x and z by `engine.shift`.
+- **`U.falls`, `sprayAt(p)`** (`core.ts`): the two nearest falls and how wet a place is, for rock and plants.
+- Findings: random step lengths in screen reflections show as grain. Reflections need the same haze as the scene, or their edge shows. Blended things over the sky need their coverage in alpha (clear alpha is 1). The canopy map wraps after 16 chunks, so `stream.ts` holds only -8..7. A judged picture can get worse while other views get better: look at the four fixed cameras.
+- **Judges** (three fresh): waterfall 5 -> 4/3/3 -> 3/3/3, river 5 -> 5/4/5 -> 5/5/5. Named first for the waterfall: flat rock slabs; then streaky sheet and white haze from close by. River: thin banks, plastic leaves, smeared reflections. After the last round only the fade of drops and mist close to the lens changed; that was not judged.
+- Cost at 2560x1440, old -> new, median GPU in ms on a shared machine (undisturbed runs): pool of the big fall 1.8 -> 2.0-2.2, in front of it 1.4-1.8 -> 2.5, lip 1.3-1.5 -> 2.0, middle of the wide river 1.9 -> 2.6, under water 2.1 -> 2.2.
+
 ## First build (2026-12-26)
 
 Start: `npm start` (builds, serves on http://localhost:5180 and opens the browser).
@@ -112,7 +123,7 @@ Start: `npm start` (builds, serves on http://localhost:5180 and opens the browse
 - Chunks are 64 m, loaded in a 512 m ring. The render origin moves in 256 m steps.
 - Plants: one pool on the GPU, culled by compute, drawn by indirect draws. Far forest is a bumpy canopy surface.
 - Frame: cull -> 3 shadow cascades -> scene (colour, motion, normal) at 0.85 scale -> ambient occlusion, haze and light beams -> water -> falls, rain, mist (blended) -> own temporal upscale -> glow -> output.
-- Waterfalls (`src/render/falls.ts`): sheets that follow the real lip and fall freely; the streak pattern depends on when a drop left the lip, so it stretches by itself.
+- Waterfalls and water: see "Water" above.
 - All passes of a frame go into one encoder and one submit (`src/render/batch.ts`).
 
 ## Findings that cost time (do not repeat)
@@ -156,7 +167,6 @@ Waterfall (folded curtain), cliffs (cloth), wet leaves (white), night (black), m
 
 - Animals up close: birds and frogs look most like toys (helpers gave 3 of 10); red river hog (3 of 10); mask-like faces of monkeys and the sun bear; flying birds look disjointed from some sides.
 - Cliffs are made of 1 m steps, so big rock faces look angular close by.
-- Water looks slightly grainy when zoomed or in low light.
 - Sound was only measured, never heard by the builder. Cat, monkey and parrot calls are probably the most artificial.
 
 ## Tools
