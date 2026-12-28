@@ -18,9 +18,9 @@ export const peaks = (t: Throat, list: [number, number, number][]): Throat => (f
 /** Resonances of a tube of this length in metres, closed at one end; open 0..1 moves the lowest one up as the mouth opens. */
 export const tube = (m: number, open = 0.5, slope = -7): Throat => tract([1, 3, 5, 7, 9].map((n) => { const f = ((n * 350) / (4 * m)) * (n === 1 ? 0.7 + 0.6 * open : 1); return [f, 60 + f * 0.09, 0] as [number, number, number]; }), slope);
 
-/** What makes one animal's voice its own; the same in all its calls. */
+/** What makes one animal's voice its own; the same in all its calls. body = its real size against the average, 0 = not known. */
 export interface Person { size: number; pitch: number; rough: number; pace: number; c: [number, number, number, number] }
-export const person = (r: Rng, young: boolean): Person => { const g = () => r() + r() - 1, s = 1 + 0.09 * g(); return { size: s * (young ? 0.62 : 1), pitch: (1 - 0.8 * (s - 1)) * (1 + 0.07 * g()) * (young ? 1.55 : 1), rough: (0.8 + 0.45 * r()) * (young ? 0.75 : 1), pace: (1 + 0.1 * g()) * (young ? 0.85 : 1), c: [r() * 6.28, r() * 6.28, 1 + r(), 0.6 + r()] }; };
+export const person = (r: Rng, young: boolean, body = 0): Person => { const g = () => r() + r() - 1, s = body ? body * (1 + 0.03 * g()) : 1 + 0.09 * g(); return { size: s * (young ? 0.62 : 1), pitch: (1 - 0.8 * (s - 1)) * (1 + 0.07 * g()) * (young ? 1.55 : 1), rough: (0.8 + 0.45 * r()) * (young ? 0.75 : 1), pace: (1 + 0.1 * g()) * (young ? 0.85 : 1), c: [r() * 6.28, r() * 6.28, 1 + r(), 0.6 + r()] }; };
 
 export interface Note {
   /** Length in seconds. */ d: number; /** Pitch in Hz. */ f: Curve; /** Loudness. */ a?: Curve; /** Throat, or throats at moments 0..1. */ e: Throat | [number, Throat][];

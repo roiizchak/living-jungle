@@ -4,7 +4,7 @@ import { CALL_IDS, call, fx, layer } from './synth';
 const NAMES: Record<string, string> = { spider: 'spider monkey', macaque: 'long-tailed macaque', macaw: 'scarlet macaw', parrot: 'grey parrot', hornbill: 'great hornbill', hog: 'red river hog', deer: 'sambar deer', bear: 'sun bear', croc: 'crocodile', viper: 'gaboon viper', cobra: 'king cobra', frog: 'any frog', greenfrog: 'red-eyed tree frog', dartfrog: 'dart frog (buzz)', dartfrog2: 'dart frog (chirps)', brownfrog: 'brown frog', dolphin: 'Amazon river dolphin', otter: 'giant otter', otter2: 'smooth-coated otter', podocnemis: 'yellow-spotted river turtle', softshell: 'softshell turtle', terrapin: 'river terrapin', tigerfish: 'goliath tigerfish (splash)', carp: 'giant carp (splash)', chimp: 'chimpanzee', orang: 'orangutan', buffalo: 'water buffalo' };
 const MOODS: [string, number][] = [['calm', 0], ['contact', 4], ['alarm', 1], ['anger', 2], ['pain', 3]];
 /** What the call was built from. */
-const REAL = ['jaguar', 'tiger', 'chimp', 'macaw', 'hornbill', 'elephant'], KIN = ['macaque', 'hog', 'bear', 'orang'], PAPER = ['deer', 'leopard', 'gorilla', 'spider', 'greenfrog', 'dartfrog', 'piranha', 'hippo', 'buffalo', 'croc', 'cobra', 'heron', 'lizard'];
+const REAL = ['jaguar', 'tiger', 'chimp', 'macaw', 'hornbill', 'elephant'], KIN = ['macaque', 'hog', 'bear', 'orang'], PAPER = ['deer', 'gorilla', 'spider', 'greenfrog', 'dartfrog', 'piranha', 'hippo', 'buffalo', 'croc', 'cobra', 'heron', 'lizard'];
 const from = (id: string) => (REAL.includes(id) ? 'recording' : KIN.includes(id) ? 'recording, partly or of a relative' : PAPER.includes(id) ? 'published numbers' : 'description only');
 
 export function page() {

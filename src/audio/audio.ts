@@ -19,8 +19,8 @@ export async function bakeSounds(pool: Pool): Promise<Map<string, Float32Array>>
   for (const l of LAYERS) go('L' + l, ['layer', l]); for (const f of FX) for (let v = 0; v < 3; v++) go('F' + f + v, ['fx', f, v + 1]); for (let v = 0; v < 2; v++) go('Fecho' + v, ['fx', 'echo', v + 1]); for (let r = 0; r < 3; r++) for (let v = 0; v < SONGS; v++) go('S' + r + v, ['song', r, v]);
   await Promise.all(jobs); return out;
 }
-/** Makes one call: species, kind (+10 = young), animal, take. */
-export type MakeCall = (id: string, kind: number, who: number, take: number) => Promise<Float32Array>;
+/** Makes one call: species, kind (+10 = young), animal, take, size of its body against the average. */
+export type MakeCall = (id: string, kind: number, who: number, take: number, size?: number) => Promise<Float32Array>;
 interface Loop { g: GainNode; p?: PannerNode; want: number }
 interface Place { x: number; y: number; z: number; k: number; /** Size of the source in metres: a big one stays loud further out. */ ref: number }
 const NOWHERE: Place = { x: 0, y: 0, z: 0, k: 0, ref: 4 };
@@ -55,15 +55,16 @@ export class Audio {
     this.voices++; s.onended = () => { this.voices--; this.moving.delete(p); for (const q of out) q.disconnect(); }; s.start(c.currentTime + delay);
   }
   /** An animal calls; its voice is computed now, in a worker, for this one time. */
-  async say(id: string, kind: number, who: number, x: number, y: number, z: number, d: number, wet = false) {
-    if (this.making > 8 || this.voices > 24 || this.ctx.state !== 'running') return; this.making++; try { const t = this.ctx.currentTime, o = await this.make1(id, kind, who, ++this.take), L = LOUD[id] ?? [0.5, 15]; this.at(this.buffer(o), x, y, z, L[0] * MOOD[kind % 10], L[1] * 0.34, 1, Math.max(0, d / 343 - (this.ctx.currentTime - t)), d, { wet, id: who }); } catch (e) { console.warn('no call', id, e); } finally { this.making--; }
+  async say(id: string, kind: number, who: number, x: number, y: number, z: number, d: number, o: { wet?: boolean; id?: number; size?: number } = {}) {
+    if (this.making > 8 || this.voices > 24 || this.ctx.state !== 'running') return; this.making++; try { const t = this.ctx.currentTime, s = await this.make1(id, kind, who, ++this.take, o.size), L = LOUD[id] ?? [0.5, 15]; this.at(this.buffer(s), x, y, z, L[0] * MOOD[kind % 10], L[1] * 0.34, 1, Math.max(0, d / 343 - (this.ctx.currentTime - t)), d, o); } catch (e) { console.warn('no call', id, e); } finally { this.making--; }
   }
   volume(v: number) { this.master.gain.setTargetAtTime(v * v * 1.7, this.ctx.currentTime, 0.05); }
   private fx(id: string, e: { x: number; y: number; z: number }, g: number, ref = 3, rate = 1) { const v = Math.floor(Math.random() * 3); this.at(this.make('F' + id + v), e.x, e.y, e.z, g, ref, rate * (0.92 + Math.random() * 0.16)); }
 
   event(e: Ev, sim: Sim) {
     const p = sim.player, d = Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z), k = e.k ?? 1; switch (e.t) {
-      case 'call': { let id = e.sp!, kind = e.k ?? 0; if (d > (LOUD[id]?.[1] ?? 15) * 7) return; const W = sim.world, wet = SWIMS.has(id) && W.waterHeight(e.x, e.z) > e.y + 0.05; if (id === 'frog') { const q = W.regions(e.x, e.z), who = (e.id ?? 0) % 3; id = q[0] > 0.5 ? ['greenfrog', 'dartfrog', 'dartfrog2'][who] : q[2] > 0.5 && who === 1 ? 'greenfrog' : 'brownfrog'; } if (kind % 10 === 0 && (id === 'dolphin' ? wet : Math.random() < contact(id, d))) kind += 4; void this.say(id, kind, e.id ?? 0, e.x, e.y, e.z, d, wet); return; }
+      case 'call': { let id = e.sp!, kind = e.k ?? 0; if (d > (LOUD[id]?.[1] ?? 15) * 7) return; const W = sim.world, wet = SWIMS.has(id) && W.waterHeight(e.x, e.z) > e.y + 0.05; const a = sim.fauna.live.find((q) => q.id === e.id); if (id === 'frog') id = a?.body ?? 'greenfrog'; if (kind % 10 === 0 && (id === 'dolphin' ? wet : Math.random() < contact(id, d))) kind += 4; // The seed stays with the animal; its id is new each time its group wakes.
+        void this.say(id, kind, a ? Math.floor(a.seed * 2 ** 31) : 0, e.x, e.y, e.z, d, { wet, id: e.id, size: a?.scale }); return; }
       case 'step': case 'land': { const g = sim.world.sample(e.x, e.z), wet = sim.world.waterHeight(e.x, e.z) > e.y + 0.04, id = wet ? 'wade' : g.rock > 0.4 ? 'rock' : g.shore < 2.5 || (sim.sky.wet > 0.6 && Math.random() < 0.4) ? 'mud' : sim.world.forest(e.x, e.z) < 0.5 ? 'grass' : 'leaf'; this.fx(id, { x: e.x, y: e.y, z: e.z }, (e.t === 'land' ? 0.75 : 0.42) * k, 2); if (id === 'leaf' && Math.random() < 0.2) this.fx('rustle', e, 0.08, 2); return; }
       case 'foot': if (d < 32) this.fx('leaf', e, clamp(k * 0.34, 0.03, 0.8), 2 + k, k > 1.5 ? 0.55 : 1); if (d < 40 && k > 1.6) this.fx('thud', e, 0.5, 5, 0.7); return; case 'splash': this.fx('splash', e, clamp(0.35 * k, 0.05, 1), 5, clamp(1.2 - k * 0.2, 0.6, 1.2)); if (k > 1.4) this.fx('jump', e, 0.5, 6); return; case 'plop': this.fx('plop', e, clamp(0.5 * k, 0.1, 0.9), 4, clamp(1.4 - k * 0.4, 0.7, 1.4)); return;
       case 'stroke': this.fx('wade', e, 0.45, 2, 0.8); return; case 'climb': this.fx('rustle', e, 0.22, 2, 0.8); this.fx('knock', e, 0.1, 2, 0.7); return; case 'thud': this.fx('thud', e, 0.6 * k, 4); return; case 'knock': this.fx('knock', e, 0.9 * k, 9); return; case 'rustle': if (d < 60) this.fx('rustle', e, 0.38 * k, 4); return; case 'wing': if (d < 60) this.fx('wing', e, 0.4 + k * 0.4, 4, 1.35 - k * 0.6); return; case 'burst': this.fx('rustle', e, 0.6, 6); this.fx('wing', e, 0.7, 6); return; case 'throw': this.fx('throw', e, 0.35, 2); return; case 'eat': this.fx('eat', e, 0.5, 3, k > 1.5 ? 0.6 : 1); return; case 'sip': if (d < 20) this.fx('sip', e, 0.25, 3); return; case 'drink': this.fx('sip', e, 0.6, 2); return; case 'pick': this.fx('rustle', e, 0.2, 2, 1.3); return; case 'kill': this.fx('rustle', e, 0.8, 7, 0.7); this.fx('thud', e, 0.7, 7); return;

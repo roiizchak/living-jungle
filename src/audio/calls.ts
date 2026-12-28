@@ -124,9 +124,9 @@ const CALLS: Record<string, (c: C, k: number) => Float32Array> = {
   bat: (c, k) => k === 2 || k === 3 ? c.rep(c.n(4, 8), () => [c.v({ d: c.u(0.04, 0.1), f: [[0, 2600], [0.4, 3900], [1, 2300]], e: tract([[3800, 1800, 0], [7800, 2500, -5]], 0), n: 0.2, chaos: 0.5 }), 0.03 + 0.04 * c.r()]) : c.rep(c.n(5, 9), () => [c.w(0.014, (t) => 14500 - 330000 * t, hump(0.014, 0.002, 0.008), 0, 0.02), k ? 0.035 : 0.075 + 0.02 * c.r()]),
 };
 export const CALL_IDS = Object.keys(CALLS);
-/** kind 0-4 (+10 for a young animal); who = the animal's own number, which fixes its voice; take = which time it calls. */
-export function call(id: string, kind: number, who: number, take = 0): Float32Array {
-  const h = [...id].reduce((s, x) => hash(s, x.charCodeAt(0)), 1), young = kind >= 10, k = young ? kind - 10 : kind, p = person(rng(hash(h, who)), young), r = rng(hash(h, who, k, take)), u = (a: number, b: number) => a + (b - a) * r();
+/** kind 0-4 (+10 for a young animal); who = the animal's own number, which fixes its voice; take = which time it calls; body = its size against the average. */
+export function call(id: string, kind: number, who: number, take = 0, body = 0): Float32Array {
+  const h = [...id].reduce((s, x) => hash(s, x.charCodeAt(0)), 1), young = kind >= 10, k = young ? kind - 10 : kind, p = person(rng(hash(h, who)), young, body), r = rng(hash(h, who, k, take)), u = (a: number, b: number) => a + (b - a) * r();
   const c: C = { r, p, young, u, n: (a, b) => Math.floor(u(a, b + 0.999)), v: (n, loud = 1) => { const o = note(n, p, r); return loud === 1 ? o : scale(o, loud); }, rep: (n, f) => join(...Array.from({ length: n }, (_, i) => f(i, n > 1 ? i / (n - 1) : 0)).flat()), w: (d, f, env, harm, breath) => whistle(d, (t) => Math.min(15500, f(t) * p.pitch), r, env, harm, breath), b: (d, f0, f1, env, q) => burst(d, f0 / p.size, f1 / p.size, env, r, q) };
   const o = (CALLS[id] ?? CALLS.frog)(c, k); let e = o.length; while (e > 800 && Math.abs(o[e - 1]) < 1e-4) e--; return finish(o.slice(0, e));
 }

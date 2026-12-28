@@ -36,10 +36,7 @@ export const PAIRS = {
   // The muntjac recordings are of another deer with a longer, rougher bark, so the sambar follows the paper.
   deer1: { id: 'deer', k: 1, f0: [400, 1500], pub: { length: [0.12, 0.19], pitch: [730, 1200], centre: [1300, 2600] }, src: 'Volodin et al. 2017' },
   tiger0: { id: 'tiger', k: 0, f0: [70, 400], pub: { length: [1, 2.2], pitch: [113, 185], centre: [220, 520] }, src: 'JASA 128, 2485', top: 2000 },
-  leopard0: { id: 'leopard', k: 0, f0: [30, 400], pub: { every: [0.25, 0.8], high: [130, 350] }, src: 'Growcott et al. 2025', top: 4000 },
-  gorilla2: { id: 'gorilla', k: 2, f0: [150, 900], pub: { notes: [8, 40] }, src: 'Wright et al. 2021', top: 3000 },
   spider0: { id: 'spider', k: 0, f0: [400, 3000], pub: { pitch: [1000, 2300] }, src: 'Ramos-Fernandez 2008, in PMC13896513' },
-  orang0: { id: 'orang', k: 0, f0: [50, 900], pub: { length: [12, 60], low: [50, 130] }, src: 'eLife 88348', top: 3000 },
   greenfrog0: { id: 'greenfrog', k: 0, f0: [100, 3000], pub: { centre: [1500, 2500], length: [0.03, 0.4] }, src: 'J. Exp. Biol. 225, jeb244460' },
   dartfrog0: { id: 'dartfrog', k: 0, f0: [100, 400], pub: { length: [0.5, 1.05], pitch: [143, 175], centre: [2700, 3300] }, src: 'bioRxiv 515122' },
   piranha0: { id: 'piranha', k: 0, f0: [60, 400], pub: { note: [0.1, 0.18], pitch: [108, 132] }, src: 'PubMed 21993790', top: 2000 },
