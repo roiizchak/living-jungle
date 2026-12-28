@@ -67,6 +67,20 @@ Butterflies and fish are only decoration today and are not counted.
 
 (R1 = before commit 56a05b1, R2 = commit 56a05b1.)
 
+## Real rock (2026-12-28)
+
+- `src/sim/rock.ts` builds rock where the 1 m ground is steep (`steepOf`: over 1.4 m per metre and 1.8 m high; two thirds of these places are neither falls nor crags). Rock only **takes away**: a wall is cut back up to 1.75 m, measured horizontally along the way down, in beds, blocks, joints and overhangs. So `World.groundHeight` stays as it was and falling water, animals and trees are never inside rock. One exception: a sill under the lip of a fall reaches up to 0.35 m below the water.
+- The result is a field of signed distances on a world-aligned grid (3 per metre, one run per column). The mesh (surface nets, fine and half as fine) and touch use the same numbers: `World.solid` (distance), `floorAt` (floor below a height, NaN inside rock), `stand` (seen from above). The player, stones and camera use them; animals get a world whose `groundHeight` is `stand` (`sim.ts`). Without a loaded chunk they fall back to the plain ground.
+- It is built inside the chunk job, so ground and rock arrive together. Under rock the drawn ground is pulled down (`Rock.low`).
+- Beds, joints and blocks are cells with hashed borders. `render/rock.ts` repeats `h2`, `line`, `cell`, `root` exactly, so the fine cracks lie on the real joints. **Change them in both files.**
+- Plants on rock come with the rock (`plants` go into the undergrowth slot, `trees` = vines, small trees, rubble into the tree slot); `flora.ts` leaves rock free (`ROCKY`).
+
+Findings: a field that jumps at block borders gives melted shapes; give each block its real distance to the border (`Beds.face`). Take `dFdx(P)` into a variable before choosing a projection axis per pixel, else the gradients explode and the texture turns flat. three.js `dFdy` points up, so the face normal is `dFdx(P) x dFdy(P)`. Set `geometry.boundingSphere`, else three.js walks through every point. Keep no second reference to mesh arrays, or freeing them after the upload does nothing.
+
+Cost (production build, 2560x1440, old and new in turn, other programs running): GPU p50 1.4 -> 1.7 to 1.9 ms at a wall filling the screen, 1.6 -> 2.1 at a crag, no change at the start; main thread p50 +0 to 0.5 ms; 5 frames over 25 ms in 100 s of running with both builds; loading +1 s; script memory +35 to 80 MB. Worker: 60 to 70 ms per chunk with rock on average (median about 45, 27 m fall about 300), 70 of 197 chunks have rock; every chunk pays about 9 ms to look for steep ground.
+
+Scores (three fresh judges per round, the last round one): `cliff.jpg` 4, 4, 4; own views 5, 5.5, 5. Two of the four fixed cameras now stand on the edge or 1 m from the wall, because the map changed after they were frozen. Worst faults: soft clay look within 2 m, regular blocks in the middle distance, crack lines too even.
+
 ## First build (2026-12-26)
 
 Start: `npm start` (builds, serves on http://localhost:5180 and opens the browser).
@@ -121,7 +135,7 @@ Waterfall (folded curtain), cliffs (cloth), wet leaves (white), night (black), m
 ## Known weak points
 
 - Animals up close: birds and frogs look most like toys (helpers gave 3 of 10); red river hog (3 of 10); mask-like faces of monkeys and the sun bear; flying birds look disjointed from some sides.
-- Cliffs are made of 1 m steps, so big rock faces look angular close by.
+- Rock looks soft and clay-like within about 2 m; see "Real rock".
 - Water looks slightly grainy when zoomed or in low light.
 - Sound was only measured, never heard by the builder. Cat, monkey and parrot calls are probably the most artificial.
 
