@@ -44,7 +44,7 @@ export class RockGfx {
     const p = attribute('position', 'vec3').add(this.off); m.vertexNode = U.jvp.mul(vec4(p, 1));
     const P = varying(p), Nv = varying(attribute('nrm', 'vec4').mul(2).sub(1)), J = varying(attribute('joint', 'vec3')), I = varying(attribute('info', 'vec4')), now = varying(U.vp.mul(vec4(p, 1))), prev = varying(U.pvp.mul(vec4(p, 1))), vis = varying(canopyAt(p));
     m.fragmentNode = mrt(() => {
-      const nf = normalize(dFdx(P).cross(dFdy(P))), n0 = normalize(normalize(Nv.xyz).add(nf.mul(1.1))).toVar(), aoV = Nv.w.mul(0.5).add(0.5), wet0 = I.x, top = I.y, q3 = vec3(P.x.add(U.org.x), P.y, P.z.add(U.org.y)), px = max(dFdx(P).length(), dFdy(P).length());
+      const nf = normalize(dFdx(P).cross(dFdy(P))), ns = normalize(Nv.xyz), n0 = normalize(ns.add(nf.mul(mix(0.3, 1.1, smoothstep(1.5, 9, U.cam.sub(P).length()))))).toVar(), aoV = Nv.w.mul(0.5).add(0.5), wet0 = I.x, top = I.y, q3 = vec3(P.x.add(U.org.x), P.y, P.z.add(U.org.y)), px = max(dFdx(P).length(), dFdy(P).length());
       // One projection axis per pixel, chosen by chance near the borders; the temporal filter blends them.
       const w3 = pow(n0.abs(), vec3(5)), rn = ign(screenCoordinate.xy.add(31)).mul(w3.x.add(w3.y).add(w3.z)), ax = rn.lessThan(w3.x), ay = rn.greaterThan(w3.x.add(w3.z));
       const pick = (v: any) => select(ax, v.zy, select(ay, v.xz, v.xy)), uv = pick(q3).toVar(), gx = pick(dFdx(P)).toVar(), gy = pick(dFdy(P)).toVar();
@@ -59,7 +59,7 @@ export class RockGfx {
       // Colour: beds, single blocks, big pale and dark areas.
       const warm = mix(vec3(1.12, 1.0, 0.84), vec3(0.9, 0.99, 1.06), smoothstep(0.25, 0.75, bedT.mul(0.6).add(nC.g.mul(0.4))));
       const alb = c1.rgb.mul(c2.rgb.mul(2.6).add(0.4)).mul(warm).mul(mix(0.78, 1.3, bedT)).mul(mix(0.82, 1.2, id)).mul(mix(0.7, 1.35, nC.r)).mul(1.35).toVar();
-      const slope = n0.y, wall = smoothstep(0.75, 0.35, slope.abs());
+      const slope = ns.y.add(nA.g.sub(0.5).mul(0.25)).add(hgt.sub(0.5).mul(0.2)), wall = smoothstep(0.75, 0.35, slope.abs());
       // Lichen, rust, dark runs of water.
       alb.assign(mix(alb, vec3(0.36, 0.37, 0.3), smoothstep(0.66, 0.8, nB.a.mul(0.55).add(nA.g.mul(0.45))).mul(0.55).mul(wet0.oneMinus())));
       alb.assign(mix(alb, alb.mul(vec3(1.7, 1.0, 0.5)), smoothstep(0.6, 0.85, nA.r.mul(0.6).add(nC.b.mul(0.4))).mul(0.6)));
@@ -67,17 +67,17 @@ export class RockGfx {
       alb.mulAssign(mix(vec3(1), vec3(0.3, 0.31, 0.28), streak.mul(0.85)));
       // Green film where water stays, moss on tops, in cracks and near the falls.
       const low = smoothstep(1.4, 0.1, I.z.mul(12.75).sub(5)), algae = saturate(smoothstep(0.45, 0.75, nA.g.mul(0.5).add(nB.r.mul(0.25)).add(wet0.mul(0.42)).add(aoV.oneMinus().mul(0.2))).mul(0.8).add(low.mul(0.5)));
-      alb.assign(mix(alb, mix(vec3(0.05, 0.062, 0.022), vec3(0.085, 0.11, 0.03), nB.g).mul(mix(0.6, 1.3, hgt)), algae.mul(mix(0.35, 0.75, wet0))));
+      alb.assign(mix(alb, mix(vec3(0.04, 0.048, 0.02), vec3(0.085, 0.115, 0.028), nB.g).mul(mix(0.55, 1.4, hgt)), algae.mul(mix(0.35, 0.8, smoothstep(0.35, 0.65, nC.r.mul(0.5).add(nA.b.mul(0.5)))))));
       const mossy = smoothstep(0.56, 0.78, slope.mul(0.5).add(nA.a.mul(0.26)).add(nB.b.mul(0.2)).add(hgt.mul(0.12)).add(wet0.mul(0.12)).add(rim.mul(slope).mul(0.1)).add(nC.b.sub(0.5).mul(0.3))).toVar(), mo = tx(MAT.moss, 1.25);
       alb.assign(mix(alb, mo.rgb.mul(mix(0.85, 1.5, nA.b)), mossy));
       // Leaf litter lies on the flat top where the wall ends.
-      const soil = smoothstep(0.35, 0.75, top.mul(0.8).add(nA.b.mul(0.5)).sub(0.2).mul(smoothstep(0.7, 0.92, slope))).toVar(), li = tx(MAT.litter, 2); alb.assign(mix(alb, li.rgb, soil));
+      const li = tx(MAT.litter, 2), soil = smoothstep(0.4, 0.55, top.mul(0.85).add(nA.b.sub(0.5).mul(0.7)).add(li.a.sub(0.5).mul(0.35))).mul(smoothstep(0.62, 0.8, slope)).toVar(); alb.assign(mix(alb, li.rgb, soil));
       alb.mulAssign(mix(1, 0.16, crack.mul(soil.oneMinus()).mul(mossy.mul(0.5).oneMinus())));
       // Fine relief along the chosen axis.
       const nm = d1.xy.sub(0.5).mul(1.5).add(d2.xy.sub(0.5).mul(1.1)).mul(mix(1, 0.35, mossy)).add(tn(MAT.moss, 1.25).xy.sub(0.5).mul(mossy)), bend = select(ax, vec3(0, nm.y, nm.x), select(ay, vec3(nm.x, 0, nm.y), vec3(nm.x, nm.y, 0)));
-      const edge = (d: any, lo: any, hi: any, v: any) => v.mul(smoothstep(0.09, 0.0, d)).mul(select(lo.lessThan(hi), -1, 1)).mul(0.55).mul(open), n = normalize(n0.add(bend).add(edge(dA, A.y, A.z, vec3(this.dir.x, 0, this.dir.y))).add(edge(dB, B.y, B.z, vec3(this.dir.y.negate(), 0, this.dir.x))).add(edge(dS, S.y, S.z, vec3(0, 1, 0))));
+      const edge = (d: any, lo: any, hi: any, v: any) => v.mul(smoothstep(0.09, 0.0, d)).mul(select(lo.lessThan(hi), -1, 1)).mul(0.55).mul(open), n1 = normalize(n0.add(bend).add(edge(dA, A.y, A.z, vec3(this.dir.x, 0, this.dir.y))).add(edge(dB, B.y, B.z, vec3(this.dir.y.negate(), 0, this.dir.x))).add(edge(dS, S.y, S.z, vec3(0, 1, 0)))), V = normalize(U.cam.sub(P)), n = normalize(n1.add(V.mul(max(float(0.22).sub(dot(n1, V)), 0))));
       const wet = saturate(max(max(U.wet.mul(mix(0.35, 1, vis.x)), wet0.mul(mix(0.55, 1, streak))), low)).toVar(); alb.mulAssign(mix(1, 0.5, wet.mul(0.9)));
-      const rough = mix(mix(d1.z, 0.95, max(mossy, soil)), mix(0.34, 0.75, mossy), wet), ao = aoV.mul(mix(d1.w, 1, 0.3)).mul(mix(1, 0.35, crack));
+      const rough = mix(mix(d1.z, 0.95, max(mossy, soil)), mix(0.42, 0.8, mossy), wet), ao = mix(0.22, 1, aoV).mul(mix(d1.w, 1, 0.3)).mul(mix(1, 0.35, crack));
       return [shade({ alb, n, p: P, rough, ao, vis, f0: float(0.035) }), vec4(motion(now, prev), 0, 0), vec4(n.mul(0.5).add(0.5), rough)];
     });
     return m;

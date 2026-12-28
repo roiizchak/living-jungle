@@ -10,7 +10,6 @@ export const N = 64 * Q;
 const PAD = 8, M = 64 + 2 * PAD + 1;
 /** Deepest cut, reach of the search for the wall face, and the distances from steep ground where drawn ground is lowered, solid rock ends, rock is gone. */
 const CUT = 1.75, STEP = 0.3, REACH = 7, LOW = 2.9, SLAB = 4.1, END = 5;
-const key = (i: number, j: number) => i * 1048583 + j;
 
 /** Bedding and joints. The shader (render/rock.ts) repeats bed() and joint() exactly, so its fine cracks lie on the real ones. */
 export const BED = 1.15, BENCH = 4.7, MAJOR = 6.3;
@@ -68,7 +67,7 @@ class Beds {
     const hb = h2(ia * 31 + k, ib * 17 + 3), ben = cell(s, 14, BENCH), A = cell(a, 15, MAJOR), B = cell(b, 16, MAJOR);
     const dA = Math.min(a - line(A, 15, MAJOR), line(A + 1, 15, MAJOR) - a), dB = Math.min(b - line(B, 16, MAJOR), line(B + 1, 16, MAJOR) - b), hB = h2(A * 13 + ben, B * 29 + 5);
     const small = m.at(x * 0.75 + y * 0.4, z * 0.75 - y * 0.55);
-    let c = 0.16 + 0.55 * hB * hB + 0.3 * over + 0.07 * small + blocky * (t[q * 4 + 1] + (hb < 0.08 ? 0.75 : 0.4 * hb));
+    let c = 0.16 + 0.55 * hB * hB + 0.3 * over + 0.07 * small + blocky * (t[q * 4 + 1] + (hb < 0.05 ? 0.55 : 0.42 * hb));
     c += 0.6 * smooth(0.5, 0.05, Math.min(dA, dB)) * smooth(0.25, 0.75, hB + 0.3 * over) + blocky * (0.2 * smooth(0.26, 0, Math.min(da, db)) + 0.13 * smooth(0.2, 0, ds)) + round;
     return c < 0.08 ? 0.08 : c > CUT ? CUT : c;
   }
@@ -91,11 +90,15 @@ export function buildRock(w: World, ci: number, cj: number, st = w.steep(ci, cj)
   const mid = X0 * o[2] + Z0 * o[3], beds = new Beds(lo + mid - 14, hi + mid + 14);
   const G = 33, shore = new Float32Array(G * G), water = new Float32Array(G * G), g = { h: 0, water: 0, shore: 0, fx: 0, fz: 0, rock: 0 }; for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { w.sample(X0 + i * 2, Z0 + j * 2, g); shore[j * G + i] = g.shore; water[j * G + i] = Math.max(g.water, -1e4); }
   const grid = (A: Float32Array, x: number, z: number) => { const u = clamp(x / 2, 0, 31.999), v = clamp(z / 2, 0, 31.999), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * G + i; return (A[k] * (1 - a) + A[k + 1] * a) * (1 - b) + (A[k + G] * (1 - a) + A[k + G + 1] * a) * b; };
+  // Where a river goes over an edge a sill of rock reaches up to just under the water; its bed is metres deep there and would show an open side.
+  const falls = w.waterfalls(X0 + 32, Z0 + 32, 75), sill = new Float32Array(67 * 67).fill(-1e9);
+  for (const f of falls) for (let j = 0; j < 67; j++) for (let i = 0; i < 67; i++) { const x = i - 1, z = j - 1, k = (z + PAD) * M + x + PAD; if (near[k] > 3 || Math.abs(X0 + x - f.x) > f.width * 1.6 + 9 || Math.abs(Z0 + z - f.z) > f.width * 1.6 + 9) continue; w.sample(X0 + x, Z0 + z, g); if (g.shore < 0.5 && g.water > f.bottom + 0.8 && g.water < f.top + 2) sill[j * 67 + i] = lerp(g.water - 0.35, H[k], smooth(1.6, 3, near[k])); }
+  const sillAt = (x: number, z: number) => { const u = clamp(x + 1, 0, 65.999), v = clamp(z + 1, 0, 65.999), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * 67 + i; return Math.min(sill[k], sill[k + 1], sill[k + 67], sill[k + 68]) < -1e8 ? -1e9 : (sill[k] * (1 - a) + sill[k + 1] * a) * (1 - b) + (sill[k + 67] * (1 - a) + sill[k + 68] * a) * b; };
   // ---- distances ----
   const y0 = new Int16Array(C * C), off = new Uint32Array(C * C + 1), jc = new Float32Array(C * C * 3), P = new Float64Array(REACH + 1), F = new Float64Array(REACH + 1); let val = new Int8Array(1 << 18), n = 0;
   for (let kz = 0; kz < C; kz++) for (let kx = 0; kx < C; kx++) {
     const c = kz * C + kx, gx = kx - E, gz = kz - E, x = gx / Q, z = gz / Q, d = at(near, x, z); off[c] = n; if (d >= END) continue;
-    const h = tri(x, z), wxp = X0 + x, wzp = Z0 + z, slab = 0.06 - 0.6 * smooth(SLAB, END, d); let dx = 0, dz = 0, ray = 0, foot = 1e9;
+    const h = falls.length ? Math.max(tri(x, z), sillAt(x, z)) : tri(x, z), wxp = X0 + x, wzp = Z0 + z, slab = 0.06 - 0.6 * smooth(SLAB, END, d); let dx = 0, dz = 0, ray = 0, foot = 1e9;
     if (d < CUT + 0.6) { dx = at(S, x - 1, z) - at(S, x + 1, z); dz = at(S, x, z - 1) - at(S, x, z + 1); const l = Math.hypot(dx, dz); if (l > 0.3) { dx /= l; dz /= l; ray = REACH; } }
     if (ray) { let m = h; P[0] = h; for (let i = 1; i <= ray; i++) { m = Math.min(m, tri(x + dx * i * STEP, z + dz * i * STEP)); P[i] = m; } for (let i = 0; i <= ray; i++) F[i] = smooth(0.8, 2.1, (P[Math.max(0, i - 1)] - P[Math.min(ray, i + 1)]) / ((Math.min(ray, i + 1) - Math.max(0, i - 1)) * STEP)); foot = P[ray] + 0.05; }
     const cutAny = ray && P[0] - P[ray] > 0.4, top = Math.ceil((h + slab) * Q) + 1, bot = Math.floor(((cutAny ? Math.min(P[ray], h) : h) + slab) * Q) - 2, len = top - bot + 1; if (n + len > val.length) { const v = new Int8Array(val.length * 2); v.set(val); val = v; }
@@ -129,9 +132,10 @@ export function buildRock(w: World, ci: number, cj: number, st = w.steep(ci, cj)
         let neg = 0; for (let q = 0; q < 4; q++) { const s = off[cn[q]], p = (y + 1) * st - y0[cn[q]], e = p < 0 ? -127 : p >= off[cn[q] + 1] - s ? 127 : val[s + p]; v[q + 4] = e; if (e < 0) neg++; } const all = neg + was; was = neg;
         if (all && all < 8) {
           let sx = 0, sy = 0, sz = 0, m = 0; for (let e = 0; e < 12; e++) { const p = EA[e], q = EB[e], f = v[p], g = v[q]; if (f < 0 === g < 0) continue; const t = f / (f - g); sx += (p & 1) + ((q & 1) - (p & 1)) * t; sz += ((p >> 1) & 1) + (((q >> 1) & 1) - ((p >> 1) & 1)) * t; sy += (p >> 2) + ((q >> 2) - (p >> 2)) * t; m++; }
-          const u = sx / m, t = sz / m, r = sy / m, X = (q: number) => (v[q] + (v[q + 1] - v[q]) * u); let gx = 0, gy = 0, gz = 0;
-          { const a = X(0), b = X(2), c = X(4), d = X(6), e = a + (b - a) * t, f = c + (d - c) * t; gy = f - e; gz = (b - a) * (1 - r) + (d - c) * r; const p = (v[1] - v[0]) * (1 - t) + (v[3] - v[2]) * t, q = (v[5] - v[4]) * (1 - t) + (v[7] - v[6]) * t; gx = p * (1 - r) + q * r; const l = 1 / (Math.hypot(gx, gy, gz) || 1); nor.push(gx * l, gy * l, gz * l); }
-          ids.push(pos.length / 3); pos.push(((i - 1 + sx / m) * st) / Q, ((y + sy / m) * st) / Q, ((k - 1 + sz / m) * st) / Q);
+          let u = sx / m, t = sz / m, r = sy / m; const X = (q: number) => (v[q] + (v[q + 1] - v[q]) * u); let gx = 0, gy = 0, gz = 0;
+          // From the middle of the crossings two steps towards the true surface.
+          for (let it = 0; it < 3; it++) { const a = X(0), b = X(2), c = X(4), d = X(6), e = a + (b - a) * t, f = c + (d - c) * t; gy = f - e; gz = (b - a) * (1 - r) + (d - c) * r; const p = (v[1] - v[0]) * (1 - t) + (v[3] - v[2]) * t, q = (v[5] - v[4]) * (1 - t) + (v[7] - v[6]) * t; gx = p * (1 - r) + q * r; const l = 1 / (Math.hypot(gx, gy, gz) || 1); if (it === 2) { nor.push(gx * l, gy * l, gz * l); break; } const k = (e * (1 - r) + f * r) * l * l; u = clamp(u - gx * k, 0, 1); r = clamp(r - gy * k, 0, 1); t = clamp(t - gz * k, 0, 1); }
+          ids.push(pos.length / 3); pos.push(((i - 1 + u) * st) / Q, ((y + r) * st) / Q, ((k - 1 + t) * st) / Q);
         } else ids.push(-1);
         for (let q = 0; q < 4; q++) v[q] = v[q + 4];
       }
@@ -151,7 +155,7 @@ export function buildRock(w: World, ci: number, cj: number, st = w.steep(ci, cj)
   if (!index.length) return null;
   // ---- what the shader needs per point ----
   const V = pos.length / 3, joint = new Float32Array(V * 3), info = new Uint8Array(V * 8), field = (x: number, y: number, z: number) => { const u = x * Q + E, v = y * Q, t = z * Q + E, i = Math.floor(u), j = Math.floor(v), k = Math.floor(t), a = u - i, b = v - j, e = t - k, c = clamp(k, 0, C - 2) * C + clamp(i, 0, C - 2), m = (p: number) => get(p, j) * (1 - b) + get(p, j + 1) * b; return ((m(c) * (1 - a) + m(c + 1) * a) * (1 - e) + (m(c + C) * (1 - a) + m(c + C + 1) * a) * e) / 127; };
-  const falls = w.waterfalls(X0 + 32, Z0 + 32, 75), seats: number[] = [], reg = w.regions(X0 + 32, Z0 + 32, [0, 0, 0]);
+  const seats: number[] = [], reg = w.regions(X0 + 32, Z0 + 32, [0, 0, 0]);
   for (let i = 0; i < V; i++) {
     const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], X = X0 + x, Z = Z0 + z, a = nor[i * 3], b = nor[i * 3 + 1], c = nor[i * 3 + 2]; const ui = Math.floor(x * Q), uk = Math.floor(z * Q), ua = x * Q - ui, ub = z * Q - uk, uc = ((uk + E) * C + ui + E) * 3, J = (q: number) => (jc[uc + q] * (1 - ua) + jc[uc + 3 + q] * ua) * (1 - ub) + (jc[uc + C * 3 + q] * (1 - ua) + jc[uc + C * 3 + 3 + q] * ua) * ub; joint[i * 3] = J(0) + 0.06 * y; joint[i * 3 + 1] = J(1) - 0.05 * y; joint[i * 3 + 2] = y + J(2);
     const ao = sat(0.15 + 0.85 * (0.5 * sat(field(x + a * 0.4, y + b * 0.4, z + c * 0.4) / 0.4) + 0.5 * sat(field(x + a * 0.85, y + b * 0.85 + 0.15, z + c * 0.85) / 0.85)));
@@ -180,4 +184,12 @@ export function fieldOf(r: Rock, x: number, y: number, z: number): number {
   const one = (p: number, q: number) => { const s = r.at[p], l = r.at[p + 1] - s, h = q - r.y0[p]; return !l ? 127 : h < 0 ? -127 : h >= l ? 127 : r.val[s + h]; }, m = (p: number) => one(p, j) * (1 - b) + one(p, j + 1) * b;
   return ((m(c) * (1 - a) + m(c + 1) * a) * (1 - e) + (m(c + D) * (1 - a) + m(c + D + 1) * a) * e) / 127;
 }
-void key;
+/** Floor below a height, x and z from the chunk corner; null where the plain ground is right, NaN when the height is inside rock. */
+export function floorOf(r: Rock, x: number, z: number, from: number): number | null {
+  const i = Math.min(63, Math.floor(x)), j = Math.min(63, Math.floor(z)), u = x - i, v = z - j, k = j * 65 + i, n = r.near; if ((n[k] * (1 - u) + n[k + 1] * u) * (1 - v) + (n[k + 65] * (1 - u) + n[k + 66] * u) * v >= END) return null;
+  const L = r.low, b = L[k + 1], c = L[k + 65], low = u + v <= 1 ? L[k] + (b - L[k]) * u + (c - L[k]) * v : L[k + 66] + (c - L[k + 66]) * (1 - u) + (b - L[k + 66]) * (1 - v);
+  let y = from, f = fieldOf(r, x, y, z); if (f < 0) return NaN;
+  // Between two grid heights the field is a straight line, so going from one to the next misses nothing.
+  while (y > low) { const q = (Math.ceil(y * Q - 1e-6) - 1) / Q, g = fieldOf(r, x, q, z); if (g < 0) return Math.max(low, q + (g / (g - f)) * (y - q)); y = q; f = g; }
+  return low;
+}

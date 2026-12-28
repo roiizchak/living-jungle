@@ -1,5 +1,5 @@
 import { Noise2, clamp, hash, hash01, lerp, sat, smooth } from './rng';
-import { buildRock, steepOf, type Rock, type Steep } from './rock';
+import { buildRock, fieldOf, floorOf, steepOf, type Rock, type Steep } from './rock';
 
 export const CHUNK = 64;
 export const REGIONS = ['amazon', 'congo', 'asia'] as const;
@@ -325,6 +325,12 @@ export class World {
   private rocks = new Map<number, Rock | null>();
   /** Detailed rock of a chunk, if it has any and it is loaded. Without streaming (tests, tools) it is built here. */
   rock(ci: number, cj: number): Rock | null { const k = ci * 1048583 + cj; let r = this.rocks.get(k); if (r === undefined) { if (this.points) return null; if (this.rocks.size > 60) this.rocks.clear(); r = buildRock(this, ci, cj); this.rocks.set(k, r); } return r; }
+  /** Signed distance to loaded rock at a point: below 0 is inside. Capped at 1, also where there is none. */
+  solid(x: number, y: number, z: number): number { const ci = Math.floor(x / CHUNK), cj = Math.floor(z / CHUNK), r = this.rock(ci, cj); return r ? fieldOf(r, x - ci * CHUNK, y, z - cj * CHUNK) : 1; }
+  /** What one stands on at a point, seen from a height: drawn ground or rock, whichever comes first below. NaN when that height is inside rock. */
+  floorAt(x: number, z: number, from: number): number { const ci = Math.floor(x / CHUNK), cj = Math.floor(z / CHUNK), r = this.rock(ci, cj); return r ? floorOf(r, x - ci * CHUNK, z - cj * CHUNK, from) ?? this.groundHeight(x, z) : this.groundHeight(x, z); }
+  /** Ground or rock as seen from above. */
+  stand(x: number, z: number): number { const h = this.groundHeight(x, z), f = this.floorAt(x, z, h + 0.7); return f === f ? f : this.floorAt(x, z, h + 9); }
   setRock(ci: number, cj: number, r: Rock | null) { this.rocks.set(ci * 1048583 + cj, r); }
   get heldChunks() { return this.hc.size; }
 

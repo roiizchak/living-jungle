@@ -8,7 +8,7 @@ export type Mode = 'walk' | 'swim' | 'climb' | 'perch' | 'swing';
 /** Finds solid things and usable spots near a point. */
 export interface Near { solids(x: number, z: number, r: number, f: (s: Solid) => void): void; spots(x: number, z: number, r: number, f: (s: Spot) => void): void }
 
-const R = 0.32, EYE = 1.68, LOW = 0.92;
+const R = 0.32, EYE = 1.68, LOW = 0.92, STEP = 0.5;
 /** First-person body: walking, jumping, swimming, climbing and vine swinging. y is the height of the feet. */
 export class Player {
   x = 0; y = 0; z = 0; vx = 0; vy = 0; vz = 0; yaw = 0; pitch = 0; mode: Mode = 'walk'; grounded = true; eye = EYE; crouched = false;
@@ -16,11 +16,23 @@ export class Player {
   tree: Solid | null = null; private ang = 0; climbH = 0; vine: Spot | null = null; private rope = 1; private safe = { x: 0, y: 0, z: 0 }; private safeT = 0; private stuck = 0; jumped = false; private useHeld = false;
   /** Hand height above the feet while hanging. */ static readonly HANG = 2.05;
   constructor(private w: World, private near: Near) {}
-  place(x: number, z: number, yaw = this.yaw) { this.x = x; this.z = z; this.y = this.w.groundHeight(x, z); const wl = this.w.waterHeight(x, z); if (wl > this.y + 1.3) this.y = wl - 1.4; this.vx = this.vy = this.vz = 0; this.yaw = yaw; this.mode = 'walk'; this.tree = this.vine = null; this.push(); this.y = Math.max(this.y, this.w.groundHeight(this.x, this.z)); this.safe = { x: this.x, y: this.y, z: this.z }; }
+  place(x: number, z: number, yaw = this.yaw) { this.x = x; this.z = z; this.y = this.w.groundHeight(x, z); const wl = this.w.waterHeight(x, z); if (wl > this.y + 1.3) this.y = wl - 1.4; else this.y = this.w.stand(x, z); this.vx = this.vy = this.vz = 0; this.yaw = yaw; this.mode = 'walk'; this.tree = this.vine = null; this.push(); this.y = Math.max(this.y, this.ground(this.x, this.z)); this.safe = { x: this.x, y: this.y, z: this.z }; }
+  /** Drawn ground or rock under the body. Inside rock (a step that is too high) the feet stay where they are. */
+  private ground(x: number, z: number, feet = this.y) { const g = this.w.floorAt(x, z, feet + STEP); return g === g ? g : feet; }
+  /** Slope of what is under the feet, over half a metre. */
+  private slope(x: number, z: number): [number, number, number] { if (this.w.solid(x, this.y - 0.4, z) >= 1) return this.w.groundNormal(x, z); const e = 0.28, g = (u: number, v: number) => { const h = this.w.floorAt(u, v, this.y + 1); return h === h ? h : this.y + 1; }, a = (g(x - e, z) - g(x + e, z)) / (2 * e), b = (g(x, z - e) - g(x, z + e)) / (2 * e), l = 1 / Math.hypot(a, 1, b); return [a * l, l, b * l]; }
+  /** Keep the body out of rock walls and roofs: three points between knee and head. */
+  private pushRock() {
+    let hit = false; const w = this.w; for (let it = 0; it < 2; it++) for (const h of [STEP + 0.12, (STEP + this.eye) * 0.55, this.eye]) {
+      const y = this.y + h, f = w.solid(this.x, y, this.z); if (f >= R) continue; const e = 0.2; let gx = w.solid(this.x + e, y, this.z) - w.solid(this.x - e, y, this.z), gz = w.solid(this.x, y, this.z + e) - w.solid(this.x, y, this.z - e); const l = Math.hypot(gx, gz); if (l < 0.02) continue; gx /= l; gz /= l;
+      const m = Math.min(0.2, R - f); this.x += gx * m; this.z += gz * m; const vn = this.vx * gx + this.vz * gz; if (vn < 0) { this.vx -= gx * vn; this.vz -= gz * vn; } hit = true;
+    }
+    return hit;
+  }
   /** Height of something solid to stand on, if the feet can reach it. */
-  private floor(x: number, z: number, feet: number) { let h = this.w.groundHeight(x, z); this.near.solids(x, z, 1.5, (s) => { const t = dome(s, x, z); if (t > h && t <= feet + 0.5) h = t; }); return h; }
+  private floor(x: number, z: number, feet: number) { let h = this.ground(x, z, feet); this.near.solids(x, z, 1.5, (s) => { const t = dome(s, x, z); if (t > h && t <= feet + 0.5) h = t; }); return h; }
   private push() {
-    let hit = false;
+    let hit = this.pushRock();
     for (let it = 0; it < 2; it++) this.near.solids(this.x, this.z, R + 0.6, (s) => {
       if (s === this.tree) return; const k = KINDS[s.kind].form, soft = k === 'rock' || k === 'log'; if (this.y > s.top - 0.05) return; if (soft && dome(s, this.x, this.z) <= this.y + 0.5) return;
       let cx = s.x, cz = s.z; if (s.len) { const c = Math.cos(s.yaw), n = -Math.sin(s.yaw), t = clamp((this.x - s.x) * c + (this.z - s.z) * n, -s.len / 2, s.len / 2); cx += c * t; cz += n * t; }
@@ -48,28 +60,29 @@ export class Player {
     this.rescue(dt);
   }
   private move(i: Input, wx: number, wz: number, dt: number) {
-    const wl = this.w.waterHeight(this.x, this.z), g0 = this.w.groundHeight(this.x, this.z), depth = wl > g0 ? wl - g0 : 0, dip = wl - this.y; this.waterDepth = Math.max(0, Math.min(depth, dip));
+    const wl = this.w.waterHeight(this.x, this.z), g0 = this.ground(this.x, this.z), depth = wl > g0 ? wl - g0 : 0, dip = wl - this.y; this.waterDepth = Math.max(0, Math.min(depth, dip));
     const swim = wl > -1e6 && depth > 1.2 && dip > (this.mode === 'swim' ? 0.95 : 1.15); if (swim !== (this.mode === 'swim')) this.mode = swim ? 'swim' : 'walk';
     if (swim) {
       const cp = Math.cos(this.pitch), up = i.f * Math.sin(this.pitch), sp = i.run ? 2.5 : 1.6, g = this.w.sample(this.x, this.z), k = 1 - Math.exp(-3.2 * dt), surf = wl - 1.42;
       let ty = up * sp * (this.y < surf - 0.1 || up < 0 ? 1 : 0) + (i.jump ? 1.5 : 0) - (i.crouch ? 1.4 : 0); if (!i.jump && !i.crouch && Math.abs(up) < 0.25) ty += clamp((surf - this.y) * 1.8, -0.3, 0.7);
       this.vx = lerp(this.vx, wx * sp * (Math.abs(i.f) > 0 ? cp : 1) + g.fx * 0.7, k); this.vz = lerp(this.vz, wz * sp * (Math.abs(i.f) > 0 ? cp : 1) + g.fz * 0.7, k); this.vy = lerp(this.vy, ty, k);
-      this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt; this.push(); const fl = this.w.groundHeight(this.x, this.z) + 0.25; if (this.y < fl) { this.y = fl; this.vy = Math.max(0, this.vy); }
+      this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt; this.push(); const fl = this.ground(this.x, this.z) + 0.25; if (this.y < fl) { this.y = fl; this.vy = Math.max(0, this.vy); }
       if (this.y > surf + 0.25) { this.y = surf + 0.25; this.vy = Math.min(this.vy, 0); }
       this.grounded = false; this.airTime = 0; this.crouched = false; this.speed = Math.hypot(this.vx, this.vz); this.stride += Math.hypot(this.vx, this.vy, this.vz) * dt; this.eye += (1.52 - this.eye) * (1 - Math.exp(-6 * dt)); this.submerged = this.y + this.eye < wl - 0.02; return;
     }
     this.submerged = false; this.crouched = i.crouch; const wade = 1 - 0.55 * sat(this.waterDepth / 1.1), run = i.run && !i.crouch && i.f > 0, sp = (i.crouch ? 1.15 : run ? 6.6 : 2.6) * wade * (i.f < 0 ? 0.75 : 1);
-    const n = this.w.groundNormal(this.x, this.z), moving = wx || wz, steep = n[1] < 0.62 && this.grounded && this.y - g0 < 0.1, k = 1 - Math.exp(-(this.grounded ? (moving ? 9 : 12) : 1.6) * dt), hill = 1 - clamp(-(n[0] * wx + n[2] * wz), -0.1, 0.5) * 0.7;
+    const n = this.slope(this.x, this.z), moving = wx || wz, steep = n[1] < 0.62 && this.grounded && this.y - g0 < 0.1, k = 1 - Math.exp(-(this.grounded ? (moving ? 9 : 12) : 1.6) * dt), hill = 1 - clamp(-(n[0] * wx + n[2] * wz), -0.1, 0.5) * 0.7;
     this.vx = lerp(this.vx, wx * sp * hill, k); this.vz = lerp(this.vz, wz * sp * hill, k);
     if (steep) { const s = (0.62 - n[1]) * 40; this.vx += n[0] * s * dt * 3; this.vz += n[2] * s * dt * 3; }
     if (i.jump && this.grounded && this.airTime < 0.08) { this.vy = 4.7 * (0.75 + 0.25 * wade); this.grounded = false; this.jumped = true; this.airTime = 0.1; }
     // Climbing a wall by walking is not possible: block moves that rise too sharply.
-    const nx = this.x + this.vx * dt, nz = this.z + this.vz * dt, rise = this.w.groundHeight(nx, nz) - this.y, dist = Math.hypot(nx - this.x, nz - this.z);
-    if (rise > 0.15 + dist * 2.2 && rise > dist * 2.2) { const m = this.w.groundNormal(nx, nz), hl = Math.hypot(m[0], m[2]) || 1, into = (this.vx * m[0] + this.vz * m[2]) / hl; if (into < 0) { this.vx -= (m[0] / hl) * into * 1.02; this.vz -= (m[2] / hl) * into * 1.02; } }
-    this.x += this.vx * dt; this.z += this.vz * dt; this.push(); this.vy = Math.max(-32, this.vy - 9.81 * dt); this.y += this.vy * dt;
-    const fl = this.floor(this.x, this.z, this.y + (this.grounded ? 0.05 : 0));
+    const nx = this.x + this.vx * dt, nz = this.z + this.vz * dt, far = this.w.floorAt(nx, nz, this.y + 1.2), rise = (far === far ? far : this.y + 1.2) - this.y, dist = Math.hypot(nx - this.x, nz - this.z), ahead = rise > 0.15 && rise < STEP && dist > 1e-4 && this.w.solid(nx, this.y - 0.1, nz) < 0.3 ? this.w.floorAt(nx + (this.vx * dt * 0.3) / dist, nz + (this.vz * dt * 0.3) / dist, this.y + 1.2) - this.y : NaN;
+    // A low ledge of rock with a flat top is a step, not a wall.
+    if (rise > 0.15 + dist * 2.2 && rise > dist * 2.2 && !(ahead < STEP + 0.12)) { const m = this.slope(nx, nz), hl = Math.hypot(m[0], m[2]) || 1, into = (this.vx * m[0] + this.vz * m[2]) / hl; if (into < 0) { this.vx -= (m[0] / hl) * into * 1.02; this.vz -= (m[2] / hl) * into * 1.02; } }
+    this.x += this.vx * dt; this.z += this.vz * dt; this.push(); this.vy = Math.max(-32, this.vy - 9.81 * dt); if (this.vy > 0 && this.w.solid(this.x, this.y + this.eye + 0.14, this.z) < 0.06) this.vy = 0; const was = this.y; this.y += this.vy * dt;
+    const fl = this.floor(this.x, this.z, Math.max(was, this.y) + (this.grounded ? 0.05 : 0));
     if (this.y <= fl + 0.001 || (this.grounded && this.vy <= 0 && this.y - fl < 0.32)) { if (!this.grounded && this.airTime > 0.15) this.landed = Math.min(1, Math.abs(this.vy) / 9); if (this.y < fl) this.y = this.grounded || fl - this.y > 0.6 ? fl : fl; else this.y = lerp(this.y, fl, 1 - Math.exp(-22 * dt)); this.vy = 0; this.grounded = true; this.airTime = 0; } else { this.grounded = false; this.airTime += dt; }
-    this.speed = Math.hypot(this.vx, this.vz); if (this.grounded) this.stride += this.speed * dt; this.eye += ((i.crouch ? LOW : EYE) - this.eye) * (1 - Math.exp(-9 * dt));
+    this.speed = Math.hypot(this.vx, this.vz); if (this.grounded) this.stride += this.speed * dt; this.eye += ((i.crouch || (this.eye < EYE - 0.1 && this.w.solid(this.x, this.y + this.eye + 0.25, this.z) < 0.12) ? LOW : EYE) - this.eye) * (1 - Math.exp(-9 * dt));
   }
   private climb(i: Input, dt: number) {
     const s = this.tree!, up = i.f * (i.run ? 2.6 : 1.5); this.climbH += up * dt; this.ang += i.r * 0.9 * dt / Math.max(0.5, s.r); this.speed = Math.abs(up); this.stride += this.speed * dt; const top = s.h * 0.9;
@@ -95,14 +108,14 @@ export class Player {
     this.vy -= 9.81 * dt; const pump = hy < a[1] - this.rope * 0.55 ? 4.2 : 1; this.vx += wx * pump * dt; this.vz += wz * pump * dt; const dr = Math.exp(-0.09 * dt); this.vx *= dr; this.vy *= dr; this.vz *= dr;
     hx += this.vx * dt; hy += this.vy * dt; hz += this.vz * dt; const dx = hx - a[0], dy = hy - a[1], dz = hz - a[2], d = Math.hypot(dx, dy, dz) || 1; const nx = dx / d, ny = dy / d, nz = dz / d;
     if (d > this.rope * 0.98) { hx = a[0] + nx * this.rope; hy = a[1] + ny * this.rope; hz = a[2] + nz * this.rope; const vn = this.vx * nx + this.vy * ny + this.vz * nz; if (vn > 0) { this.vx -= nx * vn; this.vy -= ny * vn; this.vz -= nz * vn; } }
-    this.x = hx; this.y = hy - Player.HANG; this.z = hz; if (this.push()) { this.vx *= 0.7; this.vz *= 0.7; } const g = this.w.groundHeight(this.x, this.z); if (this.y < g) { this.y = g; this.vy = Math.max(0, this.vy); this.vx *= 1 - 1.5 * dt; this.vz *= 1 - 1.5 * dt; }
+    this.x = hx; this.y = hy - Player.HANG; this.z = hz; if (this.push()) { this.vx *= 0.7; this.vz *= 0.7; } const g = this.ground(this.x, this.z); if (this.y < g) { this.y = g; this.vy = Math.max(0, this.vy); this.vx *= 1 - 1.5 * dt; this.vz *= 1 - 1.5 * dt; }
     this.speed = Math.hypot(this.vx, this.vy, this.vz); this.eye += (EYE - this.eye) * (1 - Math.exp(-6 * dt)); this.grounded = false; if (i.jump) this.release();
   }
   /** Never leave the player under the ground, inside a tree or lost to a bad number. */
   private rescue(dt: number) {
     if (![this.x, this.y, this.z, this.vx, this.vy, this.vz].every(Number.isFinite)) { Object.assign(this, this.safe); this.vx = this.vy = this.vz = 0; this.mode = 'walk'; this.tree = this.vine = null; return; }
-    const g = this.w.groundHeight(this.x, this.z); if (this.y < g - 0.25) { this.y = g; this.vy = 0; this.grounded = true; }
-    let deep = false; if (this.mode === 'walk') this.near.solids(this.x, this.z, 1, (s) => { if (!s.len && KINDS[s.kind].form !== 'rock' && this.y < s.top - 0.5 && Math.hypot(this.x - s.x, this.z - s.z) < s.r * 0.6) deep = true; });
+    const g = this.ground(this.x, this.z); if (this.y < g - 0.25) { this.y = g; this.vy = 0; this.grounded = true; }
+    let deep = this.mode !== 'climb' && this.mode !== 'perch' && this.w.solid(this.x, this.y + 0.9, this.z) < -0.12; if (this.mode === 'walk') this.near.solids(this.x, this.z, 1, (s) => { if (!s.len && KINDS[s.kind].form !== 'rock' && this.y < s.top - 0.5 && Math.hypot(this.x - s.x, this.z - s.z) < s.r * 0.6) deep = true; });
     this.stuck = deep ? this.stuck + dt : 0; if (this.stuck > 0.7) { this.x = this.safe.x; this.y = this.safe.y; this.z = this.safe.z; this.stuck = 0; }
     this.safeT += dt; if (this.safeT > 0.5 && this.grounded && !deep && this.mode === 'walk') { this.safeT = 0; this.safe = { x: this.x, y: this.y, z: this.z }; }
   }
