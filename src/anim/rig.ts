@@ -69,7 +69,7 @@ export interface Body3 { x: number; y: number; z: number; yaw: number; speed: nu
 export type GroundFn = (x: number, z: number) => number;
 
 export interface Leg { names: [string, string, string, string]; scap: string | null; front: boolean; s: number; off: V3; hip: V3; l1: number; l2: number; foot: V3; from: V3; plant: V3; swing: number; stance: boolean; step: number; tilt: number; ts: number; phase: number; bend: { b: V3 | null } }
-export interface GaitCfg { walkOnly?: boolean; bounce?: number; stride?: number; sprawl?: number; spine?: number; kneeOut?: number; tail?: { up: number; sway: number; droop: number; stiff?: number }; plant?: number; knuckle?: boolean; hop?: number; hands?: boolean; /** Share of a lowered head that neck1, neck2 and head turn: a short stiff neck bends at its root. */ dip?: [number, number, number]; /** How far the forequarters sink when the head goes to the ground. */ bow?: number }
+export interface GaitCfg { walkOnly?: boolean; bounce?: number; stride?: number; sprawl?: number; spine?: number; kneeOut?: number; tail?: { up: number; sway: number; droop: number; stiff?: number }; plant?: number; knuckle?: boolean; hop?: number; hands?: boolean; /** Share of a lowered head that neck1, neck2 and head turn: a short stiff neck bends at its root. */ dip?: [number, number, number]; /** How far the forequarters sink when the head goes to the ground. */ bow?: number; /** Low bodies: share of the hip height kept while lying, and while dead on the side. */ rest?: [number, number] }
 
 export const damp = (a: number, b: number, k: number, dt: number) => lerp(a, b, 1 - Math.exp(-k * dt));
 
@@ -113,8 +113,8 @@ export class QuadAnim {
     this.pitch = damp(this.pitch, pT, 8, dt); this.rollG = damp(this.rollG, rT, 6, dt); this.y = free ? b.y : damp(this.y, yT, 14, dt);
     // ---- body height and posture ----
     const hipsR = rig.restOf('hips'), chR = rig.restOf('chest'), th2 = this.phase * 6.28318, k2 = smooth(0, 0.4, v), bo = c.bounce ?? 1;
-    const half = rig.restOf('scap' + 'R')[1] * 0.27, low = hipsR[1] * 0.36;
-    const drop = Math.max(A.lie * (hipsR[1] - low), A.crouch * hipsR[1] * 0.24, A.dead * (hipsR[1] - half * 0.95));
+    const half = rig.restOf('scap' + 'R')[1] * 0.27, low = hipsR[1] * (c.rest?.[0] ?? 0.36);
+    const drop = Math.max(A.lie * (hipsR[1] - low), A.crouch * hipsR[1] * 0.24, A.dead * (hipsR[1] - (c.rest ? hipsR[1] * c.rest[1] : half * 0.95)));
     const bob = (Math.sin(th2 * 2 + 0.6) * 0.012 * this.g[0] + Math.sin(th2 * 2 + 2.6) * 0.03 * this.g[1] + Math.sin(th2 + 1.2) * 0.05 * this.g[2]) * L * k2 * bo;
     const gp = Math.sin(th2 + 2.7) * 0.13 * this.g[2] * k2 * (c.spine ?? 1), sp = A.sit * 0.82 - A.rear * 0.95, br = Math.sin(this.t * (1.5 + v * 0.7)) * 0.004 * (1 - A.dead);
     const pitch = this.pitch * (1 - A.dead) + A.headDown * (c.bow ?? 0) + gp - A.sit * (c.hands ? 0.95 : 0.8) - A.rear * (c.hands ? 0.9 : 0.55) - A.hang * 1.3, roll = this.rollG + A.dead * 1.5 * (this.t % 2 > -1 ? 1 : 1) + Math.sin(th2) * 0.03 * this.g[0] * k2 * bo - this.yawRate * v * 0.012, yawS = clamp(this.yawRate * 0.22, -0.5, 0.5);
