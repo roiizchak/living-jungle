@@ -3,6 +3,7 @@ import type { Sim } from '../sim/sim';
 import { LAYERS, SR } from './synth';
 import type { Pool } from '../workers/pool';
 import { clamp, sat, smooth } from '../sim/rng';
+import { Q } from '../render/quality';
 
 /** Loudness and reach in metres of each voice. */
 export const LOUD: Record<string, [number, number]> = { jaguar: [0.9, 34], leopard: [0.8, 30], tiger: [1, 42], gorilla: [0.9, 30], elephant: [1, 48], croc: [0.8, 26], tapir: [0.45, 18], capybara: [0.5, 14], hog: [0.55, 14], deer: [0.8, 34], bear: [0.6, 16], spider: [0.7, 30], macaque: [0.6, 24], macaw: [0.85, 38], parrot: [0.6, 26], hornbill: [0.85, 40], viper: [0.45, 5], cobra: [0.5, 7], frog: [0.35, 9], greenfrog: [0.35, 9], dartfrog: [0.25, 7], dartfrog2: [0.25, 7], brownfrog: [0.4, 10], dolphin: [0.6, 16], otter: [0.75, 26], otter2: [0.6, 20], piranha: [0.4, 5], arapaima: [0.7, 16], podocnemis: [0.25, 4], softshell: [0.25, 4], terrapin: [0.25, 4], tigerfish: [0.6, 14], carp: [0.5, 12], hippo: [1, 46], sloth: [0.5, 20], toucan: [0.75, 34], okapi: [0.45, 12], chimp: [1, 46], orang: [1, 50], buffalo: [0.75, 24], heron: [0.8, 30], lizard: [0.3, 8], bat: [0.22, 9] };
@@ -45,7 +46,7 @@ export class Audio {
   private buffer(d: Float32Array) { const b = this.ctx.createBuffer(1, d.length, SR); b.copyToChannel(d as Float32Array<ArrayBuffer>, 0); return b; }
   private make(k: string) { let b = this.buf.get(k); if (!b) { b = this.buffer(this.raw.get(k) ?? new Float32Array(64)); this.buf.set(k, b); } return b; }
   private loop(id: string, pos: boolean) { const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = this.make('L' + id); s.loop = true; g.gain.value = 0; let p: PannerNode | undefined; if (pos) { p = this.panner(id === 'flies' ? 1.2 : 4, id === 'spray' ? 2.2 : id === 'roar' || id === 'wide' ? 1.1 : 1.4); s.connect(p).connect(g); } else s.connect(g); g.connect(id === 'under' ? this.master : this.amb); s.start(0, Math.random() * 5); this.loops.set(id, { g, p, want: 0 }); }
-  private panner(ref: number, roll = 1.2) { const p = this.ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = roll; p.maxDistance = 600; return p; }
+  private panner(ref: number, roll = 1.2) { const p = this.ctx.createPanner(); p.panningModel = Q.panning; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = roll; p.maxDistance = 600; return p; }
   /** One sound at a place in the world. far = metres to the listener: leaves and air take the high notes, the trees add an echo. */
   at(b: AudioBuffer, x: number, y: number, z: number, gain: number, ref = 6, rate = 1, delay = 0, far = 0, o: { wet?: boolean; id?: number } = {}) {
     if (this.voices > 26 || this.ctx.state !== 'running') return; const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), p = this.panner(ref), out: AudioNode[] = [p, g]; s.buffer = b; s.playbackRate.value = rate; g.gain.value = gain; p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; let n: AudioNode = s;

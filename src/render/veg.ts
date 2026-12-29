@@ -3,6 +3,7 @@ import { F_FRUIT, KINDS, L, MAX_TREES, MAX_UNDER, STRIDE, TREE_KINDS, VARIANTS }
 import type { Painted } from '../workers/paint';
 import type { PlantOut } from '../workers/plants';
 import { VERT } from '../workers/plants';
+import { Q } from './quality';
 import { arrayTexture, SLOTS } from './ground';
 import { SHADOW_R, U, bumpNormal, canopyAt, ign, motion, mrt, noiseTex, shade, windAt } from './core';
 import { Discard, Fn, If, Loop, atan, atomicAdd, atomicLoad, atomicStore, attribute, cos, dot, float, floor, frontFacing, fwidth, instanceIndex, int, max, min, mix, normalize, outputStruct, pow, reflect, saturate, screenCoordinate, select, sin, smoothstep, storage, texture, uint, uniform, uniformArray, varying, vec2, vec3, vec4 } from './tsl';
@@ -26,8 +27,8 @@ export class VegGfx {
   readonly group = new THREE.BundleGroup(); readonly shadow = [0, 1, 2].map(() => new THREE.BundleGroup());
   readonly compute: any[] = [];
   private planes = uniformArray(Array.from({ length: 24 }, () => new THREE.Vector4(0, 0, 0, 1e9)), 'vec4');
-  private lodBias = uniform(1); private used = uniform(0, 'uint');
-  readonly density = uniform(1);
+  private lodBias = uniform(Q.reach); private used = uniform(0, 'uint');
+  readonly density = uniform(Q.density);
   private tex: THREE.DataArrayTexture; private texN: THREE.DataArrayTexture;
   private sPool: any; private sSlot: any;
 
@@ -82,7 +83,7 @@ export class VegGfx {
         If(inView(0), () => {
           const D4 = select(tree, vec4(...TREE_D), vec4(...UNDER_D));
           // Beyond the last level plants fade out one by one.
-          const lim = select(tree, float(TREE_D[3]), float(UNDER_D[2]).mul(K.z).mul(mix(0.45, 1, rnd))), dd = select(tree, dist, dist);
+          const lim = select(tree, float(TREE_D[3]), float(UNDER_D[2] * Q.reach).mul(K.z).mul(mix(0.45, 1, rnd))), dd = select(tree, dist, dist);
           If(dd.lessThan(lim).and(tree.or(rnd.lessThan(this.density))), () => {
             const band = float(0.12), l = select(q.lessThan(D4.x), 0, select(q.lessThan(D4.y), 1, select(q.lessThan(D4.z).or(tree.not()), 2, 3))).toVar();
             const edge = select(l.equal(0), D4.x, select(l.equal(1), D4.y, select(l.equal(2).and(tree), D4.z, float(1e9)))), f = saturate(edge.sub(q).div(edge.mul(band)));
@@ -94,7 +95,7 @@ export class VegGfx {
         for (let k = 0; k < 3; k++) {
           const [lt, lu] = CASC[k];
           const size = k === 1 ? tree.or(K.x.mul(scale).greaterThan(0.75)) : lu < 0 ? tree : tree.or(tree.not());
-          If(inView(k + 1).and(size), () => { emit(k + 1, select(tree, uint(lt), uint(Math.max(lu, 0))), float(0)); });
+          If(inView(k + 1).and(size).and(tree.or(rnd.lessThan(Q.density))), () => { emit(k + 1, select(tree, uint(lt), uint(Math.max(lu, 0))), float(0)); });
         }
       });
     })().compute(POOL, [128]);

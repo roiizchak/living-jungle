@@ -4,6 +4,8 @@ import { hash, lerp, rng, sat, smooth, type Rng } from '../sim/rng';
 /** Paints leaf and ground textures pixel by pixel. No image files are used anywhere. */
 export const TEX = 1024;
 export interface Painted { color: Uint8Array; normal: Uint8Array }
+/** The same picture at half size: every texel is the mean of four. */
+export function halve(a: Uint8Array) { const S = Math.sqrt(a.length / 4), H = S / 2, o = new Uint8Array(H * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < H; x++) for (let c = 0; c < 4; c++) { const i = (y * 2 * S + x * 2) * 4 + c; o[(y * H + x) * 4 + c] = (a[i] + a[i + 4] + a[i + S * 4] + a[i + S * 4 + 4] + 2) >> 2; } return o; }
 type RGB = [number, number, number];
 
 interface LeafOpt { col: RGB; col2?: RGB; prof?: (s: number) => number; veins?: number; fold?: number; rib?: number; curve?: number; dark?: number; holes?: number; ragged?: number }

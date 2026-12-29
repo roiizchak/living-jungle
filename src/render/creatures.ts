@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { BV, RW, type BodyMesh } from '../bodies/sdf';
+import { Q as Quality } from './quality';
 import { U, canopyAt, ign, motion, mrt, shade, skyColor, sunShadow, sunShadowV } from './core';
 import { Discard, If, Loop, atan, attribute, cos, cross, dot, dFdx, dFdy, float, floor, fract, fwidth, instanceIndex, int, uint, max, min, mix, mod, normalize, pow, reflect, refract, saturate, screenCoordinate, select, sin, smoothstep, sqrt, storage, tex3, unpackHalf2x16, unpackSnorm4x8, unpackUnorm4x8, varying, vec2, vec3, vec4, vertexIndex, Fn, sign, abs } from './tsl';
 import { bitcast } from './tsl';
@@ -7,7 +8,7 @@ import { finSkin, fishEye, swimSkin, waterLight } from './swimskin';
 
 /** Under a closed crown a coat still catches light from all sides: without this, dark animals are black holes in the shade. */
 const shadeLift = (v: any) => vec2(v.x.mul(0.62).add(0.38), v.y);
-const MAXA = 320, MAXBONES = 320 * 46, MAXL = 4096, MAXD = 1200, MAXROOT = 5_300_000, STRAND = 130000, MAXINK = 3_000_000;
+const MAXA = 320, MAXBONES = 320 * 46, MAXL = 4096, MAXD = 1200, STRAND = 130000, MAXINK = 3_000_000;
 export interface Look { pattern: number; dark: number[]; seed: number; scale: number; wet: number; blood: number; furK: number; tint: number; /** Metres that the belly and ribs swell with a breath. */ breath?: number }
 
 /** Hash of a 3D cell, 0..1. */
@@ -162,17 +163,16 @@ const SHARE = [1, 0.3, 0.09];
 const strandKey = (key: string) => key.replace(/\d$/, '');
 /** All animals: one material, bones in a storage buffer, hair and feathers as strips that grow from roots on the skin. */
 export class CreatureGfx {
-  private bones = new THREE.StorageBufferAttribute(new Float32Array(MAXBONES * 24), 4); private anim = new THREE.StorageBufferAttribute(new Float32Array(MAXA * 16), 4); private roots = new THREE.StorageBufferAttribute(new Uint32Array(MAXROOT * RW), 1); private nRoot = 0; private inkBuf = new THREE.StorageBufferAttribute(new Uint32Array(MAXINK), 1); private nInk = 0; private inkAt = new Map<string, number>(); private sI = storage(this.inkBuf, 'uint', MAXINK).toReadOnly(); private sR = storage(this.roots, 'uint', MAXROOT * RW).toReadOnly();
-  private strands = new Map<string, { base: number; n: number; slot: number; q: number[][]; o: THREE.Mesh[] }>(); private strip = (() => { const ix = new Uint32Array(STRAND * 18); for (let i = 0; i < STRAND; i++) for (let s = 0; s < 3; s++) { const a = i * 8 + s * 2, k = i * 18 + s * 6; ix.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], k); } return new THREE.BufferAttribute(ix, 1); })();
+  private bones = new THREE.StorageBufferAttribute(new Float32Array(MAXBONES * 24), 4); private anim = new THREE.StorageBufferAttribute(new Float32Array(MAXA * 16), 4); private roots = new THREE.StorageBufferAttribute(new Uint32Array(Quality.roots * RW), 1); private nRoot = 0; private inkBuf = new THREE.StorageBufferAttribute(new Uint32Array(MAXINK), 1); private nInk = 0; private inkAt = new Map<string, number>(); private sI = storage(this.inkBuf, 'uint', MAXINK).toReadOnly(); private sR = storage(this.roots, 'uint', Quality.roots * RW).toReadOnly();
+  private strands = new Map<string, { base: number; n: number; most: number; slot: number; q: number[][]; o: THREE.Mesh[] }>(); private strip = (() => { const ix = new Uint32Array(STRAND * 18); for (let i = 0; i < STRAND; i++) for (let s = 0; s < 3; s++) { const a = i * 8 + s * 2, k = i * 18 + s * 6; ix.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], k); } return new THREE.BufferAttribute(ix, 1); })();
   private list = new THREE.StorageBufferAttribute(new Uint32Array(MAXL), 1); private args = new THREE.IndirectStorageBufferAttribute(new Uint32Array(MAXD * 5), 5);
   private sB = storage(this.bones, 'vec4', MAXBONES * 6).toReadOnly(); private sA = storage(this.anim, 'vec4', MAXA * 4).toReadOnly(); private sL = storage(this.list, 'uint', MAXL).toReadOnly();
-  private meshes = new Map<string, { slot: number; m: BodyMesh; q: number[][] }>(); private nSlots = 0; private nA = 0; private nB = 0;
+  private meshes = new Map<string, { slot: number; q: number[][] }>(); /** Arrays that wait until the graphics chip has them. */ private held: any[] = []; constructor(private renderer?: THREE.WebGPURenderer) {} private nSlots = 0; private nA = 0; private nB = 0;
   private prev = new Map<number, { d: Float32Array; f: number }>(); private frame = 0; private shift: [number, number] = [0, 0];
   readonly group = new THREE.Group(); readonly shadow = [new THREE.Group(), new THREE.Group()];
   private mat = this.material(); private hairMat = this.strandMaterial(false); private plumeMat = this.strandMaterial(true); private smat = [0, 1].map((i) => this.shadowMat(i));
   warm = false;
   has(k: string) { return this.meshes.has(k); }
-  get(k: string) { return this.meshes.get(k)?.m; }
   add(key: string, m: BodyMesh) {
     if (this.meshes.has(key)) return;
     const slot = this.nSlots; this.nSlots += 3; const g = () => { const g0 = new THREE.BufferGeometry(); return g0; };
@@ -183,12 +183,14 @@ export class CreatureGfx {
     const o = [mk(slot, m.index.length, this.mat, this.group), mk(slot + 1, m.index.length, this.smat[0], this.shadow[0]), mk(slot + 2, m.index.length, this.smat[1], this.shadow[1])];
     if (m.inks.length) { if (this.nInk + m.inks.length > MAXINK) console.warn('no room for ink', key); else { (this.inkBuf.array as Uint32Array).set(m.inks, this.nInk); this.inkBuf.addUpdateRange(this.nInk, m.inks.length); this.inkBuf.needsUpdate = true; this.inkAt.set(strandKey(key), this.nInk); this.nInk += m.inks.length; } }
     if (m.roots.length) this.plant(key, m.roots, !!m.meta.feathers);
-    (this as any)['o' + slot] = o; this.meshes.set(key, { slot, m, q: [[], [], []] });
+    (this as any)['o' + slot] = o; this.meshes.set(key, { slot, q: [[], [], []] }); if (Quality.low) this.held.push(ib, bi, bw, ix);
   }
+  /** A body lives on the graphics chip once it was drawn; the copy in script memory is not needed again. Only its type and its count are read later. */
+  private free() { const b = this.renderer?.backend as any; if (b) this.held = this.held.filter((a) => { if (!b.has(a) || !b.get(a).buffer) return true; a.array = new a.array.constructor(0); return false; }); }
   /** Strands belong to a body, not to one of its detail levels: three draws with fewer and fewer of them. */
   private plant(key: string, roots: Uint32Array, feather: boolean) {
-    const n = Math.min(STRAND, roots.length / RW), slot = this.nSlots, base = this.nRoot; if (base + n > MAXROOT) { console.warn('no room for strands', key); return; } this.nSlots += 3; this.nRoot += n; (this.roots.array as Uint32Array).set(roots.subarray(0, n * RW), base * RW); this.roots.addUpdateRange(base * RW, n * RW); this.roots.needsUpdate = true;
-    const A = this.args.array as Uint32Array, o = SHARE.map((f, i) => { const g = new THREE.BufferGeometry(); g.setIndex(this.strip); (g as any).setIndirect(this.args, (slot + i) * 20); A[(slot + i) * 5] = Math.ceil(n * f) * 18; const m = new THREE.Mesh(g, feather ? this.plumeMat : this.hairMat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; this.group.add(m); return m; }); this.strands.set(strandKey(key), { base, n, slot, q: [[], [], []], o });
+    const most = feather ? 1 : Quality.hair, stored = Math.min(Math.ceil(STRAND * most), roots.length / RW), n = Math.round(stored / most), slot = this.nSlots, base = this.nRoot; if (base + stored > Quality.roots) { console.warn('no room for strands', key); return; } this.nSlots += 3; this.nRoot += stored; (this.roots.array as Uint32Array).set(roots.subarray(0, stored * RW), base * RW); this.roots.addUpdateRange(base * RW, stored * RW); this.roots.needsUpdate = true;
+    const A = this.args.array as Uint32Array, o = SHARE.map((f, i) => { const g = new THREE.BufferGeometry(); g.setIndex(this.strip); (g as any).setIndirect(this.args, (slot + i) * 20); A[(slot + i) * 5] = Math.min(stored, Math.ceil(n * f)) * 18; const m = new THREE.Mesh(g, feather ? this.plumeMat : this.hairMat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; this.group.add(m); return m; }); this.strands.set(strandKey(key), { base, n, most, slot, q: [[], [], []], o });
   }
   begin(sx = 0, sz = 0) { this.nA = this.nB = 0; this.frame++; this.shift = [sx, sz]; for (const m of this.meshes.values()) for (const q of m.q) q.length = 0; for (const m of this.strands.values()) for (const q of m.q) q.length = 0; }
   /** Queue one animal. bones = Rig.finish output relative to the render origin. */
@@ -197,7 +199,7 @@ export class CreatureGfx {
     const B = this.bones.array as Float32Array, a = this.nA++, b = this.nB; this.nB += n; let p = this.prev.get(id);
     if (!p || p.d.length !== bones.length || p.f !== this.frame - 1) { p = { d: bones.slice(), f: 0 }; this.prev.set(id, p); } else if (this.shift[0] || this.shift[1]) for (let i = 0; i < n; i++) { p.d[i * 12 + 3] -= this.shift[0]; p.d[i * 12 + 11] -= this.shift[1]; }
     B.set(bones, b * 24); B.set(p.d, b * 24 + n * 12); p.d.set(bones); p.f = this.frame;
-    const S = share > 0 ? this.strands.get(strandKey(key)) : undefined; (this.anim.array as Float32Array).set([b * 6, /* pattern 12: where its strokes start */ L.pattern === 12 ? this.inkAt.get(strandKey(key)) ?? 0 : L.seed, L.pattern, L.furK, L.dark[0], L.dark[1], L.dark[2], L.scale, L.wet, L.blood, n * 3, L.tint, S?.base ?? 0, share, S?.n ?? 1, L.breath ?? 0], a * 16);
+    const S = share > 0 ? this.strands.get(strandKey(key)) : undefined; if (S) share = Math.min(share, S.most); /* fewer hairs are drawn wider, as at a distance */ (this.anim.array as Float32Array).set([b * 6, /* pattern 12: where its strokes start */ L.pattern === 12 ? this.inkAt.get(strandKey(key)) ?? 0 : L.seed, L.pattern, L.furK, L.dark[0], L.dark[1], L.dark[2], L.scale, L.wet, L.blood, n * 3, L.tint, S?.base ?? 0, share, S?.n ?? 1, L.breath ?? 0], a * 16);
     e.q[0].push(a); if (S) S.q[share > SHARE[1] ? 0 : share > SHARE[2] ? 1 : 2].push(a); if (shadow > 0) e.q[1].push(a); if (shadow > 1) e.q[2].push(a);
   }
   end() {
@@ -205,7 +207,7 @@ export class CreatureGfx {
     for (const e of this.meshes.values()) { const ob = (this as any)['o' + e.slot] as THREE.Mesh[]; e.q.forEach((q, i) => { const n = Math.min(q.length, MAXL - o); A[(e.slot + i) * 5 + 1] = n; A[(e.slot + i) * 5 + 4] = o; for (let k = 0; k < n; k++) L[o++] = q[k]; ob[i].visible = n > 0 || this.warm; }); }
     for (const e of this.strands.values()) e.q.forEach((q, i) => { const n = Math.min(q.length, MAXL - o); A[(e.slot + i) * 5 + 1] = n; A[(e.slot + i) * 5 + 4] = o; for (let k = 0; k < n; k++) L[o++] = q[k]; e.o[i].visible = n > 0 || this.warm; });
     if (this.nA) { this.bones.clearUpdateRanges(); this.bones.addUpdateRange(0, this.nB * 24); this.anim.clearUpdateRanges(); this.anim.addUpdateRange(0, this.nA * 16); this.list.clearUpdateRanges(); this.list.addUpdateRange(0, Math.max(1, o)); this.bones.needsUpdate = this.anim.needsUpdate = this.list.needsUpdate = true; } this.args.clearUpdateRanges(); this.args.addUpdateRange(0, this.nSlots * 5); this.args.needsUpdate = true;
-    if (this.frame % 600 === 0) for (const [k, p] of this.prev) if (p.f < this.frame - 60) this.prev.delete(k);
+    if (this.held.length && this.frame % 60 === 0) this.free(); if (this.frame % 600 === 0) for (const [k, p] of this.prev) if (p.f < this.frame - 60) this.prev.delete(k);
   }
   private record(a: any) { return [0, 1, 2, 3].map((i) => this.sA.element(a.mul(4).add(i)).toVar()); }
   private skin(prev: boolean) {

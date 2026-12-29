@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { noInput } from '../src/sim/player';
+import { Fingers, touchHint } from '../src/ui/touch';
+import { DEFAULTS, readSave } from '../src/sim/save';
+import { halve } from '../src/workers/paint';
+
+const read = (f: Fingers) => { const i = noInput(); f.read(i); return i; };
+describe('fingers', () => {
+  it('stick: small way walks slowly, far runs, never faster than 1', () => {
+    const f = new Fingers(() => {}); f.down(1, 'stick', 100, 300); expect(read(f).f).toBe(0); f.move(1, 100, 274); const a = read(f); expect(a.f).toBeGreaterThan(0.2); expect(a.f).toBeLessThan(0.7); expect(a.run).toBe(false);
+    f.move(1, 160, 200); const b = read(f); expect(Math.hypot(b.f, b.r)).toBeCloseTo(1); expect(b.r).toBeGreaterThan(0); expect(b.run).toBe(true); f.up(1); expect(read(f)).toEqual(noInput());
+  });
+  it('a tap between two ticks counts for exactly one tick', () => { const f = new Fingers(() => {}); f.down(1, 'use', 0, 0); f.up(1); expect(read(f).use).toBe(true); expect(read(f).use).toBe(false); });
+  it('three fingers at once; a button turns the view too', () => {
+    let turn = 0; const f = new Fingers((dx) => (turn += dx)); f.down(1, 'stick', 0, 0); f.move(1, 0, -52); f.down(2, 'throw', 500, 0); f.move(2, 530, 0); f.down(3, 'jump', 700, 0); const i = read(f); expect([i.f, i.hold, i.jump, turn]).toEqual([1, true, true, 30]); f.up(2); expect(read(f).hold).toBe(false);
+  });
+  it('crouch switches on and off, and a jump ends it', () => { const f = new Fingers(() => {}); const tap = (z: any) => { f.down(9, z, 0, 0); f.up(9); }; tap('crouch'); expect(read(f).crouch).toBe(true); expect(read(f).crouch).toBe(true); tap('crouch'); expect(read(f).crouch).toBe(false); tap('crouch'); tap('jump'); expect(read(f).crouch).toBe(false); });
+  it('hints name no key', () => { for (const h of [{ key: 'E', text: 'put down · hold left mouse to throw' }, { key: 'W S', text: 'climb · Space to jump off' }, { key: 'Space', text: 'let go' }, { key: 'C + S', text: 'climb down · Space to jump' }]) { const t = touchHint(h); expect(t.button || t.text).toBeTruthy(); expect(t.button + t.text).not.toMatch(/Space|mouse|W S|C \+/); } });
+});
+describe('low power', () => {
+  it('a damaged choice becomes auto, a good one stays', () => { for (const [v, w] of [['low', 'low'], ['full', 'full'], ['ultra', 'auto'], [5, 'auto'], [undefined, 'auto']]) expect(readSave(JSON.stringify({ settings: { quality: v } }), () => 1).settings.quality).toBe(w); expect(DEFAULTS.quality).toBe('auto'); });
+  it('half pictures are the mean of four', () => { const a = new Uint8Array(4 * 4 * 4).fill(100); a.set([0, 0, 0, 0], 0); const o = halve(a); expect(o.length).toBe(16); expect([...o.slice(0, 8)]).toEqual([75, 75, 75, 75, 100, 100, 100, 100]); });
+});

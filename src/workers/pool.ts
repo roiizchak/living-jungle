@@ -5,7 +5,7 @@ export class Pool {
   private busy = new Map<Worker, Job>();
   private queue: Job[] = [];
   readonly size: number;
-  constructor(seed: number, n = Math.max(2, Math.min(10, (navigator.hardwareConcurrency || 8) - 4))) {
+  constructor(seed: number, most = 10, n = Math.max(2, Math.min(most, (navigator.hardwareConcurrency || 8) - 4))) {
     this.size = n;
     for (let i = 0; i < n; i++) {
       const w = new Worker(new URL('./gen.worker.ts', import.meta.url), { type: 'module' });

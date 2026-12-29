@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { NEAR, U, canopyAt, canopyTex, ign, noiseTex, shadowCoord, shadowRT, skyColor, waveTex } from './core';
+import { NEAR, U, canopyAt, canopyTex, ign, litAt, noiseTex, shadowCoord, skyColor, waveTex } from './core';
+import { Q } from './quality';
 import { Fn, If, clamp, dot, exp, float, floor, fract, int, ivec2, max, min, mix, normalize, pow, saturate, screenCoordinate, select, sin, cos, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from './tsl';
 
 /** Camera ray basis: P = cam + (fwd + right * ndc.x + up * ndc.y) * viewZ. */
@@ -40,11 +41,11 @@ export class Post {
     this.mAo = mat((Fn(() => {
       const u0 = uv(), z = zOf(D.sample(u0).level(0).r), P = pos(u0, z), n = normalize(N.sample(u0).level(0).xyz.mul(2).sub(1)), R = min(float(0.55).add(z.mul(0.035)), 2.2), rad = R.div(z).mul(0.62), a0 = ign(px).mul(6.2832), j = ign(px.add(43)), occ = float(0).toVar();
       const P1 = P.add(n.mul(z.mul(0.004)));
-      for (let i = 0; i < 9; i++) {
-        const t = float(i).add(j).div(9), a = a0.add(i * 2.39996), o = vec2(cos(a), sin(a).mul(U.res.x.div(U.res.y))).mul(rad.mul(t.mul(t).mul(0.92).add(0.08))).mul(0.5), us = u0.add(o), q = pos(us, zOf(D.sample(us).level(0).r)).sub(P1), l2 = dot(q, q).add(1e-4), l = l2.sqrt();
+      for (let i = 0; i < Q.ao; i++) {
+        const t = float(i).add(j).div(Q.ao), a = a0.add(i * 2.39996), o = vec2(cos(a), sin(a).mul(U.res.x.div(U.res.y))).mul(rad.mul(t.mul(t).mul(0.92).add(0.08))).mul(0.5), us = u0.add(o), q = pos(us, zOf(D.sample(us).level(0).r)).sub(P1), l2 = dot(q, q).add(1e-4), l = l2.sqrt();
         occ.addAssign(max(dot(n, q).div(l).sub(0.08), 0).mul(smoothstep(R.mul(1.6), R.mul(0.3), l)));
       }
-      return vec4(select(z.greaterThan(250), 1, saturate(float(1).sub(occ.mul(0.27))).pow(1.35)), 0, 0, 1);
+      return vec4(select(z.greaterThan(250), 1, saturate(float(1).sub(occ.mul((0.27 * 9) / Q.ao))).pow(1.35)), 0, 0, 1);
     }) as any)(), 'ao');
 
     // ---- light shafts and haze, one third size ----
@@ -56,11 +57,11 @@ export class Post {
     const cloudAt = (p: any, q: any) => { let s: any = float(0); const far = smoothstep(5, 32, p.sub(U.cam).length()); const r = texture(noiseTex, q.div(13).add(vec2(p.y.mul(0.05).sub(U.time.mul(0.045)), U.time.mul(0.03)))).level(0).r.mul(0.6).add(texture(noiseTex, vec2(q.x.add(q.y).div(9), p.y.div(8).sub(U.time.mul(0.16)))).level(0).g.mul(0.4)); for (let i = 0; i < 2; i++) { const a = U.falls.element(i * 2), b = U.falls.element(i * 2 + 1), d = p.xz.sub(a.xy), side = max(dot(d, vec2(b.y.negate(), b.x)).abs().sub(b.z.mul(0.75)), 0).div(a.w.mul(0.12).add(2)), out = dot(d, b.xy), e = select(out.greaterThan(0), out.div(a.w.mul(0.17).add(2)), out.div(1.3)), up = max(p.y.sub(a.z), 0).div(a.w.mul(0.12).add(0.5)); s = s.add(exp(side.mul(side).add(e.mul(e)).add(up.mul(up.mul(0.35).add(0.65))).negate()).mul(b.w).mul(min(a.w.div(16), 1.3)).mul(smoothstep(0.42, 0.85, r).mul(1.6).add(0.02))); } return s.mul(far).mul(0.012); };
     // Under water the light comes down in moving shafts, shaped by the waves above.
     const shafts = (p: any) => { const up = max(U.waterY.sub(p.y), 0), q = p.xz.add(U.org).add(U.sunDir.xz.div(max(U.sunDir.y, 0.35)).mul(up).mul(0.75)); return min(texture(waveTex, q.div(7.3).add(vec2(U.time.mul(0.011), U.time.mul(0.006)))).level(1).a, texture(waveTex, vec2(q.y, q.x.negate()).div(9.1).sub(vec2(U.time.mul(0.009), 0))).level(1).a).sub(0.2).max(0).mul(2.6).mul(exp(up.mul(-0.16))); };
-    const tap = (i: number, p: any) => { const s = shadowCoord(i, p); return { s: texture(shadowRT[i].depthTexture as any, s.xy).compare(s.z), e: max(s.x.sub(0.5).abs(), s.y.sub(0.5).abs()) }; };
+    const tap = (i: number, p: any) => { const s = shadowCoord(i, p); return { s: litAt(i, s), e: max(s.x.sub(0.5).abs(), s.y.sub(0.5).abs()) }; };
     this.mVol = mat((Fn(() => {
       const u0 = uv(), z = zOf(D.sample(u0).level(0).r), rd = ray.fwd.add(ray.right.mul(u0.x.mul(2).sub(1))).add(ray.up.mul(float(1).sub(u0.y.mul(2)))).toVar(), k = rd.length(), dir = rd.div(k), dist = min(z.mul(k), 120).toVar(), j = ign(px);
       const mu = dot(dir, U.sunDir), g = 0.62, ph = float((1 - g * g) / 12.566).div(pow(float(1 + g * g).sub(mu.mul(2 * g)), 1.5)).mul(0.85).add(0.022);
-      const T = float(1).toVar(), S = vec3(0).toVar(), prev = float(0).toVar(), n = 16;
+      const T = float(1).toVar(), S = vec3(0).toVar(), prev = float(0).toVar(), n = Q.haze;
       for (let i = 0; i < n; i++) {
         const t = pow(float(i).add(j).div(n), 1.8).mul(dist).toVar(), dt = t.sub(prev).toVar(), p = U.cam.add(dir.mul(t)).toVar(); prev.assign(t);
         const vis = canopyAt(p), a = tap(1, p), b = tap(2, p), sh = select(a.e.lessThan(0.48), a.s, select(b.e.lessThan(0.49), b.s.mul(mix(vis.y, 1, 0.75)), vis.y));

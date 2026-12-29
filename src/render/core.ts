@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, Loop, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, int, length, mat4, max, min, mix, normalize, pow, renderGroup, saturate, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, uniformArray, vec2, vec3, vec4 } from './tsl';
 
+import { Q } from './quality';
 const u = (v: any, t?: string) => (t ? uniform(v, t) : uniform(v)).setGroup(renderGroup);
 export const NEAR = 0.07;
-export const SHADOW_SIZE = [2048, 2048, 1536];
 /** Radius in metres of each shadow cascade. */
 export const SHADOW_R = [13, 46, 170];
 export const CANOPY_N = 512; // 2 m texels, wraps every 1024 m
@@ -35,13 +35,15 @@ export const U = {
   falls: uniformArray(Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -999, 0)), 'vec4').setGroup(renderGroup),
 };
 
-export const shadowRT = SHADOW_SIZE.map((s) => {
+/** Built by makeShadows, when the quality is known. */
+export const shadowRT: THREE.RenderTarget[] = [];
+export const makeShadows = () => { shadowRT.push(...Q.shadow.map((s) => {
   const rt = new THREE.RenderTarget(s, s, { count: 0, depthBuffer: true } as any);
   const d = new THREE.DepthTexture(s, s, THREE.FloatType);
   d.compareFunction = THREE.GreaterEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter;
   rt.depthTexture = d;
   return rt;
-});
+})); };
 
 /** Forest cover around the player: r = coverage, g = canopy top (absolute height / 512 m). */
 export const canopyTex = new THREE.DataTexture(new Uint16Array(CANOPY_N * CANOPY_N * 4), CANOPY_N, CANOPY_N, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -109,8 +111,13 @@ export const waveTex = (() => {
 /** Screen noise that changes every frame; TAA averages it. */
 export const ign = Fn(([p]: any) => fract(float(52.9829189).mul(fract(dot(p.add(U.frame.mul(5.588238)), vec2(0.06711056, 0.00583715))))));
 
-const shadowTap = (i: number, c: any, r: any, a: any) => {
-  const t = (o: any) => texture(shadowRT[i].depthTexture as any, c.xy.add(o)).level(0).compare(c.z);
+/** 1 where nothing stands between the sun and a point c = (light-space uv, depth). */
+const texel = (i: number, c: any, dx = 0, dy = 0) => { const S = Q.shadow[i], q = ivec2(clamp(c.xy.mul(S), 1, S - 2)).add(ivec2(dx, dy)); return select(c.z.greaterThanEqual((texture(shadowRT[i].depthTexture as any) as any).load(q).x), float(1), float(0)); };
+export const litAt = (i: number, c: any) => (Q.texel ? texel(i, c) : texture(shadowRT[i].depthTexture as any, c.xy).level(0).compare(c.z));
+/** Offsets against false shadows grow with the size of a texel. */
+const coarse = (i: number) => [2048, 2048, 1536][i] / Q.shadow[i];
+const shadowTap = (i: number, c: any, r: any, a0: number) => {
+  const a = a0 * coarse(i), t = (o: any) => litAt(i, vec3(c.xy.add(o), c.z));
   const s = r.x.mul(a), k = r.y.mul(a);
   return t(vec2(s, k)).add(t(vec2(k.negate(), s))).add(t(vec2(s.negate(), k.negate()).mul(0.5))).add(t(vec2(k, s.negate()).mul(0.5))).mul(0.25);
 };
@@ -128,7 +135,7 @@ export const canopyAt = Fn(([p]: any) => {
 /** Sunlight reaching p: 1 = lit. n offsets the lookup to avoid acne; far falls back to canopy cover. */
 export const sunShadow = Fn(([p, n, far]: any) => { const a = ign(screenCoordinate.xy).mul(6.2831853); const r = vec2(T_cos(a), sin(a));
   const res = float(1).toVar();
-  const c0 = shadowCoord(0, p.add(n.mul(0.025))), c1 = shadowCoord(1, p.add(n.mul(0.07))), c2 = shadowCoord(2, p.add(n.mul(0.25)));
+  const c0 = shadowCoord(0, p.add(n.mul(0.025 * coarse(0)))), c1 = shadowCoord(1, p.add(n.mul(0.07 * coarse(1)))), c2 = shadowCoord(2, p.add(n.mul(0.25 * coarse(2))));
   const s0 = shadowTap(0, c0, r, 0.0011), s1 = shadowTap(1, c1, r, 0.0009), s2 = shadowTap(2, c2, r, 0.0012);
   const e = (c: any) => max(c.x.sub(0.5).abs(), c.y.sub(0.5).abs()).mul(2);
   const w2 = smoothstep(0.99, 0.86, e(c2)), w1 = smoothstep(0.98, 0.88, e(c1)), w0 = smoothstep(0.98, 0.86, e(c0));
@@ -137,8 +144,8 @@ export const sunShadow = Fn(([p, n, far]: any) => { const a = ign(screenCoordina
 });
 /** The same per vertex: compare samplers do not exist there, so it reads single texels. */
 export const sunShadowV = Fn(([p, n, far]: any) => {
-  const res = float(0).toVar(), one = (i: number, c: any, dx: number, dy: number) => { const S = SHADOW_SIZE[i], q = ivec2(clamp(c.xy.mul(S), 1, S - 2)).add(ivec2(dx, dy)); return select(c.z.greaterThanEqual((texture(shadowRT[i].depthTexture as any) as any).load(q).x), float(1), float(0)); };
-  const e = (c: any) => max(c.x.sub(0.5).abs(), c.y.sub(0.5).abs()).mul(2), c0 = shadowCoord(0, p.add(n.mul(0.03))).toVar(), c1 = shadowCoord(1, p.add(n.mul(0.08))).toVar(), c2 = shadowCoord(2, p.add(n.mul(0.25))).toVar(), four = (i: number, c: any) => one(i, c, -1, 0).add(one(i, c, 1, 1)).add(one(i, c, 1, -1)).add(one(i, c, 0, 0)).mul(0.25);
+  const res = float(0).toVar(), one = texel;
+  const e = (c: any) => max(c.x.sub(0.5).abs(), c.y.sub(0.5).abs()).mul(2), c0 = shadowCoord(0, p.add(n.mul(0.03 * coarse(0)))).toVar(), c1 = shadowCoord(1, p.add(n.mul(0.08 * coarse(1)))).toVar(), c2 = shadowCoord(2, p.add(n.mul(0.25 * coarse(2)))).toVar(), four = (i: number, c: any) => one(i, c, -1, 0).add(one(i, c, 1, 1)).add(one(i, c, 1, -1)).add(one(i, c, 0, 0)).mul(0.25);
   If(e(c0).lessThan(0.96), () => { res.assign(four(0, c0)); }).ElseIf(e(c1).lessThan(0.97), () => { res.assign(four(1, c1)); }).ElseIf(e(c2).lessThan(0.97), () => { res.assign(four(2, c2).mul(mix(far, 1, 0.75))); }).Else(() => { res.assign(far); });
   return res;
 });

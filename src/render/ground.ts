@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { CHUNK } from '../sim/world';
-import { MAT, TEX, type Painted } from '../workers/paint';
+import { MAT, type Painted } from '../workers/paint';
 import { FAR_A, FAR_R } from '../workers/chunk';
+import { Q } from './quality';
 import { CANOPY_N, U, bumpNormal, canopyAt, canopyTex, ign, motion, mrt, noiseTex, shade, sprayAt, sunShadow, tornTex, waveTex } from './core';
 import { Discard, Fn, If, Loop, bitcast, dFdx, dFdy, dot, float, fract, instanceIndex, int, max, min, mix, normalize, outputStruct, pow, saturate, screenCoordinate, select, sin, smoothstep, sqrt, storage, texture, uint, unpackSnorm2x16, unpackUnorm4x8, varying, vec2, vec3, vec4, vertexIndex, attribute, uvec4, cos, exp } from './tsl';
 
@@ -9,10 +10,10 @@ export const SLOTS = 320;
 const N = 65, VN = N * N;
 
 export function arrayTexture(layers: Uint8Array[], srgb = false) {
-  const d = new Uint8Array(TEX * TEX * 4 * layers.length);
-  layers.forEach((l, i) => d.set(l, i * TEX * TEX * 4));
-  const t = new THREE.DataArrayTexture(d, TEX, TEX, layers.length);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+  const n = layers[0].length, S = Math.sqrt(n / 4), d = new Uint8Array(n * layers.length);
+  layers.forEach((l, i) => d.set(l, i * n));
+  const t = new THREE.DataArrayTexture(d, S, S, layers.length);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = Q.low ? 2 : 8; t.needsUpdate = true;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

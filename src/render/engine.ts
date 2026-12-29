@@ -6,7 +6,8 @@ import { clamp, lerp, sat, smooth } from '../sim/rng';
 import { Pool } from '../workers/pool';
 import type { Painted } from '../workers/paint';
 import type { PlantOut } from '../workers/plants';
-import { CANOPY_N, NEAR, SHADOW_R, SHADOW_SIZE, U, canopyTex, shadowRT } from './core';
+import { CANOPY_N, NEAR, SHADOW_R, U, canopyTex, makeShadows, shadowRT } from './core';
+import { Q } from './quality';
 import { GroundGfx, SLOTS } from './ground';
 import { RockGfx } from './rock';
 import { frameBatch } from './batch';
@@ -23,7 +24,7 @@ export async function makeRenderer(canvas: HTMLCanvasElement) {
   if (!adapter) throw new Error('NO_WEBGPU');
   const lim = adapter.limits, renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, depth: false, reversedDepthBuffer: true, powerPreference: 'high-performance', requiredLimits: { maxStorageBuffersPerShaderStage: Math.min(12, lim.maxStorageBuffersPerShaderStage), maxBufferSize: Math.min(lim.maxBufferSize, 1 << 30), maxStorageBufferBindingSize: Math.min(lim.maxStorageBufferBindingSize, 1 << 30), maxColorAttachmentBytesPerSample: lim.maxColorAttachmentBytesPerSample } } as any);
   await renderer.init();
-  if (!(renderer.backend as any).isWebGPUBackend) throw new Error('NO_WEBGPU');
+  if (!(renderer.backend as any).isWebGPUBackend || (renderer.backend as any).compatibilityMode) throw new Error('NO_WEBGPU');
   renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.autoClear = true; renderer.setClearColor(0, 1);
   return { renderer, info: adapter.info };
 }
@@ -44,12 +45,12 @@ export class Engine {
   readonly pre: ((e: Engine) => void)[] = [];
 
   constructor(readonly renderer: THREE.WebGPURenderer, readonly world: World, public W: number, public H: number, public scale = 0.67) {
-    this.pool = new Pool(world.seed); this.timer = new (THREE as any).GPUTimer(renderer); this.batch = frameBatch((renderer.backend as any).device);
+    makeShadows(); this.pool = new Pool(world.seed, Q.workers); this.timer = new (THREE as any).GPUTimer(renderer); this.batch = frameBatch((renderer.backend as any).device);
   }
   async load(progress: (f: number, what: string) => void) {
     let n = 0; const jobs: Promise<any>[] = [], total = 16 + 9 + KINDS.length * VARIANTS * 4;
     const go = <T,>(t: string, a: any, p: number) => { const q = this.pool.run<T>(t, a, p).then((r) => { progress((0.45 * ++n) / total, 'Growing leaves and bark'); return r; }); jobs.push(q); return q; };
-    const leaves = Array.from({ length: 16 }, (_, i) => go<Painted>('leaf', i, 1)), mats = Array.from({ length: 10 }, (_, i) => go<Painted>('mat', i, 0)), plants: Promise<PlantOut>[] = [];
+    const leaves = Array.from({ length: 16 }, (_, i) => go<Painted>('leaf', [i, Q.half], 1)), mats = Array.from({ length: 10 }, (_, i) => go<Painted>('mat', [i, Q.half], 0)), plants: Promise<PlantOut>[] = [];
     for (let k = 0; k < KINDS.length; k++) for (let v = 0; v < VARIANTS; v++) for (let l = 0; l < 4; l++) plants.push(go<PlantOut>('plant', [k, v, l], 2));
     const [L, M, P] = await Promise.all([Promise.all(leaves), Promise.all(mats), Promise.all(plants)]);
     this.renderer.setPixelRatio(1); this.renderer.setSize(this.W, this.H, false);
@@ -126,7 +127,7 @@ export class Engine {
     const zA = this.sunL, xA = new THREE.Vector3(0, 0, 1).cross(zA).normalize(), yA = zA.clone().cross(xA), fw = ray.fwd.value;
     const draw = [true, this.frame % 2 === 0 || !!(sx || sz) || this.frame < 4, this.frame % 4 === 1 || !!(sx || sz) || this.frame < 4];
     for (let i = 0; i < 3; i++) if (draw[i]) {
-      const R = SHADOW_R[i], tex = (2 * R) / SHADOW_SIZE[i], fl = Math.hypot(fw.x, fw.z) || 1, k = R * 0.62, wx = v.x + (fw.x / fl) * k, wy = v.y, wz = v.z + (fw.z / fl) * k;
+      const R = SHADOW_R[i], tex = (2 * R) / Q.shadow[i], fl = Math.hypot(fw.x, fw.z) || 1, k = R * 0.62, wx = v.x + (fw.x / fl) * k, wy = v.y, wz = v.z + (fw.z / fl) * k;
       const a = Math.round((xA.x * wx + xA.y * wy + xA.z * wz) / tex) * tex, b = Math.round((yA.x * wx + yA.y * wy + yA.z * wz) / tex) * tex, c = zA.x * wx + zA.y * wy + zA.z * wz, near = 130 + R, far = -90 - R, d = 1 / (near - far);
       const o = (q: THREE.Vector3) => q.x * this.ox + q.z * this.oz;
       this.cascM[i].set(xA.x / R, xA.y / R, xA.z / R, (o(xA) - a) / R, yA.x / R, yA.y / R, yA.z / R, (o(yA) - b) / R, zA.x * d, zA.y * d, zA.z * d, (o(zA) - c - far) * d, 0, 0, 0, 1);
