@@ -7,6 +7,6 @@ const FULL = {
 };
 export const Q = { ...FULL };
 /** hair = 0.3 is the second of the three hair draws in creatures.ts; keep them equal. */
-export const goLow = () => Object.assign(Q, { low: true, lines: 720, scale: 0.67, steps: [0.58, 0.5], fps: 30, haze: 8, ao: 6, shadow: [1024, 1024, 768], reach: 0.6, density: 0.5, half: true, hair: 0.3, roots: 2_400_000, lod: [1.5, 2.4, 4], poses: 2, workers: 4, bodies: 1, panning: 'equalpower' });
+export const goLow = () => Object.assign(Q, { low: true, lines: 720, scale: 0.67, steps: [0.58, 0.5], fps: 30, haze: 8, ao: 6, shadow: [1024, 1024, 768], reach: 0.6, density: 0.5, half: true, hair: 0.3, roots: 1_400_000 /* all 68 bodies need 1.33 million */, lod: [1.5, 2.4, 4], poses: 2, workers: 4, bodies: 1, panning: 'equalpower' });
 /** Bytes of one hair root in the buffer (RW words), so main.ts can ask if the chip can hold the full number. */
 export const ROOT = 40;

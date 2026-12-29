@@ -160,6 +160,8 @@ const lizardSkin = (alb: any, n: any, P: any, q: any, size: any, On: any, E: any
 const LIGHT = 0.6;
 /** Share of the strands in each of the three draws. */
 const SHARE = [1, 0.3, 0.09];
+/** Never used to cull, but without one three.js walks through every point. */
+const NO_SPHERE = new THREE.Sphere();
 const strandKey = (key: string) => key.replace(/\d$/, '');
 /** All animals: one material, bones in a storage buffer, hair and feathers as strips that grow from roots on the skin. */
 export class CreatureGfx {
@@ -175,7 +177,7 @@ export class CreatureGfx {
   has(k: string) { return this.meshes.has(k); }
   add(key: string, m: BodyMesh) {
     if (this.meshes.has(key)) return;
-    const slot = this.nSlots; this.nSlots += 3; const g = () => { const g0 = new THREE.BufferGeometry(); return g0; };
+    const slot = this.nSlots; this.nSlots += 3; const g = () => { const g0 = new THREE.BufferGeometry(); g0.boundingSphere = NO_SPHERE; return g0; };
     const ib = new THREE.InterleavedBuffer(m.data, BV), at = (g0: THREE.BufferGeometry) => { [['position', 3, 0], ['nrm', 3, 3], ['col', 3, 6], ['misc', 3, 9], ['fdir', 3, 12], ['ext', 4, 15]].forEach(([n, c, o]: any) => g0.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, c, o))); g0.setAttribute('bi', bi); g0.setAttribute('bw', bw); g0.setIndex(ix); };
     // Uint32: three.js turns smaller whole numbers into it on upload, and then every body loaded later counts as a new kind of geometry and builds the shader again (110 ms).
     const bi = new THREE.BufferAttribute(new Uint32Array(m.bones), 4), bw = new THREE.BufferAttribute(m.weights, 4, true), ix = new THREE.BufferAttribute(m.index, 1), A = this.args.array as Uint32Array;

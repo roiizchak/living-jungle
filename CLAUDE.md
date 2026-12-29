@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Living Jungle: a first-person, seeded, near-endless jungle in desktop Chrome, on three.js WebGPU. One user, one machine (Windows 11, RTX 4080, 2560x1440).
+Living Jungle: a first-person, seeded, near-endless jungle in Chrome, on three.js WebGPU. Main target: one machine (Windows 11, RTX 4080, 2560x1440). Low power mode covers phones and weak laptops.
 
 - `JUNGLE_PROMPT.md` is the spec: fixed decisions, species list, budgets. Read the relevant section before you change behaviour.
 - `PROGRESS.md` holds the design, measured numbers, known weak points and "Findings that cost time". Read the findings before you touch rendering. Update it when a design decision or a measured number changes.
@@ -30,12 +30,13 @@ There is no linter.
 - `judge.mjs [bodies|all]`, `scenes.mjs`: the fixed realism pictures (`shots/judge/`). Cameras, light and judge text are frozen in `tools/judge.json`.
 - `seen.mjs <region 0-2> <minutes> [url] [run] [pics]`: how often a walker or runner really sees animals; `swim.mjs <region> <minutes> [url] [pics]` the same for a swimmer. With `pics` they save a picture per meeting: look at them, the number alone has lied before.
 - `calls.mjs [name]` compares the animal calls with real recordings in `refs/calls`; the page `/?calls` plays every call on a click.
+- `phone.mjs [url] [minutes] [touch] [slow=4] [usb]`: the game as an Android phone sees it (Android name, basic WebGPU limits, memory count); `touch` plays every action with fingers (`fingers.mjs`); `usb` runs on the phone that adb shows. For `usb` serve with `npm run preview -- --host 127.0.0.1`, or adb gets no answer.
 - `trace.mjs` finds stutters, `writes.mjs` checks the one-submit rule (below), `sound.mjs` measures the mix.
 
 **World tools** (`tools/*.ts`) run without a browser: `npx vite-node tools/walk.ts 1 0 600` (seed, angle, seconds). `vite-node` is not a project dependency; npx fetches it.
 
 **Debug addresses** never touch the real save (unless `usesave` is added):
-- `?debug&seed=1&x=..&z=..&yaw=..&time=9&weather=storm&spawn=jaguar:12:1&hunt` (spawn is `species:distance:count:young`). More: `res=2560x1440`, `scale`, `mute`, `menu`.
+- `?debug&seed=1&x=..&z=..&yaw=..&time=9&weather=storm&spawn=jaguar:12:1&hunt` (spawn is `species:distance:count:young`). More: `res=2560x1440`, `scale`, `mute`, `menu`, `quality=low|full`.
 - `?stage=tiger&speed=1&act=headDown:1` shows one animal (`src/stage.ts`).
 - `window.J` exposes the running game (`J.sim`, `J.e` engine, `J.place(x, z)`, `J.ready`, `J.errors`, `J.cpu`). The tools depend on it.
 
@@ -73,6 +74,10 @@ A new species needs an entry in each. `tests/anim.test.ts` covers every `DEFS` e
 - All passes go into one encoder and one submit (`render/batch.ts`). So never write the same buffer twice with different content in one frame; check with `tools/writes.mjs`.
 - Pipelines are built during loading (`Engine.warm`). New materials must be visible to it, or the first sight stutters.
 - Import TSL from `render/tsl.ts` (untyped on purpose). A TSL expression without `.toVar()` is evaluated where it is used, not where it is written.
+
+**Quality** (`render/quality.ts`): `Q` holds every number that low power mode changes. `main.ts` sets it once, before `new Engine`; nothing may read it while a module loads. `src/sim` never sees it: same seed, same world. New costly effects need a low value there.
+
+**Touch** (`ui/touch.ts`): `Fingers` (no DOM, tested) fills the same `Input` as the keys; `touchHint` translates the key names of hints. Keep the texts in `sim.ts` as they are: tools compare them.
 
 **Saving:** `sim/save.ts` `readSave` must accept any damaged text and keep the readable settings.
 

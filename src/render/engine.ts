@@ -24,7 +24,7 @@ export async function makeRenderer(canvas: HTMLCanvasElement) {
   if (!adapter) throw new Error('NO_WEBGPU');
   const lim = adapter.limits, renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, depth: false, reversedDepthBuffer: true, powerPreference: 'high-performance', requiredLimits: { maxStorageBuffersPerShaderStage: Math.min(12, lim.maxStorageBuffersPerShaderStage), maxBufferSize: Math.min(lim.maxBufferSize, 1 << 30), maxStorageBufferBindingSize: Math.min(lim.maxStorageBufferBindingSize, 1 << 30), maxColorAttachmentBytesPerSample: lim.maxColorAttachmentBytesPerSample } } as any);
   await renderer.init();
-  if (!(renderer.backend as any).isWebGPUBackend || (renderer.backend as any).compatibilityMode) throw new Error('NO_WEBGPU');
+  if (!(renderer.backend as any).isWebGPUBackend || /* the reduced WebGPU of old chips: plants, ground and animals read buffers there */ ((renderer.backend as any).device.limits.maxStorageBuffersInVertexStage ?? 8) < 5) throw new Error('NO_WEBGPU');
   renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.autoClear = true; renderer.setClearColor(0, 1);
   return { renderer, info: adapter.info };
 }

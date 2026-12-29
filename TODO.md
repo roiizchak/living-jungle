@@ -8,3 +8,5 @@
 - [ ] Waterfall 4 and cliff 4 of 10 in the fixed close test (added 2026-12-29) - see-through stripes, stretched rock texture; from a walker's place they are better (5).
 - [ ] Small rivers have few water animals (added 2026-12-29) - flat pieces between falls are short; dark turtles are hard to see; see "In the water" in `PROGRESS.md`.
 - [ ] One 29 ms frame in 20 minutes (added 2026-12-29) - while a plant slot was filled; the game's own work was small.
+- [ ] iPhone: nobody has tested it (added 2026-12-29) - it may open the game (iOS 26, Safari), see "Low power mode" in `PROGRESS.md`.
+- [ ] The player's hand looks wrong from above (added 2026-12-29) - a thin stick and a loose edge while holding a stone, in full mode too.

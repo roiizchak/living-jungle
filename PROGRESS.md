@@ -2,6 +2,23 @@
 
 Current stage: **build 2 (`JUNGLE_PROMPT_2.md`) is done** (2026-12-29); what is weak or open is in `TODO.md`. The first build (nine stages, 2026-12-26) is complete; its notes start at "Design".
 
+## Low power mode and phones (2026-12-29)
+
+- What it changes: `src/render/quality.ts`. Phones (main pointer is a finger) get it by themselves; computers start full and get one offer when the first 10 s are slower than 25 ms per frame; a chip that cannot hold the hair buffer gets it at once. Menu: Picture.
+- **Not measured yet on a real phone.** All numbers here come from the PC that plays a phone (`tools/phone.mjs`); its graphics card says nothing about a phone's.
+- Six minutes through three regions: every frame 33 ms, none above 42, no errors. Memory: script about 520 MB, graphics about 630 MB with the bodies of all regions (full: script 1,160 MB). Loading 27 to 32 s with 4 workers.
+- Main thread braked 4 times: 32 ms per frame, of that 8.7 ms the world. The cost is spread over many small parts; no single one stands out.
+- Full mode, old and new in turn, 100 s each: GPU p95 2.69 / 2.69 ms, main thread p95 5.4 to 5.7 / 5.7 ms, loading equal, script memory 190 MB less (hair roots are no longer kept twice).
+
+Findings:
+- On Android three.js cannot compare depths in the sampler (`hasCompatibility('depthTextureCompare')`), and `.level(0).compare()` then gives WGSL that does not compile: a black picture. `litAt` in `core.ts` loads the texel there.
+- `backend.compatibilityMode` is also true in browsers that only do not know the feature `core-features-and-limits`. Ask `maxStorageBuffersInVertexStage` instead.
+- Hair: a smaller share of the strands is drawn wider by itself, so low power stores the first 30 %. Feathers have no such widening and stay whole.
+- Bodies give their arrays back after the first drawing (`CreatureGfx.free`). three.js reads only type and count later, but its bounding sphere needs the points, so it gets an empty sphere.
+- Smaller shadow maps need larger offsets, in proportion to the texel.
+- A smaller picture does not help when the processor is slow, so the sharpness only drops when the game's own work is below 26 ms.
+- The Android emulator offers no WebGPU (driver "ranchu"), also with Chrome's switches. It only shows the "needs WebGPU" message.
+
 ## Build 2: more real, more alive
 
 **Real photos:** `node tools/refs.mjs name="search words"` gets them from Wikimedia Commons into `refs/photos` (Roi allowed this on 2026-12-27; git-ignored, with credits). The four chosen photos per species are listed in `tools/judge.json`; `refs/sheets/<name>.jpg` shows them side by side.
