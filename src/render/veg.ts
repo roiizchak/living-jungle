@@ -58,7 +58,7 @@ export class VegGfx {
     // ---- meshes ----
     const mesh = (ranges: number[], m: THREE.Material) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0)); g.setAttribute('nrm', new THREE.InterleavedBufferAttribute(ib, 4, 3)); g.setAttribute('uvl', new THREE.InterleavedBufferAttribute(ib, 4, 7)); g.setIndex(index); (g as any).setIndirect(this.args, ranges); const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; return o; };
     this.group.add(mesh(lists[0].bark, this.barkMaterial()), mesh(lists[0].leaf, this.leafMaterial()));
-    for (let c = 0; c < 3; c++) this.shadow[c].add(mesh(lists[c + 1].bark, this.shadowMaterial(c, false)), mesh(lists[c + 1].leaf, this.shadowMaterial(c, true)));
+    for (let c = 0; c < 3; c++) { if (c < 2 || Q.trunks) this.shadow[c].add(mesh(lists[c + 1].bark, this.shadowMaterial(c, false))); this.shadow[c].add(mesh(lists[c + 1].leaf, this.shadowMaterial(c, true))); }
   }
 
   private buildCompute(D: number, caps: Uint32Array, off: number) {
@@ -83,7 +83,7 @@ export class VegGfx {
         If(inView(0), () => {
           const D4 = select(tree, vec4(...TREE_D), vec4(...UNDER_D));
           // Beyond the last level plants fade out one by one.
-          const lim = select(tree, float(TREE_D[3]), float(UNDER_D[2] * Q.reach).mul(K.z).mul(mix(0.45, 1, rnd))), dd = select(tree, dist, dist);
+          /* low power: far trees go one by one from 190 m on; the bumpy forest surface stands behind them */ const lim = select(tree, Q.low ? float(TREE_D[3]).mul(mix(0.4, 1, rnd)) : float(TREE_D[3]), float(UNDER_D[2] * Q.reach).mul(K.z).mul(mix(0.45, 1, rnd))), dd = select(tree, dist, dist);
           If(dd.lessThan(lim).and(tree.or(rnd.lessThan(this.density))), () => {
             const band = float(0.12), l = select(q.lessThan(D4.x), 0, select(q.lessThan(D4.y), 1, select(q.lessThan(D4.z).or(tree.not()), 2, 3))).toVar();
             const edge = select(l.equal(0), D4.x, select(l.equal(1), D4.y, select(l.equal(2).and(tree), D4.z, float(1e9)))), f = saturate(edge.sub(q).div(edge.mul(band)));

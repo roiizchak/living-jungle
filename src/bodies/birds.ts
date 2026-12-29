@@ -42,6 +42,7 @@ function quill(b: Body, bone: string, q: Quill) {
     for (const s of X) { const j = hash(sd + k, Math.sign(s)), hw = q.w * (s > 0 ? asym : 1 - asym) * prof * (Math.abs(s) > 0.8 ? 1 - (j > 0.93 ? 0.34 : 0.16 * j) : 1), /* worn, uneven edge */ pos = add(add(at(t), e, s * hw), n, -cup * q.w * s * s * prof); b.vert(pos, norm(add(n, e, s * cup * 2.4)), q.col(t, s), M.feather, id, q.under ?? 0, lerp(q.ao ?? 0.6, 1, smooth(0.0, 0.6, t)), T, [t, s, L, 2]); b.ex[b.ex.length - 1].more = wt ? [[b2, wt]] : more; }
     if (k === 1) { const a = b.ex[s0].pos; flip = dot(cross(sub(b.ex[s0 + W + (W >> 1)].pos, a), sub(b.ex[s0 + W - 1].pos, a)), n) < 0; }
   }
+  b.fans.push({ at: b.exI.length, n: N * (W - 1) * 6, s0, N, W, flip });
   for (let k = 0; k < N; k++) for (let i = 0; i < W - 1; i++) { const a = s0 + k * W + i, B = a + 1, c = a + W, d = c + 1; if (flip) b.exI.push(a, B, c, B, d, c); else b.exI.push(a, c, B, B, c, d); }
 }
 

@@ -1,0 +1,14 @@
+/** One new tab in Chrome on the phone, over its debug port. It talks to this tab only: the tabs that were open before stay untouched. The few calls have the names Playwright gives them. */
+export async function phoneTab(base, open) {
+  const mark = 'tab' + Date.now(); open(mark); let t; for (let i = 0; i < 40 && !t; i++) { await new Promise((r) => setTimeout(r, 500)); t = (await fetch(base + '/json').then((r) => r.json()).catch(() => [])).find((q) => q.type === 'page' && q.url.includes(mark)); } if (!t) throw new Error('Chrome on the phone opened no tab'); const ws = new WebSocket(t.webSocketDebuggerUrl), wait = new Map(), on = {}; let id = 0; await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error('no answer from the phone')); });
+  const fire = (k, v) => (on[k] ?? []).forEach((f) => f(v)); let gone = false; ws.onclose = () => { if (!gone) fire('crash'); for (const [, j] of wait.values()) j(new Error('the tab is gone')); };
+  ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id) { const w = wait.get(d.id); wait.delete(d.id); if (d.error) w?.[1](new Error(d.error.message)); else w?.[0](d.result); return; } const q = d.params; if (d.method === 'Inspector.targetCrashed') fire('crash'); if (d.method === 'Runtime.exceptionThrown') fire('pageerror', { stack: q.exceptionDetails.exception?.description ?? q.exceptionDetails.text }); if (d.method === 'Runtime.consoleAPICalled') fire('console', { type: () => q.type, text: () => q.args.map((a) => a.value ?? a.description ?? '').join(' ') }); };
+  const send = (method, params = {}) => new Promise((r, j) => { wait.set(++id, [r, j]); ws.send(JSON.stringify({ id, method, params })); }); await send('Page.enable'); await send('Runtime.enable');
+  const p = { send, on: (k, f) => (on[k] ??= []).push(f),
+    evaluate: async (f, a) => { const r = await send('Runtime.evaluate', { expression: typeof f === 'function' ? `(${f})(${JSON.stringify(a) ?? ''})` : f, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; },
+    addInitScript: (f, a) => send('Page.addScriptToEvaluateOnNewDocument', { source: `(${f})(${JSON.stringify(a)})` }), goto: (url) => send('Page.navigate', { url }),
+    waitForFunction: async (f, a, o) => { const t0 = Date.now(); while (Date.now() - t0 < (o?.timeout ?? 30000)) { if (await p.evaluate(f).catch(() => false)) return; await new Promise((r) => setTimeout(r, 500)); } throw new Error('timeout'); },
+    screenshot: async (o) => { const { writeFileSync } = await import('node:fs'); writeFileSync(o.path, Buffer.from((await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 })).data, 'base64')); },
+    close: async () => { gone = true; await fetch(base + '/json/close/' + t.id).catch(() => {}); ws.close(); } };
+  return p;
+}

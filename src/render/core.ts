@@ -135,6 +135,13 @@ export const canopyAt = Fn(([p]: any) => {
 /** Sunlight reaching p: 1 = lit. n offsets the lookup to avoid acne; far falls back to canopy cover. */
 export const sunShadow = Fn(([p, n, far]: any) => { const a = ign(screenCoordinate.xy).mul(6.2831853); const r = vec2(T_cos(a), sin(a));
   const res = float(1).toVar();
+  // Low power: one cascade and two reads instead of twelve. The noise that turns the reads also blurs the border between two cascades; the temporal filter averages both.
+  if (Q.low) {
+    const at = (i: number, off: number) => shadowCoord(i, p.add(n.mul(off * coarse(i)))).toVar(), e = (c: any) => max(c.x.sub(0.5).abs(), c.y.sub(0.5).abs()).mul(2).add(ign(screenCoordinate.xy.add(7)).mul(0.07)), two = (i: number, c: any, w: number) => { const o = r.mul(w * coarse(i)); return litAt(i, vec3(c.xy.add(o), c.z)).add(litAt(i, vec3(c.xy.sub(o.yx.mul(vec2(-0.6, 0.6))), c.z))).mul(0.5); };
+    const c0 = at(0, 0.025), c1 = at(1, 0.07), c2 = at(2, 0.25);
+    If(e(c0).lessThan(0.97), () => { res.assign(two(0, c0, 0.0011)); }).ElseIf(e(c1).lessThan(0.97), () => { res.assign(two(1, c1, 0.0009)); }).ElseIf(e(c2).lessThan(0.97), () => { res.assign(two(2, c2, 0.0012).mul(mix(far, 1, 0.75))); }).Else(() => { res.assign(far); });
+    return res;
+  }
   const c0 = shadowCoord(0, p.add(n.mul(0.025 * coarse(0)))), c1 = shadowCoord(1, p.add(n.mul(0.07 * coarse(1)))), c2 = shadowCoord(2, p.add(n.mul(0.25 * coarse(2))));
   const s0 = shadowTap(0, c0, r, 0.0011), s1 = shadowTap(1, c1, r, 0.0009), s2 = shadowTap(2, c2, r, 0.0012);
   const e = (c: any) => max(c.x.sub(0.5).abs(), c.y.sub(0.5).abs()).mul(2);

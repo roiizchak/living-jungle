@@ -170,9 +170,9 @@ export class GroundGfx {
       const pt = (t: any) => { const c = U.jvp.mul(vec4(P.add(R.mul(t)), 1)); return vec3(c.x.div(c.w).mul(0.5).add(0.5), c.y.div(c.w).mul(-0.5).add(0.5), c.w); };
       // Coarse steps find a crossing, halving makes it exact. No random step length: it showed as grain.
       const t0 = float(0).toVar(), t1 = float(0).toVar(), found = float(0).toVar();
-      Loop(15, ({ i }: any) => { If(found.lessThan(0.5), () => { const t = pow(float(1.52), float(i)).mul(0.45).toVar(), c = pt(t).toVar(); If(c.z.lessThan(0.1).or(c.x.lessThan(0)).or(c.x.greaterThan(1)).or(c.y.lessThan(0)).or(c.y.greaterThan(1)), () => { found.assign(2); }).Else(() => { const z = zAt(c.xy); If(c.z.greaterThan(z).and(c.z.sub(z).lessThan(t.mul(0.45).add(0.5))), () => { t1.assign(t); found.assign(1); }).Else(() => { t0.assign(t); }); }); }); });
+      Loop(Q.mirror, ({ i }: any) => { If(found.lessThan(0.5), () => { const t = pow(float(Math.pow(1.52, 14 / (Q.mirror - 1))), float(i)).mul(0.45).toVar(), c = pt(t).toVar(); If(c.z.lessThan(0.1).or(c.x.lessThan(0)).or(c.x.greaterThan(1)).or(c.y.lessThan(0)).or(c.y.greaterThan(1)), () => { found.assign(2); }).Else(() => { const z = zAt(c.xy); If(c.z.greaterThan(z).and(c.z.sub(z).lessThan(t.mul(0.45).add(0.5))), () => { t1.assign(t); found.assign(1); }).Else(() => { t0.assign(t); }); }); }); });
       If(found.greaterThan(0.5).and(found.lessThan(1.5)), () => {
-        for (let i = 0; i < 5; i++) { const mid = t0.add(t1).mul(0.5).toVar(), c = pt(mid), h = c.z.greaterThan(zAt(c.xy)); t1.assign(select(h, mid, t1)); t0.assign(select(h, t0, mid)); }
+        for (let i = 0; i < (Q.low ? 3 : 5); i++) { const mid = t0.add(t1).mul(0.5).toVar(), c = pt(mid), h = c.z.greaterThan(zAt(c.xy)); t1.assign(select(h, mid, t1)); t0.assign(select(h, t0, mid)); }
         const c = pt(t1).toVar(), gap = c.z.sub(zAt(c.xy)).abs(), fade = smoothstep(0, 0.12, c.y).mul(smoothstep(0, 0.16, c.x)).mul(smoothstep(1, 0.84, c.x)).mul(smoothstep(t1.mul(0.08).add(0.6), t1.mul(0.03).add(0.2), gap)); const px = vec2(0, float(1.5).div(U.res.y)), seen = texture(color, c.xy).level(0).rgb.mul(0.5).add(texture(color, c.xy.add(px)).level(0).rgb.mul(0.25)).add(texture(color, c.xy.sub(px)).level(0).rgb.mul(0.25)); refl.assign(mix(refl, select(below, seen, airy(seen, t1)), fade.mul(select(total, 0.6, 1))));
       });
       const H = normalize(V.add(U.sunDir)), gl = pow(saturate(dot(N1, H)), mix(260, 2600, near)).mul(mix(5, 22, near)), glint = select(below, vec3(0), sun.mul(gl).div(amp.mul(16).add(0.5)));
@@ -278,7 +278,7 @@ export const uSplash = uniformArray(splashes, 'vec4');
 const surge = (xz: any) => { let s: any = vec2(0); for (let i = 0; i < 2; i++) { const a = U.falls.element(i * 2), b = U.falls.element(i * 2 + 1), d = xz.sub(a.xy), al = dot(d, vec2(b.y.negate(), b.x)), v = d.sub(vec2(b.y.negate(), b.x).mul(al.clamp(b.z.negate(), b.z))), l = max(v.length(), 0.3), k = l.mul(2.6).sub(U.time.mul(4.6)).add(sin(al.mul(0.5)).mul(0.8)); s = s.add(v.div(l).mul(sin(k).add(sin(k.mul(1.63).add(al)).mul(0.6))).mul(exp(l.mul(-0.11))).mul(smoothstep(0.5, 3, l)).mul(saturate(a.w.div(14))).mul(b.w).mul(0.1)); } return s; };
 const rings = (xz: any, t: any) => {
   let s: any = vec2(0);
-  for (let i = 0; i < 8; i++) { const e = uSplash.element(i), d = xz.sub(e.xy), l = max(d.length(), 0.05), age = t.sub(e.z), w = l.sub(age.mul(1.3)); s = s.add(d.div(l).mul(sin(w.mul(9)).mul(w.mul(w).mul(-3).exp()).mul(e.w).mul(age.mul(-0.8).exp()).mul(0.5))); }
+  for (let i = 0; i < Q.splashes; i++) { const e = uSplash.element(i), d = xz.sub(e.xy), l = max(d.length(), 0.05), age = t.sub(e.z), w = l.sub(age.mul(1.3)); s = s.add(d.div(l).mul(sin(w.mul(9)).mul(w.mul(w).mul(-3).exp()).mul(e.w).mul(age.mul(-0.8).exp()).mul(0.5))); }
   const more = vec2(0).toVar();
   Loop({ start: int(0), end: U.nRings, type: 'int', condition: '<' }, ({ i }: any) => { const e = U.rings.element(i), d = xz.sub(e.xy), l = max(d.length(), 0.03), w = l.sub(e.w.mul(0.9).add(0.12)); more.addAssign(d.div(l).mul(sin(w.mul(13)).mul(w.mul(w).mul(-9).exp()).mul(e.z).mul(smoothstep(4, 0.4, e.w)).mul(0.3))); });
   s = s.add(more);

@@ -214,8 +214,16 @@ export class Body {
 
   /** Surface nets on a grid that is finer where the body needs detail. */
   /** Adds ready triangles when the mesh is made: far levels ask for fewer (lod = grid coarseness). */ late: ((lod: number) => void) | null = null;
-  mesh(scale = 1, coat = scale <= 1): BodyMesh {
-    this.late?.(scale); this.fine0 = coat;
+  /** Feathers that stand alone: where their triangles are, and their grid of points (N + 1 rows of W). */ fans: { at: number; n: number; s0: number; N: number; W: number; flip: boolean }[] = []; private thin = 0;
+  /** The extra triangles with fewer of them per feather, for far levels in low power: a bird has several hundred feathers. */
+  private extra() {
+    if (!this.thin || !this.fans.length) return this.exI; const o: number[] = []; let p = 0;
+    for (const f of this.fans) { for (; p < f.at; p++) o.push(this.exI[p]); p += f.n; const K = this.thin > 1 ? [0, 0.7, 1] : [0, 0.4, 0.8, 1], C = this.thin > 1 ? [0, f.W - 1] : [0, f.W >> 1, f.W - 1];
+      for (let k = 0; k < K.length - 1; k++) for (let i = 0; i < C.length - 1; i++) { const r = f.s0 + Math.round(K[k] * f.N) * f.W, q = f.s0 + Math.round(K[k + 1] * f.N) * f.W, a = r + C[i], b = r + C[i + 1], c = q + C[i], d = q + C[i + 1]; if (f.flip) o.push(a, b, c, b, d, c); else o.push(a, c, b, b, c, d); } }
+    for (; p < this.exI.length; p++) o.push(this.exI[p]); return o;
+  }
+  mesh(scale = 1, coat = scale <= 1, low = false): BodyMesh {
+    this.late?.(scale); this.fine0 = coat; this.thin = low && !coat ? (scale > 3 ? 2 : 1) : 0;
     const lo: V3 = [1e9, 1e9, 1e9], hi: V3 = [-1e9, -1e9, -1e9], P = this.prims, h0 = this.voxel * scale, tiny = this.snug ? clamp(this.meta.size ?? 1, 0.1, 1) * 0.6 : this.defMat === M.wet || this.small ? 0.1 : 1; /* frogs: margins in proportion */
     for (const p of P) if (!p.cut) for (let i = 0; i < 3; i++) { const e = p.type === 2 ? (i === 0 ? p.r[0] : p.R) : p.type === 3 ? p.R : p.type === 1 ? Math.max(...p.r) : Math.max(p.ra, p.rb) * Math.max(1, i === 0 ? p.flat : 1); lo[i] = Math.min(lo[i], Math.min(p.a[i], p.b[i]) - e); hi[i] = Math.max(hi[i], Math.max(p.a[i], p.b[i]) + e); }
     const ax = [0, 1, 2].map((i) => { const g: number[] = []; for (let q = lo[i] - h0 * 2.5; q < hi[i] + h0 * 3; ) { g.push(q); let h = h0; for (const f of this.fine) if (f.axis === i) h = Math.min(h, h0 * lerp(f.k, 1, sat(Math.max(f.from - q, q - f.to, 0) / (h0 * 8)))); q += h; } return Float64Array.from(g); });
@@ -320,7 +328,7 @@ export class Body {
     let fa: V3 | undefined, fi = 0; const follow = (at: V3) => { if (at !== fa) { fa = at; let m = 1e9; for (let i = 0; i < n0; i++) { const d = (pos[i * 3] - at[0]) ** 2 + (pos[i * 3 + 1] - at[1]) ** 2 + (pos[i * 3 + 2] - at[2]) ** 2; if (d < m) { m = d; fi = i; } } } return fi; };
     this.ex.forEach((e, k) => { const i = n0 + k; if (e.at) { const q = follow(e.at) * 4; bones.copyWithin(i * 4, q, q + 4); wts.copyWithin(i * 4, q, q + 4); } else if (e.bw) { let left = 255; for (let c = e.bw.length - 1; c >= 0; c--) { const q = c ? Math.min(left, Math.round(e.bw[c][1] * 255)) : left; bones[i * 4 + c] = e.bw[c][0]; wts[i * 4 + c] = q; left -= q; } } else { bones[i * 4] = e.bone; wts[i * 4] = 255; } e.more?.forEach(([o, w], q) => { bones[i * 4 + 1 + q] = o; wts[i * 4 + 1 + q] = Math.round(w * 255); wts[i * 4] -= wts[i * 4 + 1 + q]; }); data.set([...e.pos, ...e.n, ...e.col, e.fur, e.mat, e.ao, ...(e.d ?? [0, 0, 0]), ...(e.ext ?? [0, 0, 0, 1])], i * BV); });
     void col; void misc; void smooth;
-    const all = new Uint32Array(idx.length + this.exI.length); all.set(idx); this.exI.forEach((q, k) => (all[idx.length + k] = q + n0));
+    const exI = this.extra(), all = new Uint32Array(idx.length + exI.length); all.set(idx); exI.forEach((q, k) => (all[idx.length + k] = q + n0));
     const roots = this.fine0 ? this.grow(data, bones, wts, all, pcol, names) : new Uint32Array(0);
     return { data, bones, weights: wts, index: all, furIndex: idx.length, joints: this.joints, meta: { ...this.meta, furLen: this.furLen, feathers: this.plume ? 1 : 0 }, roots, inks: this.inkMap ?? new Uint32Array(0) };
   }

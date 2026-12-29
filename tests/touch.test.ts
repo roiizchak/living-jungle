@@ -3,6 +3,7 @@ import { noInput } from '../src/sim/player';
 import { Fingers, touchHint } from '../src/ui/touch';
 import { DEFAULTS, readSave } from '../src/sim/save';
 import { halve } from '../src/workers/paint';
+import { DEFS } from '../src/bodies/species';
 
 const read = (f: Fingers) => { const i = noInput(); f.read(i); return i; };
 describe('fingers', () => {
@@ -18,6 +19,7 @@ describe('fingers', () => {
   it('hints name no key', () => { for (const h of [{ key: 'E', text: 'put down · hold left mouse to throw' }, { key: 'W S', text: 'climb · Space to jump off' }, { key: 'Space', text: 'let go' }, { key: 'C + S', text: 'climb down · Space to jump' }]) { const t = touchHint(h); expect(t.button || t.text).toBeTruthy(); expect(t.button + t.text).not.toMatch(/Space|mouse|W S|C \+/); } });
 });
 describe('low power', () => {
+  it('a far bird loses most triangles, but no feather and no point', () => { const n = (low: boolean) => DEFS.macaw.build(false).mesh(5, false, low), a = n(false), b = n(true); expect(b.data.length).toBe(a.data.length); expect(b.index.length).toBeLessThan(a.index.length * 0.4); expect(Math.max(...b.index)).toBeLessThan(b.data.length / 19); const box = (m: typeof a) => { let hi = -9, lo = 9; for (const i of m.index) { hi = Math.max(hi, m.data[i * 19 + 2]); lo = Math.min(lo, m.data[i * 19 + 2]); } return hi - lo; }; expect(box(b)).toBeCloseTo(box(a), 2); });
   it('a damaged choice becomes auto, a good one stays', () => { for (const [v, w] of [['low', 'low'], ['full', 'full'], ['ultra', 'auto'], [5, 'auto'], [undefined, 'auto']]) expect(readSave(JSON.stringify({ settings: { quality: v } }), () => 1).settings.quality).toBe(w); expect(DEFAULTS.quality).toBe('auto'); });
   it('half pictures are the mean of four', () => { const a = new Uint8Array(4 * 4 * 4).fill(100); a.set([0, 0, 0, 0], 0); const o = halve(a); expect(o.length).toBe(16); expect([...o.slice(0, 8)]).toEqual([75, 75, 75, 75, 100, 100, 100, 100]); });
 });
