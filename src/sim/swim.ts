@@ -33,7 +33,8 @@ function fishing(F: Fauna, a: Animal, dt: number, need: number, top: number): bo
 /** On a visit to a swimmer: where to go now, and how fast. First to a place some metres in front of the eyes, then slowly across from one side to the other for seven seconds, then away. */
 export function visit(F: Fauna, a: Animal, d: number, near: number): [number, number, number] | null {
   const g = a.g, p = F.c.p; if (!((g.cue ?? 0) > F.time) || a.scare > 0.6) return null; const i = Math.max(0, g.act?.indexOf(a) ?? 0), sd = g.side ?? 1;
-  if (a === leadOf(a)) { if (g.met === undefined && d < near + 3.5) g.met = F.time; if (!p.swimming || d > 110 || (g.met !== undefined && F.time - g.met > 7)) { g.cue = F.time; g.met = undefined; const q = F.at(16, -sd * 14); a.tx = q[0]; a.tz = q[1]; return null; } }
+  if (a === leadOf(a)) { if (g.met === undefined && d < near + 3.5 && F.ahead(a)[0] > 2) g.met = F.time; if (!p.swimming || d > 110 || (g.met !== undefined && F.time - g.met > 7)) { g.cue = F.time; g.met = undefined; const q = F.at(16, -sd * 14); a.tx = q[0]; a.tz = q[1]; return null; } }
+  if (near > 6 && d < 6) { const m = d || 1; return [a.x + ((a.x - p.x) / m) * 9, a.z + ((a.z - p.z) / m) * 9, a.sp.run * 0.5]; } // the big ones keep their distance
   const age = g.met === undefined ? 0 : F.time - g.met, [x, z] = F.at(near + p.speed * 0.6 + (i % 3) * 0.6, sd * (3.2 - age * 1.05) + (i ? (i % 2 ? 0.9 : -0.9) * Math.ceil(i / 2) : 0)); return [x, z, clamp(Math.hypot(x - a.x, z - a.z) * 0.8, a.sp.walk, a.sp.run * 0.65)];
 }
 /** Deep water here and where a jump ends, at the same level. */
@@ -42,7 +43,7 @@ const clear = (F: Fauna, a: Animal) => { const w = F.c.w, wl = w.waterHeight(a.x
 function come(F: Fauna, a: Animal, dt: number, d: number, need: number, top: number): boolean {
   if (['flee', 'breathe', 'sprint', 'bask'].includes(a.state)) return false; const v = visit(F, a, d, 2.6 + a.r * 2.4); if (!v) return false; const p = F.c.p, w = F.c.w, wl = w.waterHeight(a.x, a.z), under = p.y + 1.5 < wl, i = Math.max(0, a.g.act?.indexOf(a) ?? 0);
   if (!under && a.g.met !== undefined && (a.sp.id === 'dolphin' || a.sp.id === 'tigerfish') && F.time - a.g.met > 1.5 && a.seed > 0.35 && clear(F, a) && F.rnd() < dt * 0.6) { a.v = Math.max(a.v, 3.6); a.air = true; a.vy = 2.6 + a.seed; F.c.emit({ t: 'splash', x: a.x, y: wl, z: a.z, k: 0.8 }); return true; }
-  const lift = under ? top : Math.min(top, a.r * 0.15); glide(F, a, v[0], under ? clamp(p.y + 1.3 + ((i % 3) - 1) * 0.35, w.bed(a.x, a.z) + 0.35, wl - 0.35) : wl - lift, v[1], v[2], dt, need, lift); if (a.state !== 'travel') F.set(a, 'travel', 9); return true;
+  const lift = under ? top : -a.r * 0.22; glide(F, a, v[0], under ? clamp(p.y + 1.3 + ((i % 3) - 1) * 0.35, w.bed(a.x, a.z) + 0.35, wl - 0.35) : wl - lift, v[1], v[2], dt, need, lift); if (a.state !== 'travel') F.set(a, 'travel', 9); return true;
 }
 
 // ------------------------------------------------------------ dolphins and big fish
