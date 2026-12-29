@@ -1,6 +1,6 @@
 # PROGRESS
 
-Current stage: **build 2 (`JUNGLE_PROMPT_2.md`), before Part 1** (2026-12-27). The fixed test and the "before" values and scores are done. The first build (nine stages, 2026-12-26) is complete; its notes start at "Design".
+Current stage: **build 2 (`JUNGLE_PROMPT_2.md`) is done** (2026-12-29); what is weak or open is in `TODO.md`. The first build (nine stages, 2026-12-26) is complete; its notes start at "Design".
 
 ## Build 2: more real, more alive
 
@@ -10,24 +10,26 @@ Current stage: **build 2 (`JUNGLE_PROMPT_2.md`), before Part 1** (2026-12-27). T
 
 | Body | Before | Now | | Body | Before | Now |
 |---|---|---|---|---|---|---|
-| jaguar | 4 | | | dartfrog | 3 | |
-| spider | 4 | | | dartfrog2 | 3 | |
-| capybara | 5 | | | greenfrog | 3 | |
-| tapir | 5 | | | brownfrog | 3 | |
-| macaw | 3 | | | jaguar~ | 4 | |
-| gorilla | 5 | | | spider~ | 5 | |
-| elephant | 3 | | | capybara~ | 4 | |
-| croc | 4 | | | tapirYoung~ | 4 | |
-| leopard | 4 | | | gorilla~ | 5 | |
-| hog | 3 | | | elephant~ | 3 | |
-| parrot | 3 | | | leopard~ | 3 | |
-| viper | 3 | | | hogYoung~ | 2 | |
-| tiger | 4 | | | tiger~ | 3 | |
-| macaque | 4 | | | macaque~ | 3 | |
-| deer | 5 | | | deer~ | 4 | |
-| bear | 4 | | | bear~ | 5 | |
-| hornbill | 3 | | | waterfall | 5 | |
-| cobra | 4 | | |  |  | |
+| jaguar | 4 | 5 | | dartfrog | 3 | 6 |
+| spider | 4 | 6 | | dartfrog2 | 3 | 5 |
+| capybara | 5 | 6 | | greenfrog | 3 | 6 |
+| tapir | 5 | 6 | | brownfrog | 3 | 6 |
+| macaw | 3 | 5 | | jaguar~ | 4 | 5 |
+| gorilla | 5 | 7 | | spider~ | 5 | 6 |
+| elephant | 3 | 6 | | capybara~ | 4 | 6 |
+| croc | 4 | 6 | | tapirYoung~ | 4 | 6 |
+| leopard | 4 | 5 | | gorilla~ | 5 | 6 |
+| hog | 3 | 6 | | elephant~ | 3 | 5 |
+| parrot | 3 | 6 | | leopard~ | 3 | 5 |
+| viper | 3 | 5 | | hogYoung~ | 2 | 5 |
+| tiger | 4 | 5 | | tiger~ | 3 | 4 |
+| macaque | 4 | 6 | | macaque~ | 3 | 6 |
+| deer | 5 | 6 | | deer~ | 4 | 5 |
+| bear | 4 | 6 | | bear~ | 5 | 5 |
+| hornbill | 3 | 6 | | waterfall | 5 | 4 |
+| cobra | 4 | 5 | |  |  | |
+
+New bodies (no "before"): dolphin 5, piranha 6, arapaima 7, tigerfish 6, carp 6, podocnemis 5, softshell 6, terrapin 5, giant otter 5, smooth-coated otter 6, hippo 5, okapi 5, buffalo 5, chimp 7, orang 5, sloth 5, toucan 6, heron 5, lizard 6. Scenes in the fixed test: waterfall 4 (was 5 with the smaller old fall), cliff 3 (was 4), river 6. From a walker's place (`shots/f-1.jpg`, `f-2.jpg`) judges gave the waterfall 5 and the cliff 5; after that the spray and the wet rock were added and not judged again. **No body and no scene reached the target of 8.** Faults named most: smooth torso and peg legs, ears that look stuck on, mask-like faces; water in see-through stripes, stretched rock texture close up. The calf `deer~` was judged by its helper's judges.
 
 (`~` = young.) Cliffs are scored as soon as their photos are here. Faults that nearly every judge named: eyes stuck on the head, cracked-tile skin, flat polygon ears, sausage torso on stick legs, felt instead of hair, wings and feathers as cards.
 
@@ -36,23 +38,25 @@ Current stage: **build 2 (`JUNGLE_PROMPT_2.md`), before Part 1** (2026-12-27). T
 - `node tools/scenes.mjs`: `waterfall.jpg`, `cliff.jpg`. The place follows a rule (highest fall of seed 1 within 1500 m), not coordinates, because Part 2 changes the map. Wide rivers do not exist yet, so they have no "before".
 - Pictures of the old state are kept in `shots/before` (git-ignored). To make them again: check out this commit and run both tools.
 
-**How often I see animals** (`node tools/seen.mjs <region> 10`; walking a 200 m circle at 10:00, clear; "seen" is checked against the depth picture; big = monkey size or larger, or a large bird; a new meeting = a group not seen for 60 s). Before:
+**How often I see animals.** All values before 2026-12-28 evening were wrong: `seen.mjs` counted animals by the pose of the last time they were drawn, somewhere else. Roi saw it ("I don't see anywhere animals"). The tool now drops old poses; "clear" = in front of everything else in the depth picture and at least 3 % of the picture high. Seconds per clear meeting with a bigger animal (`node tools/seen.mjs <region> 6 <url> [run]`; old = commit c9da030, same tool; 6 minutes each, so 360 = one or none):
 
-| Region | Meetings in 10 min | Seconds per meeting | 30 s windows with a big animal | 10 s windows with a small sim animal | Awake near me |
-|---|---|---|---|---|---|
-| Amazon | 7 | 86 | 25 % | 0 % | 7.6 |
-| Congo | 5 | 120 | 30 % | 0 % | 10.8 |
-| Asia | 5 | 120 | 20 % | 2 % | 10.2 |
+| Region | Walking: old | now | Running: old | now |
+|---|---|---|---|---|
+| Amazon | 360 | 18 | 360 | 40 |
+| Congo | 360 | 40 | 360 | 51 |
+| Asia | 360 | 36 | 180 | 33 |
 
-After (2026-12-28, same tool, same circle):
+How (`sim/fauna.ts`): `pass` lets the calm group with the shortest way go by when nothing bigger was in front for some seconds (on foot, through trees, birds low between the trunks); `bring` moves far groups that are only records to places along the way, outside the picture; `World.glade` opens half of the forest floor; `room` sends unseen far groups to sleep (`CROWD` 112 awake). Hunters are never sent. Runs differ by a factor of about 1.5.
 
-| Region | Meetings in 10 min | Seconds per meeting | 30 s windows with a big animal | 10 s windows with a small sim animal | Awake near me | Small life within 12 m |
-|---|---|---|---|---|---|---|
-| Amazon | 11 | 55 | 65 % | 8 % | 25.8 | 16, in 100 % of looks |
-| Congo | 16 | 38 | 60 % | 8 % | 27.0 | 12, in 100 % of looks |
-| Asia | 13 | 46 | 75 % | 8 % | 41.5 | 14, in 100 % of looks |
+**In the water** (`node tools/swim.mjs <region> <minutes> <url> [pics]`; old = 29881c6). Seconds per clear water animal; "-" = none in the whole part (150 to 180 s):
 
-One run differs from the next (Congo: 43, 86 and 38 s in three runs). Big cats keep their old numbers. What helped most: calm, harmless groups sometimes choose a place ahead on the walker's way (`Fauna.crossing`), outside their own flight distance. The last column counts what is there (`J.small.near`), not what the depth picture proves.
+| Region | Wide, surface: old | now | Wide, under: old | now | Small, surface: old | now | Small, under: old | now |
+|---|---|---|---|---|---|---|---|---|
+| Amazon | 180 | 20 | - | 14 | - | - | - | 25 |
+| Congo | - | 45 to 70 | - | 38 | - | 28 to 90 | - | 150 |
+| Asia | 180 | 23 | 75 | 11 | - | - | 150 | - |
+
+Small fish in 30 s windows under water: Amazon 60 -> 80 %, Congo 100 -> 100 %, Asia 100 -> 100 % (wide); 20 to 60 % in small rivers. `swimBy` (visits), `along` (records placed along the river), `visit`/`come` in `sim/swim.ts`, `invite` in `sim/shoals.ts`. Limits: short flat pieces between falls leave little room in small rivers; the small Asian river of the test is so shallow that the swimmer mostly walks (24 % swimming), so it says little; dark turtles count as clear at 8 m but the eye hardly finds them; crocodile and hippo come about once in some minutes. They give way to a swimmer (closest 6 m, a threatening hippo 3.4 m).
 
 **Small life** (`src/sim/small.ts` where, when and how it moves; `src/render/small.ts` drawing; `J.small`, `J.smallGfx`, `&nosmall` in the address switches it off to compare):
 - Places are pure functions of (seed, cell): 16 m cells hold dragonfly waters, butterflies, drinking places and gnats; each 64 m chunk has at most one ant trail; each 64 m cell with an opening has one way for a bat flock. Movement is seeded state, run once per frame.
@@ -211,6 +215,18 @@ Start: `npm start` (builds, serves on http://localhost:5180 and opens the browse
 - TSL: an expression that is not `.toVar()` is read where it is used, not where it is written. This made the haze step length zero: no mist or light beams until 2026-12-26.
 - `pow` of a negative number is NaN. `outputStruct` must be the fragment node itself.
 - The store of ground heights grew with every chunk ever visited; `Stream.drop` now clears it.
+
+## Numbers (build 2, 2026-12-29, production build, Chrome, RTX 4080, 2560x1440, scale 0.85, sound on)
+
+| Run | GPU p95 | Main thread p95 | Longest frame | Frames > 25 ms |
+|---|---|---|---|---|
+| Clear, 345 s | 2.75 ms | 3.9 ms | 16.7 ms | 0 |
+| Storm, 345 s | 2.75 ms | 3.8 ms | 20.8 ms | 0 |
+| Clear, 20 min trip, 7.4 km | 2.82 ms | 3.8 ms | 29.2 ms | 1 (at 375 s, while a plant slot was filled; own work of the game never above 12 ms in the whole run) |
+
+- Loading: 25 s (limit 30). Script memory in the trip: 1,331 -> 1,350 MB (lowest value of each minute): flat.
+- Found on the way: a 112 ms frame (first animal loaded late built its shader again, because three.js turns small whole-number attributes into Uint32 on upload; bone numbers are Uint32 from the start now). An 84 ms gap came from the screen turning off; `perf.mjs` keeps it on now.
+- `npm test`: 122 of 122. `play.mjs` 11 min: 31 of 31. `writes.mjs`: clean. `walk.ts`: 23 walks in 7 seeds, never trapped. The limit of one test (`vite.config.ts`) went from 120 to 300 s, because the ten-minute population test has more animals.
 
 ## Numbers (2026-12-26, commit a53e567, production build, Chrome, RTX 4080, 2560x1440, scale 0.85, sound on)
 

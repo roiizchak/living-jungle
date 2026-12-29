@@ -28,7 +28,7 @@ There is no linter.
 - `play.mjs [url] [minutes]`: scripted session with real keys and mouse, PASS/FAIL per check.
 - `shot.mjs '{"shots":[{"name":"a","q":"debug&time=9"}]}'`: screenshots to `shots/` (git-ignored). Quoting is for Git Bash; for long configs use `"$(cat shots/cfg.json)"`. Look at the pictures after a visual change.
 - `judge.mjs [bodies|all]`, `scenes.mjs`: the fixed realism pictures (`shots/judge/`). Cameras, light and judge text are frozen in `tools/judge.json`.
-- `seen.mjs <region 0-2> <minutes>`: how often a walker really sees animals.
+- `seen.mjs <region 0-2> <minutes> [url] [run] [pics]`: how often a walker or runner really sees animals; `swim.mjs <region> <minutes> [url] [pics]` the same for a swimmer. With `pics` they save a picture per meeting: look at them, the number alone has lied before.
 - `calls.mjs [name]` compares the animal calls with real recordings in `refs/calls`; the page `/?calls` plays every call on a click.
 - `trace.mjs` finds stutters, `writes.mjs` checks the one-submit rule (below), `sound.mjs` measures the mix.
 
@@ -63,6 +63,8 @@ There is no linter.
 4. `render/animals.ts` poses and draws them; `audio/calls.ts` (`CALLS`, made by the voice model in `audio/voice.ts`) and `LOUD` in `audio/audio.ts` give the voice; `audio/synth.ts` makes all other sounds.
 
 A new species needs an entry in each. `tests/anim.test.ts` covers every `DEFS` entry by itself. Small life is not a species: butterflies, dragonflies, ants, bats and gnats are functions of place and time in `sim/small.ts` (drawn by `render/small.ts`); shoals of small fish and piranhas are simulated in `sim/shoals.ts` (drawn by `render/fish.ts`).
+
+**Animals come to the player** (`sim/fauna.ts`): `pass` (land) and `swimBy` (water) let a calm group go by when the player has seen none for some seconds; `bring` and `along` move groups that are only records, never inside the picture; `room` keeps at most about `CROWD` animals awake. Hunters are never sent; crocodile and hippo give way to a swimmer.
 
 **Rendering** (`render/engine.ts` draws the frame, `render/post.ts` the effects):
 - World coordinates stay absolute in the sim. The GPU gets positions relative to a render origin (`e.ox`, `e.oz`) that moves in 256 m steps. On a move, `engine.shift` is non-zero and code that keeps origin-relative positions must correct them.

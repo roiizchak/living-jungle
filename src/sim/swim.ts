@@ -32,9 +32,9 @@ function fishing(F: Fauna, a: Animal, dt: number, need: number, top: number): bo
 
 /** On a visit to a swimmer: where to go now, and how fast. First to a place some metres in front of the eyes, then slowly across from one side to the other for seven seconds, then away. */
 export function visit(F: Fauna, a: Animal, d: number, near: number): [number, number, number] | null {
-  const g = a.g, p = F.c.p; if (!((g.cue ?? 0) > F.time) || a.scare > 0.6) return null; const i = Math.max(0, g.act?.indexOf(a) ?? 0), sd = g.side ?? 1;
+  const g = a.g, p = F.c.p; if (near > 6 && d < 7.5 && p.swimming) { const [f, l] = F.ahead(a), q = F.at(f + 3, l + (l < 0 ? -9 : 9)); return [q[0], q[1], a.sp.run * 0.5]; } // hippo and crocodile always give way to a swimmer, to the side
+  if (!((g.cue ?? 0) > F.time) || a.scare > 0.6) return null; const i = Math.max(0, g.act?.indexOf(a) ?? 0), sd = g.side ?? 1;
   if (a === leadOf(a)) { if (g.met === undefined && d < near + 3.5 && F.ahead(a)[0] > 2) g.met = F.time; if (!p.swimming || d > 110 || (g.met !== undefined && F.time - g.met > 7)) { g.cue = F.time; g.met = undefined; const q = F.at(16, -sd * 14); a.tx = q[0]; a.tz = q[1]; return null; } }
-  if (near > 6 && d < 6) { const m = d || 1; return [a.x + ((a.x - p.x) / m) * 9, a.z + ((a.z - p.z) / m) * 9, a.sp.run * 0.5]; } // the big ones keep their distance
   const age = g.met === undefined ? 0 : F.time - g.met, [x, z] = F.at(near + p.speed * 0.6 + (i % 3) * 0.6, sd * (3.2 - age * 1.05) + (i ? (i % 2 ? 0.9 : -0.9) * Math.ceil(i / 2) : 0)); return [x, z, clamp(Math.hypot(x - a.x, z - a.z) * 0.8, a.sp.walk, a.sp.run * 0.65)];
 }
 /** Deep water here and where a jump ends, at the same level. */
