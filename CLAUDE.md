@@ -64,7 +64,7 @@ There is no linter.
 
 A new species needs an entry in each. `tests/anim.test.ts` covers every `DEFS` entry by itself. Small life is not a species: butterflies, dragonflies, ants, bats and gnats are functions of place and time in `sim/small.ts` (drawn by `render/small.ts`); shoals of small fish and piranhas are simulated in `sim/shoals.ts` (drawn by `render/fish.ts`).
 
-**Animals come to the player** (`sim/fauna.ts`): `pass` (land) and `swimBy` (water) let a calm group go by when the player has seen none for some seconds; `bring` and `along` move groups that are only records, never inside the picture; `room` keeps at most about `CROWD` animals awake. Hunters are never sent; crocodile and hippo give way to a swimmer.
+**Animals come to the player** (`sim/fauna.ts`): `pass` (land) and `swimBy` (water) let a calm group go by when the player has seen none for some seconds; `bring` and `along` move groups that are only records, never inside the picture; `room` keeps at most about `CROWD` animals awake. Land hunters are never sent; crocodile and hippo pass at a distance and go aside for a swimmer.
 
 **Rendering** (`render/engine.ts` draws the frame, `render/post.ts` the effects):
 - World coordinates stay absolute in the sim. The GPU gets positions relative to a render origin (`e.ox`, `e.oz`) that moves in 256 m steps. On a move, `engine.shift` is non-zero and code that keeps origin-relative positions must correct them.

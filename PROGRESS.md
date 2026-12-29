@@ -29,7 +29,7 @@ Current stage: **build 2 (`JUNGLE_PROMPT_2.md`) is done** (2026-12-29); what is 
 | hornbill | 3 | 6 | | waterfall | 5 | 4 |
 | cobra | 4 | 5 | |  |  | |
 
-New bodies (no "before"): dolphin 5, piranha 6, arapaima 7, tigerfish 6, carp 6, podocnemis 5, softshell 6, terrapin 5, giant otter 5, smooth-coated otter 6, hippo 5, okapi 5, buffalo 5, chimp 7, orang 5, sloth 5, toucan 6, heron 5, lizard 6. Scenes in the fixed test: waterfall 4 (was 5 with the smaller old fall), cliff 3 (was 4), river 6. From a walker's place (`shots/f-1.jpg`, `f-2.jpg`) judges gave the waterfall 5 and the cliff 5; after that the spray and the wet rock were added and not judged again. **No body and no scene reached the target of 8.** Faults named most: smooth torso and peg legs, ears that look stuck on, mask-like faces; water in see-through stripes, stretched rock texture close up. The calf `deer~` was judged by its helper's judges.
+New bodies (no "before"): dolphin 5, piranha 6, arapaima 7, tigerfish 6, carp 6, podocnemis 5, softshell 6, terrapin 5, giant otter 5, smooth-coated otter 6, hippo 5, okapi 5, buffalo 5, chimp 7, orang 5, sloth 5, toucan 6, heron 5, lizard 6. Scenes in the fixed test, judged again on 2026-12-29 with the clearer water: waterfall 4 (was 5 with the smaller old fall), cliff 4 (was 4), river 6 (did not exist before). From a walker's place (`shots/f-1.jpg`, `f-2.jpg`) judges gave the waterfall 5 and the cliff 5; after that the spray and the wet rock were added and not judged again. **No body and no scene reached the target of 8.** Faults named most: smooth torso and peg legs, ears that look stuck on, mask-like faces; water in see-through stripes, stretched rock texture close up. The calf `deer~` was judged by its helper's judges.
 
 (`~` = young.) Cliffs are scored as soon as their photos are here. Faults that nearly every judge named: eyes stuck on the head, cracked-tile skin, flat polygon ears, sausage torso on stick legs, felt instead of hair, wings and feathers as cards.
 
@@ -56,7 +56,9 @@ How (`sim/fauna.ts`): `pass` lets the calm group with the shortest way go by whe
 | Congo | - | 45 to 70 | - | 38 | - | 28 to 90 | - | 150 |
 | Asia | 180 | 23 | 75 | 11 | - | - | 150 | - |
 
-Small fish in 30 s windows under water: Amazon 60 -> 80 %, Congo 100 -> 100 %, Asia 100 -> 100 % (wide); 20 to 60 % in small rivers. `swimBy` (visits), `along` (records placed along the river), `visit`/`come` in `sim/swim.ts`, `invite` in `sim/shoals.ts`. Limits: short flat pieces between falls leave little room in small rivers; the small Asian river of the test is so shallow that the swimmer mostly walks (24 % swimming), so it says little; dark turtles count as clear at 8 m but the eye hardly finds them; crocodile and hippo come about once in some minutes. They give way to a swimmer (closest 6 m, a threatening hippo 3.4 m).
+Small fish in 30 s windows under water: Amazon 60 -> 80 %, Congo 100 -> 100 %, Asia 100 -> 100 % (wide); 20 to 60 % in small rivers. `swimBy` (visits), `along` (records placed along the river), `visit`/`come` in `sim/swim.ts`, `invite` in `sim/shoals.ts`. Limits: short flat pieces between falls leave little room in small rivers; the small Asian river of the test is so shallow that the swimmer mostly walks (24 % swimming), so it says little; dark turtles count as clear at 8 m but the eye hardly finds them; crocodile and hippo are rare: in the last runs the crocodile was clear once (7.7 m), the hippo once in 7 minutes (14.5 m). Both go aside for a swimmer. In the test without pictures the crocodile stayed 6.4 m away; hippos were often 4 to 6 m away, and one stood at 3.4 m with open jaws (a threat only, nothing can harm the player).
+
+The table was made with three games open at once. The last version alone at 2560x1440, 2 min per part: Amazon wide 13 / 11 s, small - / 30; Congo wide 60 / 24, small 40 / 60; Asia wide 17 / 13, small - / - (surface / under). Main thread p95 while swimming 3.3 to 4.9 ms, GPU 2.5 to 5.0 ms.
 
 **Small life** (`src/sim/small.ts` where, when and how it moves; `src/render/small.ts` drawing; `J.small`, `J.smallGfx`, `&nosmall` in the address switches it off to compare):
 - Places are pure functions of (seed, cell): 16 m cells hold dragonfly waters, butterflies, drinking places and gnats; each 64 m chunk has at most one ant trail; each 64 m cell with an opening has one way for a bat flock. Movement is seeded state, run once per frame.
@@ -222,10 +224,11 @@ Start: `npm start` (builds, serves on http://localhost:5180 and opens the browse
 |---|---|---|---|---|
 | Clear, 345 s | 2.75 ms | 3.9 ms | 16.7 ms | 0 |
 | Storm, 345 s | 2.75 ms | 3.8 ms | 20.8 ms | 0 |
-| Clear, 20 min trip, 7.4 km | 2.82 ms | 3.8 ms | 29.2 ms | 1 (at 375 s, while a plant slot was filled; own work of the game never above 12 ms in the whole run) |
+| Clear, 20 min trip, 7.4 km | 2.82 ms | 3.8 ms | 29.2 ms | 1, so the limit of 25 ms was missed once (at 375 s, while a plant slot was filled; own work of the game never above 12 ms in the whole run) |
 
-- Loading: 25 s (limit 30). Script memory in the trip: 1,331 -> 1,350 MB (lowest value of each minute): flat.
+- Loading: 25 s (limit 30). Script memory in the trip: 1,331 -> 1,350 MB (lowest value of each minute). The first build needed 393 MB and 9 s; the many new bodies cost the rest.
 - Found on the way: a 112 ms frame (first animal loaded late built its shader again, because three.js turns small whole-number attributes into Uint32 on upload; bone numbers are Uint32 from the start now). An 84 ms gap came from the screen turning off; `perf.mjs` keeps it on now.
+- Storm, trip, play test, `writes`, `walk.ts` and the land meetings ran on 014acd7; tests, build, the clear run and the last swims on the version after it, which changed only how hippo and crocodile go aside.
 - `npm test`: 122 of 122. `play.mjs` 11 min: 31 of 31. `writes.mjs`: clean. `walk.ts`: 23 walks in 7 seeds, never trapped. The limit of one test (`vite.config.ts`) went from 120 to 300 s, because the ten-minute population test has more animals.
 
 ## Numbers (2026-12-26, commit a53e567, production build, Chrome, RTX 4080, 2560x1440, scale 0.85, sound on)

@@ -5,6 +5,6 @@
 - [ ] Listen to the calls at `/?calls` (added 2026-12-28) - start with chimpanzee anger, hornbill calm and elephant calm, which do not fit their recordings; then the ones marked "description only".
 - [ ] Search Commons for the animals never searched (added 2026-12-28) - crocodile, snakes, frogs and the new animals; the search was blocked by the permission check.
 - [ ] Animals still below 8 of 10 (added 2026-12-29) - best gorilla, chimpanzee, arapaima 7; worst young tiger 4; faults: smooth torso, peg legs, stuck-on ears, mask-like faces, see `PROGRESS.md`.
-- [ ] Waterfall 4 and cliff 3 of 10 in the fixed close test (added 2026-12-29) - see-through stripes, stretched rock texture; from a walker's place they are better (5).
+- [ ] Waterfall 4 and cliff 4 of 10 in the fixed close test (added 2026-12-29) - see-through stripes, stretched rock texture; from a walker's place they are better (5).
 - [ ] Small rivers have few water animals (added 2026-12-29) - flat pieces between falls are short; dark turtles are hard to see; see "In the water" in `PROGRESS.md`.
 - [ ] One 29 ms frame in 20 minutes (added 2026-12-29) - while a plant slot was filled; the game's own work was small.
