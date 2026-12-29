@@ -10,3 +10,4 @@
 - [ ] One 29 ms frame in 20 minutes (added 2026-12-29) - while a plant slot was filled; the game's own work was small.
 - [ ] iPhone: nobody has tested it (added 2026-12-29) - it may open the game (iOS 26, Safari), see "Low power mode" in `PROGRESS.md`.
 - [ ] The player's hand looks wrong from above (added 2026-12-29) - a thin stick and a loose edge while holding a stone, in full mode too.
+- [ ] Low power on a laptop with a built-in graphics chip (added 2026-12-29) - only tried on the RTX 4080 and a Galaxy S23+; Auto offers it when the game is slow.

@@ -5,18 +5,23 @@ Current stage: **build 2 (`JUNGLE_PROMPT_2.md`) is done** (2026-12-29); what is 
 ## Low power mode and phones (2026-12-29)
 
 - What it changes: `src/render/quality.ts`. Phones (main pointer is a finger) get it by themselves; computers start full and get one offer when the first 10 s are slower than 25 ms per frame; a chip that cannot hold the hair buffer gets it at once. Menu: Picture.
-- **Not measured yet on a real phone.** All numbers here come from the PC that plays a phone (`tools/phone.mjs`); its graphics card says nothing about a phone's.
-- Six minutes through three regions: every frame 33 ms, none above 42, no errors. Memory: script about 520 MB, graphics about 630 MB with the bodies of all regions (full: script 1,160 MB). Loading 27 to 32 s with 4 workers.
-- Main thread braked 4 times: 32 ms per frame, of that 8.7 ms the world. The cost is spread over many small parts; no single one stands out.
-- Full mode, old and new in turn, 100 s each: GPU p95 2.69 / 2.69 ms, main thread p95 5.4 to 5.7 / 5.7 ms, loading equal, script memory 190 MB less (hair roots are no longer kept twice).
+- **Measured on a real phone** (Galaxy S23+, Snapdragon 8 Gen 2, Android 17, Chrome 159, over USB): `phone.mjs http://localhost:5180/ 10 usb touch`: 10 minutes, all three regions, no error. Mean frame 33.8 ms, 1.6 % above 40 ms, longest 359 ms (once); GPU mean 23.5 ms, p95 28.6; main thread mean 15.2, p95 19.5, of that the world 4.4. Loading 36 s. Touch: 23 of 23. Battery 69 -> 67 % while charging, 37 to 38 degrees.
+- The inner picture goes from 410 to 307 lines within the first minutes and stays there. After about 15 s the phone lowers its graphics clock from 580-720 to 220-350 MHz, long before it is hot: only the later numbers count.
+- Memory on the phone: page 0.5 to 1.1 GB, graphics process about 1.0 to 1.1 GB. Script 550 MB, own buffers and textures 530 MB.
+- What it was before tuning, at the right size: mean 43.9 ms, 34 % late. What helped, in this order: far birds (every feather kept all its triangles at any distance: 65,000 per bird, now 22,000), simple bodies sooner, one shadow map with two reads instead of three with twelve, fewer far trees, fewer hairs, 640 instead of 720 lines.
+- Full mode after all changes: GPU p95 2.75 ms, main thread p95 5.2 ms (old build in the same test 5.4 to 5.7, so the budget of 5 was already missed on this 100 s route), script memory 190 MB less.
+- Not tested: iPhone, laptops with a built-in graphics chip, other Android phones.
 
 Findings:
 - On Android three.js cannot compare depths in the sampler (`hasCompatibility('depthTextureCompare')`), and `.level(0).compare()` then gives WGSL that does not compile: a black picture. `litAt` in `core.ts` loads the texel there.
 - `backend.compatibilityMode` is also true in browsers that only do not know the feature `core-features-and-limits`. Ask `maxStorageBuffersInVertexStage` instead.
-- Hair: a smaller share of the strands is drawn wider by itself, so low power stores the first 30 %. Feathers have no such widening and stay whole.
+- Hair: a smaller share of the strands is drawn wider by itself, so low power stores only the first part. Feathers have no such widening and stay whole.
 - Bodies give their arrays back after the first drawing (`CreatureGfx.free`). three.js reads only type and count later, but its bounding sphere needs the points, so it gets an empty sphere.
 - Smaller shadow maps need larger offsets, in proportion to the texel.
 - A smaller picture does not help when the processor is slow, so the sharpness only drops when the game's own work is below 26 ms.
+- The graphics driver of the phone crashed (VK_ERROR_DEVICE_LOST) in a test that skipped the passes of `post.ts`. The game never does that, and 46 s at the river with and without size changes were fine.
+- To compare costs on a phone, multiply GPU time by the clock (`/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq`); time alone follows the clock.
+- A phone is often upright when loading starts: check the size again before the first picture (`fit` in `main.ts`).
 - The Android emulator offers no WebGPU (driver "ranchu"), also with Chrome's switches. It only shows the "needs WebGPU" message.
 
 ## Build 2: more real, more alive
