@@ -3,22 +3,22 @@ import { KINDS, PERCHES, perchAt, type Solid } from './flora';
 import { SPECIES, spOf, type Sp } from './species';
 import { angDiff, clamp, damp, hash, hash01, lerp, rng, sat, smooth, type Rng } from './rng';
 import { Shoals, type Shoal } from './shoals';
-import { hippo, otter, swimmer, turtle } from './swim';
+import { hippo, otter, swimmer, turtle, visit } from './swim';
 import { ape, lizard, sloth, wader } from './more';
-import type { World } from './world';
+import { newGround, type World } from './world';
 import type { Near } from './player';
 import type { Sky } from './sky';
 
 export const CELL = 160;
 /** These begin their day at the water's edge, not at the home point in the forest or the river. */
-const AT_BANK = ['turtle', 'wader', 'otter'];
+const AT_BANK = ['turtle', 'wader', 'otter'], /** So many animals are awake at the same time. */ CROWD = 112, RIVER = ['swim', 'turtle', 'otter', 'hippo', 'croc', 'wader'];
 export type State = 'idle' | 'graze' | 'fruit' | 'drink' | 'wallow' | 'groom' | 'sleep' | 'travel' | 'watch' | 'play' | 'flee' | 'alert' | 'stalk' | 'wait' | 'sprint' | 'feed' | 'bluff' | 'standoff' | 'leave' | 'come' | 'takeFood' | 'bask' | 'lurk' | 'strike' | 'dying' | 'dead' | 'perch' | 'fly' | 'leap' | 'swing' | 'coil' | 'hop' | 'follow' | 'breathe' | 'yawn' | 'dive' | 'guard';
 export interface Food { own?: boolean; id: number; x: number; y: number; z: number; type: string; gone?: boolean; held?: boolean }
 export interface PlayerView { x: number; y: number; z: number; yaw: number; speed: number; crouched: boolean; swimming: boolean; hand: string | null; fov: number; high: boolean }
 export interface Ev { t: string; x: number; y: number; z: number; sp?: string; k?: number; id?: number }
 export interface Ctx { w: World; near: Near; sky: Sky; p: PlayerView; foods: Food[]; emit: (e: Ev) => void; eat: (f: Food, a: Animal) => void; /** Chunk data near this point is ready. */ ready: (x: number, z: number) => boolean }
 
-export interface Group { id: number; sp: Sp; hx: number; hz: number; x: number; z: number; full: number; n: number; kids: number; seed: number; act: Animal[] | null; tx: number; tz: number; tT: number; regrow: number; alarm: number; ax: number; az: number; mode: State; modeT: number; water: { x: number; z: number } | null; wait: number; /** Passes in front of the player until this time, coming from this side. */ cue?: number; side?: number }
+export interface Group { id: number; sp: Sp; hx: number; hz: number; x: number; z: number; full: number; n: number; kids: number; seed: number; act: Animal[] | null; tx: number; tz: number; tT: number; regrow: number; alarm: number; ax: number; az: number; mode: State; modeT: number; water: { x: number; z: number } | null; wait: number; /** Passes in front of the player until this time, coming from this side. */ cue?: number; side?: number; /** When it reached the player on such a visit in the water. */ met?: number; /** Sent to sleep to make room: stays a record until then. */ nap?: number }
 
 /** Body in world space for drawing: previous and present tick. */
 export interface Animal {
@@ -70,9 +70,40 @@ export class Fauna {
     this.empty = shown ? -8 : this.empty + 1; this.fetch--; if (stock < 4 && m > 0.4 && this.fetch < 0) { this.fetch = 2; this.bring(false); }
     if (this.empty < (m < 0.4 ? 18 : 5)) return; if ((!best || (best.sp.home === 'bird' && this.rnd() < 0.6)) && p.speed < 3.2) { const g = this.bring(true); if (g) best = g.act![0]; } if (!best) return; this.empty = -3; const g = best.g; g.cue = this.time + (best.sp.home === 'bird' ? 8 : 22); g.side = this.ahead(best)[1] < 0 ? -1 : 1; if (best.sp.home === 'bird') this.takeoff(best, 45, false); else for (const a of g.act ?? []) if (a.tree) a.think = Math.min(a.think, this.rnd(1)); else if (!['dead', 'dying', 'leap', 'swing'].includes(a.state)) this.set(a, 'travel', 6);
   }
+  /** The same for a swimmer: water animals come close, cross slowly in front of the eyes and go on; far groups wait further along the river. */
+  private lone = 0; private haul = 0; /** When each water species last came by: the others come first. */ private lately: Record<string, number> = {};
+  private swimBy() {
+    const p = this.c.p, w = this.c.w, wl = w.waterHeight(p.x, p.z), under = p.y + 1.5 < wl; let shown = false, stock = 0, best: Animal | null = null, b = 1e9;
+    for (const a of this.live) {
+      const s = a.sp, h = s.home; if (!RIVER.includes(h) || a.state === 'dead' || a.state === 'dying') continue; const [f, l] = this.ahead(a), d = Math.hypot(f, l), fly = h === 'wader';
+      if (f > 0.5 && Math.abs(l) < f * 0.8 && d < (fly ? 14 : h === 'hippo' ? 22 : 5 + a.r * 3) && (under ? a.swim : !a.swim || w.waterHeight(a.x, a.z) - a.y < 0.5 + s.sh)) shown = true; if (!a.lead) continue; const same = Math.abs(w.waterHeight(a.x, a.z) - wl) < 1 + d * 0.02; if (f > 5 && f < 130 && Math.abs(l) < 60 && !fly && same) stock++;
+      const since = this.time - (a.g.cue ?? -999); if (a.scare > 0.3 || since < (h === 'croc' || h === 'hippo' ? 150 : 40) || ['flee', 'sprint', 'feed', 'bluff', 'leave', 'strike', 'fly', 'come'].includes(a.state) || (h === 'croc' && a.foe) || (!fly && h !== 'otter' && !a.swim) || (fly && under) || f < (s.run > 3.5 && !fly ? -45 : -12) || d > (h === 'otter' || fly || h === 'hippo' || s.id === 'dolphin' ? 95 : 65) || (h === 'turtle' && f < 5) || (!same && !fly)) continue;
+      const q = d + this.rnd(25) + Math.max(0, 140 - since) * 0.3 + (!under && h === 'swim' && s.id !== 'dolphin' ? 20 : 0) + (fly ? 15 : 0) + Math.max(0, 240 - (this.time - (this.lately[s.id] ?? -999))) * 0.25; if (q < b) { b = q; best = a; }
+    }
+    this.lone = shown ? -9 : this.lone + 1; if (--this.haul < 0 && stock < 4) { this.haul = 2; this.along(); } if (this.lone < 3 || !best) return;
+    this.lone = -5; this.lately[best.sp.id] = this.time; const g = best.g; g.side = this.ahead(best)[1] < 0 ? -1 : 1; g.met = undefined; if (best.sp.home === 'wader') { g.cue = this.time; this.flyBy(best); return; } g.cue = this.time + 45; for (const a of g.act ?? []) if (!['dead', 'dying', 'flee'].includes(a.state)) { a.shoal = null; a.foe = null; this.set(a, 'travel', 9); }
+  }
+  /** Moves a far water group (only a record) to a place further along the river, beyond the distance at which it is drawn. */
+  private along() {
+    const p = this.c.p, w = this.c.w, wl = w.waterHeight(p.x, p.z), W = w.regions(p.x, p.z), e = newGround(); if (!this.room()) return; let best: Group | null = null, b = 1e9;
+    for (const g of this.groups.values()) { const s = g.sp; if (g.act || g.n < 1 || !RIVER.includes(s.home) || (s.home === 'wader' && this.live.filter((a) => a.sp === s).length > 2) || s.reg[0] * W[0] + s.reg[1] * W[1] + s.reg[2] * W[2] < 0.4 || this.time - (g.cue ?? -999) < (s.home === 'croc' ? 240 : 90)) continue; const q = Math.hypot(g.x - p.x, g.z - p.z) + this.rnd(260) + Math.max(0, 300 - (this.time - (this.lately[s.id] ?? -999))) + (this.live.some((a) => a.sp === s) ? 200 : 0); if (q < b) { b = q; best = g; } }
+    if (!best) return; const g = best, s = g.sp, was = [g.x, g.z, g.hx, g.hz] as const, wat = g.water, yaw = Math.atan2(this.go[0], this.go[1]);
+    for (let i = 0; i < 40; i++) { const back = i % 2 > 0, q = yaw + (back ? Math.PI : 0) + this.rnd(-1.5, 1.5), D = back ? 24 + this.rnd(36) : s.view + 7 + this.rnd(20); let x = p.x + Math.sin(q) * D, z = p.z + Math.cos(q) * D; w.sample(x, z, e); if (e.shore > 45) continue; for (let k = 0, to = s.home === 'hippo' || s.home === 'wader' ? -1.6 : -3; k < 7 && e.shore > to; k++) { const ex = w.sample(x + 1.5, z, e).shore - w.sample(x - 1.5, z, e).shore, ez = w.sample(x, z + 1.5, e).shore - w.sample(x, z - 1.5, e).shore, l = Math.hypot(ex, ez) || 1, m = clamp(w.sample(x, z, e).shore - to, 0.5, 12) * 0.9; x -= (ex / l) * m; z -= (ez / l) * m; w.sample(x, z, e); } if (Math.hypot(x - p.x, z - p.z) < 18) continue; /* what follows refuses every place inside the picture: short rivers between two falls have only places behind the swimmer */ const dep = e.water - e.h; if (e.shore > (s.home === 'croc' ? -2 : -1) || Math.abs(e.water - wl) > 1 + D * 0.02 || dep < (s.deep ?? 0.8) || (s.home === 'hippo' && dep > 2.4) || !this.c.ready(x, z) || this.seen(x, z, s)) continue; const sh = this.shoreNear(x, z); if (!sh && AT_BANK.includes(s.home)) continue; if (sh && AT_BANK.includes(s.home) && this.seen(sh.x, sh.z, s)) continue; g.x = g.hx = x; g.z = g.hz = z; g.water = sh; this.wake(g, false); if (g.act) return; }
+    [g.x, g.z, g.hx, g.hz] = was; g.water = wat;
+  }
+  /** A heron crosses the river low in front of the swimmer and lands further on. */
+  private flyBy(a: Animal) {
+    const p = this.c.p, w = this.c.w; for (let i = 0; i < 10; i++) { const q = this.at(26 + this.rnd(40), -(a.g.side ?? 1) * (4 + this.rnd(22))), s = this.shoreNear(q[0], q[1]); if (!s || Math.hypot(s.x - p.x, s.z - p.z) < 18) continue; let free = true; this.c.near.solids(s.x, s.z, 0.5, () => (free = false)); if (!free) continue;
+      const one = Math.hypot(a.x - p.x, a.z - p.z) / a.sp.run, v = this.at(8.5 + p.speed * one, 0), y = Math.max(w.waterHeight(v[0], v[1]), w.groundHeight(v[0], v[1])) + 2; a.from = [a.x, a.y, a.z, v[0], y, v[1]]; a.to = [s.x, w.groundHeight(s.x, s.z), s.z]; a.dur = Math.max(2.4, (Math.hypot(v[0] - a.x, v[1] - a.z) + Math.hypot(s.x - v[0], s.z - v[1])) / a.sp.run); this.set(a, 'fly'); a.act.fly = 1; this.c.emit({ t: 'wing', x: a.x, y: a.y, z: a.z, k: 1, sp: a.sp.id }); return; }
+  }
+  /** Room for a group that is needed now: groups far off that nobody can see go back to being a record, land animals first when the player swims, water animals first when not. */
+  private room(): boolean {
+    const p = this.c.p; for (let k = 0; k < 4 && this.live.length > CROWD - 8; k++) { let best: Group | null = null, b = -1e9; for (const g of this.groups.values()) { const l = g.act; if (!l?.length || (g.cue ?? 0) > this.time - 5 || this.dead.some((a) => a.g === g) || l.some((a) => a.foe || a.state === 'dying' || Math.hypot(a.x - p.x, a.z - p.z) < 45 || this.seen(a.x, a.z, a.sp))) continue; const v = Math.hypot(l[0].x - p.x, l[0].z - p.z) + (RIVER.includes(g.sp.home) === p.swimming ? 0 : 70) + (g.sp.prey ? -60 : 0) + l.length * 4; if (v > b) { b = v; best = g; } } if (!best) break; best.nap = this.time + 45; this.sleep(best); }
+    return this.live.length < CROWD + 6;
+  }
   /** Harmless land and tree animals live along the way: a far group that is only a record moves there, out of sight: beside the walker outside the picture, or straight ahead beyond the distance at which it is drawn. */
   private bring(beside: boolean): Group | null {
-    const p = this.c.p, w = this.c.w; if (this.live.length > 135) return null; const W = w.regions(p.x, p.z); let best: Group | null = null, b = 1e9;
+    const p = this.c.p, w = this.c.w; if (!this.room()) return null; const W = w.regions(p.x, p.z); let best: Group | null = null, b = 1e9;
     for (const g of this.groups.values()) { const s = g.sp, d = Math.hypot(g.x - p.x, g.z - p.z); if (g.act || g.n < 1 || s.prey || s.sh < 0.4 || !(s.home === 'ground' || (!beside && (s.home === 'tree' || s.home === 'ape'))) || this.hourAct(s) < 0.35 || s.reg[0] * W[0] + s.reg[1] * W[1] + s.reg[2] * W[2] < 0.4 || this.time - (g.cue ?? -999) < 100) continue; const q = d + this.rnd(120); if (q < b) { b = q; best = g; } }
     if (!best) return null; const g = best, was = [g.x, g.z, g.hx, g.hz], y = w.groundHeight(p.x, p.z);
     for (let i = 0; i < 10; i++) { const sd = this.rnd() < 0.5 ? -1 : 1, [x, z] = beside ? this.at(12 + this.rnd(8), sd * (22 + this.rnd(12))) : this.at(g.sp.view + 9 + this.rnd(14), sd * (4 + this.rnd(22))), s = w.sample(x, z); if (s.shore < 3 || s.shore > 1e6 || Math.abs(w.groundHeight(x, z) - y) > (beside ? 5 : 16) || w.glade(x, z) < 0.35 * (1 - i / 10) || !this.c.ready(x, z) || this.seen(x, z, g.sp)) continue; g.x = g.hx = x; g.z = g.hz = z; this.wake(g, false); if (g.act) return g; }
@@ -80,8 +111,8 @@ export class Fauna {
   }
   private passing(a: Animal) { const s = a.sp; return a.tree || s.home === 'tree' ? 2.4 : s.run * 0.62; }
   /** Place of an animal as the walker sees it: metres ahead and metres to the right of the way. */
-  private ahead(a: { x: number; z: number }) { const p = this.c.p, dx = a.x - p.x, dz = a.z - p.z, [x, z] = this.go; return [dx * x + dz * z, dz * x - dx * z]; }
-  private at(f: number, l: number): [number, number] { const p = this.c.p, [x, z] = this.go; return [p.x + x * f - z * l, p.z + z * f + x * l]; }
+  ahead(a: { x: number; z: number }) { const p = this.c.p, dx = a.x - p.x, dz = a.z - p.z, [x, z] = this.go; return [dx * x + dz * z, dz * x - dx * z]; }
+  at(f: number, l: number): [number, number] { const p = this.c.p, [x, z] = this.go; return [p.x + x * f - z * l, p.z + z * f + x * l]; }
   /** Walk downhill on the distance-to-water field to a drinking spot. */
   shoreNear(x: number, z: number): { x: number; z: number } | null { const w = this.c.w; for (let i = 0; i < 26; i++) { const s = w.sample(x, z).shore; if (s < 1.1 && s > 0) return { x, z }; if (s > 90) return null; const e = 2, gx = w.sample(x + e, z).shore - w.sample(x - e, z).shore, gz = w.sample(x, z + e).shore - w.sample(x, z - e).shore, l = Math.hypot(gx, gz) || 1, st = clamp((s - 0.6) * 0.8, -4, 9); x -= (gx / l) * st; z -= (gz / l) * st; } return w.sample(x, z).shore < 3 ? { x, z } : null; }
   /** Would a body here be on the player's screen? */
@@ -96,7 +127,7 @@ export class Fauna {
         // Losses are made good while nobody is near.
         if (g.n + g.kids < g.full) { g.regrow += 1; if (g.regrow > 240) { g.regrow = 0; if (g.n < Math.max(1, g.full - 1)) g.n++; else g.kids++; } }
         if (g.n + g.kids <= 0) continue; const ang = hash01(g.seed, Math.floor(this.time / 90)) * 6.283, roam = g.sp.deep ? 0 : 45, tx = g.hx + Math.cos(ang) * roam, tz = g.hz + Math.sin(ang) * roam; g.x += clamp(tx - g.x, -0.8, 0.8); g.z += clamp(tz - g.z, -0.8, 0.8);
-        if (d < g.sp.view + 30 && this.live.length < 130 && this.c.ready(g.x, g.z)) this.wake(g, force); void H; void far;
+        if (d < g.sp.view + 30 && this.live.length < CROWD && !((g.nap ?? 0) > this.time) && this.c.ready(g.x, g.z)) this.wake(g, force); void H; void far;
       } else if (d > g.sp.view + 62 && g.act.every((a) => Math.hypot(a.x - p.x, a.z - p.z) > a.sp.view + 40)) this.sleep(g);
     }
   }
@@ -132,7 +163,7 @@ export class Fauna {
 
   // ------------------------------------------------------------ main step
   tick(dt: number) {
-    this.time += dt; this.slow -= dt; const p = this.c.p; if (this.slow <= 0) { this.slow = 1; this.manage(false); this.pass(); for (const k in this.trust) this.trust[k] *= 0.9988; } let ten = 0;
+    this.time += dt; this.slow -= dt; const p = this.c.p; if (this.slow <= 0) { this.slow = 1; this.manage(false); this.pass(); if (p.swimming) this.swimBy(); else this.lone = 0; for (const k in this.trust) this.trust[k] *= 0.9988; } let ten = 0;
     for (const g of this.groups.values()) if (g.alarm > 0) g.alarm -= dt;
     for (const a of [...this.live]) {
       const d = Math.hypot(a.x - p.x, a.z - p.z); a.acc += dt; const step = d < 45 ? 0 : d < 90 ? 1 : 3; if (a.skip < step) { a.skip++; continue; } const h = a.acc; a.skip = 0; a.acc = 0;
@@ -258,7 +289,7 @@ export class Fauna {
     const w = this.c.w, s = a.sp, A = a.act, p = this.c.p, g = w.sample(a.x, a.z), inW = g.shore < -0.8, fl = g.water; A.headDown = A.lie = A.jaw = A.crouch = A.sleep = A.eat = 0; A.look = null; let speed = 0, tx = a.x, tz = a.z, depth = 0.16;
     if (a.state !== 'bluff' && a.provoked > 0.7 && d < 12) { a.provoked = 0; this.set(a, 'bluff', 4); this.stats.bluffs++; this.call(a, 2); } if (a.scare > 0.9 && a.state !== 'leave' && a.state !== 'bluff') this.set(a, 'leave', 8);
     const pool = () => { let best = 1e9, bx = a.g.hx, bz = a.g.hz; for (let i = 0; i < 14; i++) { const q = this.rnd(6.283), m = this.rnd(16), x = a.g.hx + Math.cos(q) * m, z = a.g.hz + Math.sin(q) * m, e = w.sample(x, z).shore; if (e < best) { best = e; bx = x; bz = z; } } a.tx = bx; a.tz = bz; };
-    switch (a.state) {
+    const by = inW && ['travel', 'lurk', 'bask'].includes(a.state) ? visit(this, a, d, 6.5) : null; if (by) { tx = by[0]; tz = by[1]; speed = Math.min(2.1, by[2]); depth = 0.08; } else switch (a.state) {
       case 'bluff': A.look = [p.x, p.y + 0.6, p.z]; A.jaw = 1; a.yaw = turn(a.yaw, Math.atan2(p.x - a.x, p.z - a.z), 2.5 * dt); if (d > a.r + 3.2 && a.t < 1.4 && a.t > 0.4) { speed = Math.min(3, (d - a.r - 3) * 1.5); tx = p.x; tz = p.z; } if (a.think < 0) { this.set(a, 'leave', 9); pool(); a.scare = 0; } break;
       case 'leave': tx = a.tx; tz = a.tz; speed = inW ? 1.6 : 2; depth = 0.9; if (a.t < 0.1) pool(); if (a.think < 0) this.set(a, 'lurk', 20); break;
       case 'stalk': { const f = a.foe; if (!f || f.state === 'dead' || (f.state !== 'drink' && f.state !== 'wallow' && w.sample(f.x, f.z).shore > 3)) { a.foe = null; a.cool = 15; this.set(a, 'lurk', 8); break; } const q = Math.hypot(f.x - a.x, f.z - a.z); tx = f.x; tz = f.z; depth = 0.24; speed = q > 22 ? 1.9 : q > 9 ? 1.1 : 0.55; a.act.crouch = 0; if (q < 3.6 + f.r) { this.set(a, 'sprint', 1.6); a.breath = 3; } if (a.t > 60) { a.foe = null; a.cool = 40; this.set(a, 'lurk', 10); } break; }

@@ -159,7 +159,7 @@ export class GroundGfx {
       const zHere = now.w, off = N1.xz.mul(min(D, 1.2).mul(0.16)).div(max(dist.mul(0.35), 1)), s0 = screenCoordinate.xy.div(U.res);
       const zAt = (uvv: any) => float(0.07).div(max(texture(depth, uvv).level(0).r, 1e-6));
       const uv1 = s0.add(off), ok = zAt(uv1).greaterThan(zHere), uvR = select(ok, uv1, s0), thick = min(zAt(uvR).sub(zHere).mul(dist.div(zHere)).max(0), D.max(0).mul(V.y.abs().add(0.12).reciprocal()).add(0.25).mul(1.5));
-      const bedC = texture(color, uvR).level(0).rgb, tr = U.waterAbs.mul(thick.negate().mul(0.85)).exp();
+      const bedC = texture(color, uvR).level(0).rgb, tr = U.waterAbs.mul(thick.negate().mul(0.6)).exp();
       const shd = sunShadow(P, vec3(0, 1, 0), vis.y), sun = U.sunCol.mul(shd), sunv = U.sunCol.mul(mix(vis.y, shd, 0.2)).mul(U.sunDir.y.max(0.1).mul(0.75)).add(U.ambTop.mul(vis.x).mul(0.9)).add(U.flash.mul(0.3)), silt = mix(0.72, 1.25, n64.g.mul(0.6).add(swirl.y.add(0.5).mul(0.4))), murk = U.waterAlb.mul(silt).mul(sunv);
       const through = bedC.mul(tr).add(murk.mul(tr.oneMinus()));
       // The mirror picture, or from below the bent view up through the window.

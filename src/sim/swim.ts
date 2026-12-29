@@ -30,14 +30,29 @@ function fishing(F: Fauna, a: Animal, dt: number, need: number, top: number): bo
   if (a.t > 4.5) { F.stats.fails++; a.shoal = null; a.cool = 14; F.set(a, 'travel', 6); return false; } glide(F, a, sh.pos[k * 3], sh.pos[k * 3 + 1], sh.pos[k * 3 + 2], s.run, dt, need, top); return true;
 }
 
+/** On a visit to a swimmer: where to go now, and how fast. First to a place some metres in front of the eyes, then slowly across from one side to the other for seven seconds, then away. */
+export function visit(F: Fauna, a: Animal, d: number, near: number): [number, number, number] | null {
+  const g = a.g, p = F.c.p; if (!((g.cue ?? 0) > F.time) || a.scare > 0.6) return null; const i = Math.max(0, g.act?.indexOf(a) ?? 0), sd = g.side ?? 1;
+  if (a === leadOf(a)) { if (g.met === undefined && d < near + 3.5) g.met = F.time; if (!p.swimming || d > 110 || (g.met !== undefined && F.time - g.met > 7)) { g.cue = F.time; g.met = undefined; const q = F.at(16, -sd * 14); a.tx = q[0]; a.tz = q[1]; return null; } }
+  const age = g.met === undefined ? 0 : F.time - g.met, [x, z] = F.at(near + p.speed * 0.6 + (i % 3) * 0.6, sd * (3.2 - age * 1.05) + (i ? (i % 2 ? 0.9 : -0.9) * Math.ceil(i / 2) : 0)); return [x, z, clamp(Math.hypot(x - a.x, z - a.z) * 0.8, a.sp.walk, a.sp.run * 0.65)];
+}
+/** Deep water here and where a jump ends, at the same level. */
+const clear = (F: Fauna, a: Animal) => { const w = F.c.w, wl = w.waterHeight(a.x, a.z); return [0, 2, 4, 6].every((q) => { const x = a.x + Math.sin(a.yaw) * q, z = a.z + Math.cos(a.yaw) * q, l = w.waterHeight(x, z); return Math.abs(l - wl) < 0.4 && l - w.bed(x, z) > 1.6; }); };
+/** A visit of a swimming animal at the height of the eyes, or with its back out of the water when the player looks from above. */
+function come(F: Fauna, a: Animal, dt: number, d: number, need: number, top: number): boolean {
+  if (['flee', 'breathe', 'sprint', 'bask'].includes(a.state)) return false; const v = visit(F, a, d, 2.6 + a.r * 2.4); if (!v) return false; const p = F.c.p, w = F.c.w, wl = w.waterHeight(a.x, a.z), under = p.y + 1.5 < wl, i = Math.max(0, a.g.act?.indexOf(a) ?? 0);
+  if (!under && a.g.met !== undefined && (a.sp.id === 'dolphin' || a.sp.id === 'tigerfish') && F.time - a.g.met > 1.5 && a.seed > 0.35 && clear(F, a) && F.rnd() < dt * 0.6) { a.v = Math.max(a.v, 3.6); a.air = true; a.vy = 2.6 + a.seed; F.c.emit({ t: 'splash', x: a.x, y: wl, z: a.z, k: 0.8 }); return true; }
+  const lift = under ? top : Math.min(top, a.r * 0.15); glide(F, a, v[0], under ? clamp(p.y + 1.3 + ((i % 3) - 1) * 0.35, w.bed(a.x, a.z) + 0.35, wl - 0.35) : wl - lift, v[1], v[2], dt, need, lift); if (a.state !== 'travel') F.set(a, 'travel', 9); return true;
+}
+
 // ------------------------------------------------------------ dolphins and big fish
 export function swimmer(F: Fauna, a: Animal, dt: number, d: number) {
   const w = F.c.w, s = a.sp, A = a.act, p = F.c.p, need = s.deep!, wl = w.waterHeight(a.x, a.z), gy = w.bed(a.x, a.z), dolphin = s.id === 'dolphin', L = leadOf(a), top = dolphin ? 0.02 : 0.16; reset(a); A.swim = 1; a.swim = true;
-  if (a.air) { a.vy -= 9.81 * dt; a.x += Math.sin(a.yaw) * a.v * dt; a.z += Math.cos(a.yaw) * a.v * dt; a.y += a.vy * dt; if (a.y < wl - 0.1 && a.vy < 0) { a.air = false; F.c.emit({ t: 'splash', x: a.x, y: wl, z: a.z, k: 1.6 }); a.vy *= 0.5; F.set(a, 'travel', 8); } return; }
+  if (a.air) { a.vy -= 9.81 * dt; a.x += Math.sin(a.yaw) * a.v * dt; a.z += Math.cos(a.yaw) * a.v * dt; a.y += a.vy * dt; if (a.vy < 0 && a.y < Math.max(wl - 0.1, w.bed(a.x, a.z) + 0.2)) { a.y = Math.max(a.y, w.bed(a.x, a.z) + 0.2); a.air = false; F.c.emit({ t: 'splash', x: a.x, y: wl, z: a.z, k: 1.6 }); a.vy *= 0.5; F.set(a, 'travel', 8); } return; }
   if (!(wl > gy + 0.3)) { a.y = gy; a.v = 0; A.shake = 1; a.x += clamp(a.g.hx - a.x, -0.5 * dt, 0.5 * dt); a.z += clamp(a.g.hz - a.z, -0.5 * dt, 0.5 * dt); return; }
   if (s.breath) { a.dive -= dt; if (a.dive < 0 && a.state !== 'breathe' && a.state !== 'sprint') { a.dive = 0; F.set(a, 'breathe', 12); } }
   if (a.scare > 0.8 && a.state !== 'flee' && a.state !== 'breathe') { F.set(a, 'flee', F.rnd(3, 6)); a.shoal = null; F.c.emit({ t: 'splash', x: a.x, y: wl, z: a.z, k: 0.3 + a.r }); }
-  let tx = a.tx, tz = a.tz, ty = a.ty, speed = 0;
+  if (come(F, a, dt, d, need, top)) return; let tx = a.tx, tz = a.tz, ty = a.ty, speed = 0;
   switch (a.state) {
     case 'flee': { const q = Math.atan2(a.x - p.x, a.z - p.z); tx = a.x + Math.sin(q) * 12; tz = a.z + Math.cos(q) * 12; ty = gy + 0.6; speed = s.run * (a.breath > 0.3 ? 1 : 0.5); if (a.think < 0 && a.scare < 0.5) F.set(a, 'travel', 3); break; }
     case 'breathe': tx = a.x + Math.sin(a.yaw) * 8; tz = a.z + Math.cos(a.yaw) * 8; ty = wl; speed = s.walk * 1.15; if (a.y > wl - (dolphin ? 0.16 : 0.24) || a.think < 0) { a.dive = s.breath! * F.rnd(0.7, 1.4); F.c.emit({ t: dolphin ? 'blow' : 'gulp', x: a.x + Math.sin(a.yaw) * a.r * 1.4, y: wl, z: a.z + Math.cos(a.yaw) * a.r * 1.4, k: a.r, sp: s.id, id: a.id }); if (!dolphin) A.jaw = 1; F.set(a, 'travel', F.rnd(4, 9)); pool(F, a, 40, need); } break;
@@ -45,7 +60,7 @@ export function swimmer(F: Fauna, a: Animal, dt: number, d: number) {
     case 'feed': A.eat = 1; A.jaw = 0.25; tx = a.x + Math.sin(a.yaw) * 6; tz = a.z + Math.cos(a.yaw) * 6; ty = dolphin ? wl - 0.1 : a.y; speed = s.walk * 0.6; if (a.think < 0) F.set(a, 'travel', 6); break;
     case 'graze': ty = gy + 0.1; A.headDown = 1; A.eat = 1; speed = s.walk * 0.22; tx = a.x + Math.sin(a.yaw + 0.3 * Math.sin(F.time * 0.5 + a.seed * 9)) * 4; tz = a.z + Math.cos(a.yaw + 0.3 * Math.sin(F.time * 0.5 + a.seed * 9)) * 4; a.hunger = Math.max(0, a.hunger - dt / 40); if (a.think < 0) { F.set(a, 'travel', F.rnd(6, 14)); pool(F, a, 24, need); } break;
     case 'come': { const q = F.time * 0.45 + a.seed * 6.28, R = 2.6 + a.seed * 1.6 - 0.8 * Math.max(0, F.trustOf(a)); if (p.speed > 3.6 || d > 26 || a.think < 0) { a.cool = F.rnd(40, 90); F.set(a, 'travel', 8); pool(F, a, 40, need); break; } tx = p.x + Math.cos(q) * R; tz = p.z + Math.sin(q) * R; ty = clamp(p.y + 0.9 + 0.5 * Math.sin(F.time * 0.7 + a.seed * 5), gy + 0.5, wl - 0.2); speed = clamp(Math.hypot(tx - a.x, tz - a.z) * 0.7, 0.5, s.walk * 1.5); A.look = [p.x, p.y + 1.3, p.z]; if (d < 5) F.addTrust(s.id, dt * 0.002); break; }
-    case 'play': { tx = a.x + Math.sin(a.yaw) * 9; tz = a.z + Math.cos(a.yaw) * 9; speed = s.run; if (a.t < 1.3) ty = wl - 1.8; else { ty = wl + 1; if (a.y > wl - 0.3 && a.v > 3.4) { a.air = true; a.vy = 2.6 + a.seed; F.c.emit({ t: 'splash', x: a.x, y: wl, z: a.z, k: 0.8 }); return; } } if (a.think < 0) F.set(a, 'travel', 9); break; }
+    case 'play': { tx = a.x + Math.sin(a.yaw) * 9; tz = a.z + Math.cos(a.yaw) * 9; speed = s.run; if (a.t < 1.3) ty = wl - 1.8; else { ty = wl + 1; if (a.y > wl - 0.3 && a.v > 3.4 && clear(F, a)) { a.air = true; a.vy = 2.6 + a.seed; F.c.emit({ t: 'splash', x: a.x, y: wl, z: a.z, k: 0.8 }); return; } } if (a.think < 0) F.set(a, 'travel', 9); break; }
     default: {
       if (a.state !== 'travel' && a.state !== 'idle') F.set(a, 'travel', 4);
       if (a !== L) { const an = a.seed * 6.283, m = 1 + a.r * 2 + a.seed * 2.4; tx = L.x + Math.sin(an) * m; tz = L.z + Math.cos(an) * m; ty = clamp(L.y + (a.seed - 0.5) * 1.2, gy + 0.35, wl - 0.35); if (a.young && a.mother) { tx = a.mother.x + Math.cos(a.mother.yaw) * 0.7; tz = a.mother.z - Math.sin(a.mother.yaw) * 0.7; ty = a.mother.y; } speed = clamp(L.v * 0.8 + (Math.hypot(tx - a.x, tz - a.z) - 1) * 0.5, 0.15, s.run * 0.5); }
@@ -62,7 +77,7 @@ export function otter(F: Fauna, a: Animal, dt: number, d: number) {
   const w = F.c.w, s = a.sp, A = a.act, p = F.c.p, g = a.g, wl = w.waterHeight(a.x, a.z), gy = w.groundHeight(a.x, a.z), inW = wl - gy > 0.42, L = leadOf(a), bank = g.water ?? { x: g.hx, z: g.hz }, top = 0.09, busy = a.state === 'sprint' || a.state === 'stalk' || a.state === 'feed'; reset(a);
   let foe: Animal | null = null; for (const o of F.live) if (s.fears!.includes(o.sp.id) && o.state !== 'dead' && o.state !== 'sleep') { const q = Math.hypot(o.x - a.x, o.z - a.z); if (q < 15) foe = o; }
   if ((a.scare > 0.75 || (foe && !a.young && a.seed < 0.3)) && a.state !== 'flee') { F.set(a, 'flee', F.rnd(3, 7)); a.shoal = null; if (g.alarm < 0.5) F.warn(a, foe ? foe.x : p.x, foe ? foe.z : p.z, 0.9); }
-  const act = F.hourAct(s); let tx = a.tx, tz = a.tz, ty = wl - 0.12, speed = 0;
+  if (inW && come(F, a, dt, d, 0.42, top)) return; const act = F.hourAct(s); let tx = a.tx, tz = a.tz, ty = wl - 0.12, speed = 0;
   const near = () => { const an = a.seed * 6.283; tx = bank.x + Math.sin(an) * (0.6 + a.seed * 1.6); tz = bank.z + Math.cos(an) * (0.6 + a.seed * 1.6); if (w.waterHeight(tx, tz) > w.groundHeight(tx, tz) + 0.25) { tx = bank.x * 2 - tx; tz = bank.z * 2 - tz; } return Math.hypot(tx - a.x, tz - a.z) < 0.9 || (!inW && a.t > 14 && Math.hypot(bank.x - a.x, bank.z - a.z) < 4); };
   switch (a.state) {
     case 'flee': if (inW) { const q = Math.atan2(a.x - p.x, a.z - p.z); tx = a.x + Math.sin(q) * 9; tz = a.z + Math.cos(q) * 9; ty = gy + 0.3; } else { tx = g.hx; tz = g.hz; } speed = s.run; if (a.think < 0 && a.scare < 0.5) F.set(a, inW ? 'watch' : 'travel', 4); break;
@@ -87,10 +102,11 @@ export function otter(F: Fauna, a: Animal, dt: number, d: number) {
 export function hippo(F: Fauna, a: Animal, dt: number, d: number) {
   const w = F.c.w, s = a.sp, A = a.act, p = F.c.p, g = a.g, wl = w.waterHeight(a.x, a.z), gy = w.groundHeight(a.x, a.z), size = a.scale * (a.young ? 0.5 : 1), inW = wl - gy > 0.5 * size, h = F.c.sky.hour, out = (h > 18 || h < 5.2) && F.c.sky.rain < 0.9, calm = !['bluff', 'standoff', 'leave', 'flee'].includes(a.state);
   if (!inW && (out || !calm)) { if (calm && Math.hypot(a.x - bankX(a), a.z - bankZ(a)) > 45) { F.move(a, bankX(a), bankZ(a), s.walk, 2, dt); return; } F.beast(a, dt, d); return; }
-  reset(a); const fl = wl - s.eyes! * size, sink = () => Math.max(gy, fl); let tx = a.tx, tz = a.tz, speed = 0, y = sink(), rate = 1.4;
+  reset(a); const fl = wl - s.eyes! * size, sink = () => Math.max(gy, fl); let tx = a.tx, tz = a.tz, speed = 0, y = sink(), rate = 1.4; const by = inW && calm && !out ? visit(F, a, d, 10.5) : null;
   if (inW && calm && a.provoked > 0.7 && d < 16 && !a.young) { a.provoked = 0; F.set(a, 'bluff', 6); F.stats.bluffs++; F.call(a, 2); } if (!calm && !inW) F.set(a, 'travel', 5);
   if (!inW) { tx = g.hx; tz = g.hz; F.move(a, tx, tz, s.walk, 0.5, dt); if (a.state !== 'travel') F.set(a, 'travel', 8); return; }
   if (out && a.state !== 'bluff') { tx = bankX(a); tz = bankZ(a); speed = s.walk * 0.8; const q = Math.hypot(tx - a.x, tz - a.z); if (q < 3) { tx += (tx - a.x) * 2; tz += (tz - a.z) * 2; } }
+  else if (by) { tx = by[0]; tz = by[1]; speed = Math.min(2.3, by[2]); }
   else switch (a.state) {
     case 'bluff': { const stop = a.r + 3.4, pd = Math.atan2(p.x - a.x, p.z - a.z); A.jaw = 1; A.look = [p.x, p.y + 1.2, p.z]; a.yaw = turn(a.yaw, pd, 2 * dt); if (d > stop && a.t > 0.8 && a.t < 3.5) { tx = p.x; tz = p.z; speed = Math.min(s.run * 0.6, (d - stop) * 1.2); if (F.rnd() < dt * 9) F.c.emit({ t: 'splash', x: a.x + Math.sin(a.yaw) * a.r, y: wl, z: a.z + Math.cos(a.yaw) * a.r, k: 1.3 }); } if (a.think < 0) { F.set(a, 'lurk', 12); a.scare = 0; } break; }
     case 'yawn': A.jaw = smooth(0, 1, a.t) * smooth(4.4, 3.2, a.t); A.rear = 0.4 * A.jaw; y = Math.max(gy, wl - s.eyes! * size + 0.14); if (a.t > 4.4) F.set(a, 'lurk', F.rnd(12, 40)); break;
@@ -112,6 +128,7 @@ export function turtle(F: Fauna, a: Animal, dt: number, d: number) {
   if (!inW && a.scare > 0.4 && a.state !== 'flee') { F.set(a, 'flee', 9); for (const o of g.act ?? []) if (o !== a && !o.swim && Math.hypot(o.x - a.x, o.z - a.z) < 6) o.scare = Math.max(o.scare, 0.32 + F.rnd(0.25)); }
   if (inW) {
     if (a.state === 'flee' && a.t > 0 && !a.swim) { F.c.emit({ t: 'plop', x: a.x, y: wl, z: a.z, k: 0.6 + a.r }); a.v = Math.max(a.v, 1); }
+    if (a.swim && come(F, a, dt, d, 0.3, 0.05)) return;
     if (a.state === 'flee') { const gx = w.sample(a.x + 1, a.z, G).shore - w.sample(a.x - 1, a.z, G).shore, gz = w.sample(a.x, a.z + 1, G).shore - w.sample(a.x, a.z - 1, G).shore; tx = a.x - gx * 6; tz = a.z - gz * 6; ty = gy + 0.25; speed = s.run; if (a.think < 0) { F.set(a, 'travel', F.rnd(25, 60)); pool(F, a, 16, 0.6); } }
     else if (a.state === 'bask' || a.state === 'idle') { const q = a.perch ?? g.water; if (!q) { F.set(a, 'travel', 30); } else { tx = q.x; tz = q.z; ty = wl - 0.06; speed = s.walk * 2.4; if (a.t > 70) { a.perch = null; F.set(a, 'travel', 30); } } }
     else { if (a.state !== 'travel' && a.state !== 'graze') F.set(a, 'travel', 20); speed = s.walk * 2; ty = a.dive < 0 ? wl - 0.04 : a.ty; if (a.dive < 0 && a.y > wl - 0.16) { a.dive = F.rnd(30, 70); F.c.emit({ t: 'gulp', x: a.x, y: wl, z: a.z, k: 0.12, sp: s.id, id: a.id }); } if (a.state === 'graze') { speed = 0.05; A.headDown = 1; A.eat = 1; ty = gy + 0.08; a.hunger = Math.max(0, a.hunger - dt / 60); } if (Math.hypot(tx - a.x, tz - a.z) < 1) pool(F, a, 16, 0.6); if (a.think < 0) { if (a.hunger > 0.5 && F.rnd() < 0.6) F.set(a, 'graze', F.rnd(10, 25)); else if (sun && d > s.flee * 1.5) { a.perch = seatNear(F, a); F.set(a, 'bask', 1); } else F.set(a, 'travel', F.rnd(20, 40)); } }

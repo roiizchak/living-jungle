@@ -39,6 +39,17 @@ describe('animals', () => {
     }
     expect(bad).toBe(0); expect(front).toBeGreaterThan(2);
   });
+  it('water animals visit a swimmer, stay in the water, and none wakes in the picture', () => {
+    const s = make(1), p = s.player, F = s.fauna as any, w = s.world, st = w.start; let at: number[] | null = null;
+    for (let r = 0; r < 1500 && !at; r += 20) for (let q = 0; q < 6.28 && !at; q += r ? 20 / r : 7) { const x = st.x + Math.cos(q) * r, z = st.z + Math.sin(q) * r, g = w.sample(x, z); if (g.shore < -10 && g.water - g.h > 2.5) at = [x, z]; }
+    p.place(at![0], at![1], 0); let visits = 0, bad = 0, buried = 0, yaw = 0; const known = new Set(F.live.map((a: any) => a.id)), last = new Map<number, number>();
+    for (let i = 0; i < 60 * 240; i++) {
+      if (i % 6 === 0) { let b = 1e9, dir = yaw; for (let o = -1.8; o <= 1.8; o += 0.3) { let c = Math.abs(o); for (const q of [5, 10, 18]) c += Math.max(0, w.sample(p.x - Math.sin(yaw + o) * q, p.z - Math.cos(yaw + o) * q).shore + 5); if (c < b) { b = c; dir = yaw + o; } } yaw += Math.max(-0.12, Math.min(0.12, dir - yaw)); }
+      const inp = noInput(); inp.f = 1; inp.yaw = yaw; inp.crouch = i % 3600 > 1800 && p.y + p.eye > w.waterHeight(p.x, p.z) - 1.2; s.tick(inp); s.events.length = 0;
+      for (const a of F.live) { if (!known.has(a.id)) { known.add(a.id); const dx = a.x - p.x, dz = a.z - p.z, off = Math.abs(((Math.atan2(-dx, -dz) - p.yaw + 9.42478) % 6.28319) - 3.14159); if (i > 60 && Math.hypot(dx, dz) < a.sp.view && off < F.c.p.fov) bad++; } if ((a.g.cue ?? 0) > F.time && a.swim && a.y < w.groundHeight(a.x, a.z) - 0.3) buried++; const [f, l] = F.ahead(a); if (a.swim && !a.sp.prey && a.sp.home !== 'ground' && (a.g.cue ?? 0) > F.time - 8 && f > 0.5 && Math.abs(l) < f && Math.hypot(f, l) < 9 && F.time - (last.get(a.g.id) ?? -99) > 40) { last.set(a.g.id, F.time); visits++; } }
+    }
+    expect(bad).toBe(0); expect(buried).toBe(0); expect(visits).toBeGreaterThan(3);
+  });
   it('live for ten minutes in every region: above ground, no NaN, busy with many things', () => {
     for (const [x, z] of [[-400, -100], [-600, 650], [150, 350]]) { const s = make(1, x, z), seen = new Set<string>(), sp = new Set<string>(); let n = 0; run(s, 600, (_i, k) => { if (k % 30) return; for (const a of s.fauna.live) { n++; seen.add(a.state); sp.add(a.sp.id); expect(Number.isFinite(a.x + a.y + a.z + a.yaw)).toBe(true); expect(a.y, a.sp.id + ' ' + a.state).toBeGreaterThan(s.world.stand(a.x, a.z) - 0.35); } }); console.log(x, z, 'mean live', (n / 1200).toFixed(1), [...sp].join(','), '|', [...seen].join(','), JSON.stringify(s.fauna.stats)); expect(sp.size).toBeGreaterThan(4); expect(seen.size).toBeGreaterThan(9); }
   });

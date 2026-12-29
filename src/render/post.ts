@@ -86,7 +86,7 @@ export class Post {
       col.assign(mix(fc, col, select(U.under.greaterThan(0.5), 1, exp(od.negate()))));
       col.assign(col.mul(v.a).add(v.rgb));
       // Under water: colour drains with distance. Clearer than the real rivers, so that animals show at 10 m.
-      If(U.under.greaterThan(0.5), () => { const a = U.waterAbs.mul(0.045).add(vec3(0.05, 0.015, 0.025)).mul(min(dist, 80)).negate().exp(), sh = canopyAt(vec3(U.cam.x, U.waterY, U.cam.z)), deep = exp(U.waterY.sub(U.cam.y).max(0).mul(-0.13)), l = U.waterAlb.mul(0.55).add(vec3(0.007, 0.036, 0.027)).mul(U.sunCol.mul(sh.y.mul(0.5).add(0.15)).add(U.ambTop.mul(sh.x.add(0.2)))).mul(deep).mul(smoothstep(-0.9, 0.7, dir.y).mul(0.95).add(0.4)); col.assign(surf.mul(a).add(l.mul(a.oneMinus())).add(v.rgb)); });
+      If(U.under.greaterThan(0.5), () => { const a = U.waterAbs.mul(0.03).add(vec3(0.036, 0.01, 0.017)).mul(min(dist, 80)).negate().exp(), sh = canopyAt(vec3(U.cam.x, U.waterY, U.cam.z)), deep = exp(U.waterY.sub(U.cam.y).max(0).mul(-0.13)), l = U.waterAlb.mul(0.55).add(vec3(0.007, 0.036, 0.027)).mul(U.sunCol.mul(sh.y.mul(0.5).add(0.15)).add(U.ambTop.mul(sh.x.add(0.2)))).mul(deep).mul(smoothstep(-0.9, 0.7, dir.y).mul(0.95).add(0.4)); col.assign(surf.mul(a).add(l.mul(a.oneMinus())).add(v.rgb)); });
       return vec4(max(col, 0), 1);
     }) as any)(), 'composite');
 
