@@ -39,12 +39,12 @@ const CSS = `#touch{position:absolute;inset:0;pointer-events:auto;touch-action:n
 
 /** The layer that fingers touch: a stick that appears under the left thumb, the view on the rest, and a few buttons. */
 export class Touch {
-  readonly fingers: Fingers; private el: HTMLElement; private b: Record<string, HTMLButtonElement> = {}; private ring: HTMLElement; private knob: HTMLElement; private home = '';
+  readonly fingers: Fingers; private el: HTMLElement; private b: Record<string, HTMLButtonElement> = {}; private ring: HTMLElement; private knob: HTMLElement; private home = '-';
   constructor(root: HTMLElement, look: (dx: number, dy: number) => void, menu: () => void) {
     this.fingers = new Fingers(look); const st = document.createElement('style'); st.textContent = CSS; document.head.append(st); const el = (this.el = document.createElement('div')); el.id = 'touch';
     el.innerHTML = '<div id="stick"></div><div id="knob"></div><button class="menu" aria-label="Menu">≡</button><button class="crouch">crouch</button><button class="jump">jump</button><button class="use"></button><button class="throw">throw</button>'; root.prepend(el);
     this.ring = el.querySelector('#stick')!; this.knob = el.querySelector('#knob')!; for (const q of el.querySelectorAll('button')) this.b[q.className] = q; this.b.menu.onclick = menu;
-    const F = this.fingers; el.addEventListener('pointerdown', (e) => { const t = e.target as HTMLElement, name = t.className; if (name === 'menu') return; e.preventDefault(); el.setPointerCapture(e.pointerId); F.down(e.pointerId, t !== el ? (name as Zone) : e.clientX < el.clientWidth * 0.42 ? 'stick' : 'look', e.clientX, e.clientY); this.draw(); });
+    const F = this.fingers; el.addEventListener('pointerdown', (e) => { const t = e.target as HTMLElement, name = t.classList[0]; if (name === 'menu') return; e.preventDefault(); el.setPointerCapture(e.pointerId); F.down(e.pointerId, t !== el ? (name as Zone) : e.clientX < el.clientWidth * 0.42 ? 'stick' : 'look', e.clientX, e.clientY); this.draw(); });
     el.addEventListener('pointermove', (e) => { F.move(e.pointerId, e.clientX, e.clientY); this.draw(); }); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(k, (e) => { F.up(e.pointerId); this.draw(); }); this.draw();
   }
   show(on: boolean) { this.el.classList.toggle('on', on); this.fingers.clear(); this.draw(); }

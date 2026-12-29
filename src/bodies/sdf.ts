@@ -214,8 +214,8 @@ export class Body {
 
   /** Surface nets on a grid that is finer where the body needs detail. */
   /** Adds ready triangles when the mesh is made: far levels ask for fewer (lod = grid coarseness). */ late: ((lod: number) => void) | null = null;
-  mesh(scale = 1): BodyMesh {
-    this.late?.(scale); this.fine0 = scale <= 1;
+  mesh(scale = 1, coat = scale <= 1): BodyMesh {
+    this.late?.(scale); this.fine0 = coat;
     const lo: V3 = [1e9, 1e9, 1e9], hi: V3 = [-1e9, -1e9, -1e9], P = this.prims, h0 = this.voxel * scale, tiny = this.snug ? clamp(this.meta.size ?? 1, 0.1, 1) * 0.6 : this.defMat === M.wet || this.small ? 0.1 : 1; /* frogs: margins in proportion */
     for (const p of P) if (!p.cut) for (let i = 0; i < 3; i++) { const e = p.type === 2 ? (i === 0 ? p.r[0] : p.R) : p.type === 3 ? p.R : p.type === 1 ? Math.max(...p.r) : Math.max(p.ra, p.rb) * Math.max(1, i === 0 ? p.flat : 1); lo[i] = Math.min(lo[i], Math.min(p.a[i], p.b[i]) - e); hi[i] = Math.max(hi[i], Math.max(p.a[i], p.b[i]) + e); }
     const ax = [0, 1, 2].map((i) => { const g: number[] = []; for (let q = lo[i] - h0 * 2.5; q < hi[i] + h0 * 3; ) { g.push(q); let h = h0; for (const f of this.fine) if (f.axis === i) h = Math.min(h, h0 * lerp(f.k, 1, sat(Math.max(f.from - q, q - f.to, 0) / (h0 * 8)))); q += h; } return Float64Array.from(g); });

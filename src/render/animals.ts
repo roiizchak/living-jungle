@@ -13,8 +13,6 @@ import { Q } from './quality';
 import type { Engine } from './engine';
 
 const SWIM = { ...newAct(), swim: 1 };
-/** Grid coarseness of the three detail levels. */
-const LOD = [1, 1.9, 3.6];
 /** Fewer, wider strands with distance; none beyond 30 body sizes. */
 export const strandShare = (d: number, size: number) => clamp(Math.pow((2.4 * size) / Math.max(d, 0.01), 1.5), 0, 1) * smooth(30 * size, 22 * size, d);
 /** Ribs and belly move with every breath, faster after a run. */
@@ -32,14 +30,14 @@ export class AnimalView {
   /** Builds the bodies in the workers. The result waits only for the animals that can live near the start; the others follow while the game runs (see more). near = weight of each region. */
   async load(pool: Pool, progress: (f: number) => void, near: number[]) {
     const list = new Map<string, [string, boolean, number[]]>(), all3 = [1, 1, 1]; for (const s of SPECIES) if (s.id !== 'frog' && DEFS[s.body]) { list.set(bodyKey(s.body, false, 9), [s.body, false, s.reg]); if (s.kids) list.set(bodyKey(s.young, true, 9), [s.young, true, s.reg]); } for (const f of ['dartfrog', 'dartfrog2', 'greenfrog', 'brownfrog', 'hands', 'piranha', 'lizardA', 'lizardB']) if (DEFS[f]) list.set(f + '9', [f, false, all3]);
-    let n = 0; const all = [...list.values()], first = all.filter((q) => lives(q[2], near)), total = first.length * 3, build = (this.build = ([b, y], i, pri) => pool.run<BodyMesh>('body', [b, y, LOD[i], Q.hair], pri).then((m) => { this.gfx.add(bodyKey(b, y, i), m); this.joints.set(b + (y ? '~' : ''), { joints: m.joints, meta: m.meta }); this.done.set(b + (y ? '~' : ''), (this.done.get(b + (y ? '~' : '')) ?? 0) + 1); })); this.rest = all.filter((q) => !lives(q[2], near));
-    await Promise.all(first.flatMap((q) => LOD.map((_l, i) => build(q, i, i === 0 ? 40 : 30).then(() => progress(++n / total)))));
+    let n = 0; const all = [...list.values()], first = all.filter((q) => lives(q[2], near)), total = first.length * 3, build = (this.build = ([b, y], i, pri) => pool.run<BodyMesh>('body', [b, y, b === 'hands' ? [1, 1.9, 3.6][i] : Q.lod[i], Q.hair, i === 0], pri).then((m) => { this.gfx.add(bodyKey(b, y, i), m); this.joints.set(b + (y ? '~' : ''), { joints: m.joints, meta: m.meta }); this.done.set(b + (y ? '~' : ''), (this.done.get(b + (y ? '~' : '')) ?? 0) + 1); })); this.rest = all.filter((q) => !lives(q[2], near));
+    await Promise.all(first.flatMap((q) => Q.lod.map((_l, i) => build(q, i, i === 0 ? 40 : 30).then(() => progress(++n / total)))));
     if (!Q.low) this.more(all3);
   }
   /** Builds the bodies still missing for these regions, a few at a time, so chunks always find a free worker. */
   more(near: number[]) {
     const now = this.rest.filter((q) => lives(q[2], near)); if (!now.length) return; this.rest = this.rest.filter((q) => !now.includes(q));
-    const jobs = now.flatMap((q) => LOD.map((_l, i) => [q, i] as const)); let at = 0; const next = (): Promise<void> => { const q = jobs[at++]; return q ? this.build(q[0], q[1], 5000).then(next) : Promise.resolve(); }; void Promise.all(Array.from({ length: Q.bodies }, next)).catch((e) => console.error('body', e));
+    const jobs = now.flatMap((q) => Q.lod.map((_l, i) => [q, i] as const)); let at = 0; const next = (): Promise<void> => { const q = jobs[at++]; return q ? this.build(q[0], q[1], 5000).then(next) : Promise.resolve(); }; void Promise.all(Array.from({ length: Q.bodies }, next)).catch((e) => console.error('body', e));
   }
   /** All detail levels of this body are on the graphics card. */
   ready(b: string, young: boolean) { return this.done.get(b + (young ? '~' : '')) === 3; }

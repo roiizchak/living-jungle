@@ -94,10 +94,10 @@ async function main() {
   Object.assign(J, { e, sim, world, sky, view, animals, extras, ui, settings, place: (x: number, z: number, y = yaw) => { p.place(x, z, y); yaw = y; return e.settle(x, z).then(() => { (sim.fauna as any).manage(true); }); }, look: (y: number, pt: number) => { yaw = y; pitch = pt; }, enter: () => { startAudio(); enter(); }, store, loadMs: 0 });
   Object.assign(J, { small, smallGfx, noSmall: has('nosmall') }); // ?nosmall: to measure what it costs
   // ---- speed ---- A device that gets hot loses sharpness, never the other way: each step rebuilds the picture. A slow computer in full mode gets an offer.
-  let sumT = 0, sumN = 0, late = 0, asked = false, moreT = 0; const steps = [...Q.steps]; const watch = (gap: number) => {
-    if (!(playing || J.auto) || gap > 500) return; sumT += gap; sumN++; if (sumT < (Q.low ? 3000 : 10000)) return; const mean = sumT / sumN; sumT = sumN = 0;
+  let sumT = 0, sumC = 0, sumN = 0, late = 0, asked = false, moreT = 0; const steps = [...Q.steps]; const watch = (gap: number) => {
+    if (!(playing || J.auto) || gap > 500) return; sumT += gap; sumC += J.cpu.at(-1) ?? 0; sumN++; if (sumT < (Q.low ? 3000 : 10000)) return; const mean = sumT / sumN, own = sumC / sumN; sumT = sumC = sumN = 0;
     if (!Q.low) { if (!asked && settings.quality === 'auto' && mean > 25 && !q.has('quality')) ui.slow(); asked = true; return; }
-    late = mean > 38 ? late + 1 : 0; if (late >= 2 && steps.length) { late = 0; e.scale = steps.shift()!; e.resize(W, H); }
+    late = mean > 38 && own < 26 ? late + 1 : 0; /* when the processor is the slow part, a smaller picture does not help */ if (late >= 2 && steps.length) { late = 0; e.scale = steps.shift()!; e.resize(W, H); }
   };
   const frame = (now: number) => {
     if (Q.fps && now - last < 1000 / Q.fps - 3.4) { requestAnimationFrame(frame); return; }
