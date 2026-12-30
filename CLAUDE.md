@@ -59,7 +59,7 @@ There is no linter.
 
 **Animals pass through four layers:**
 1. `sim/species.ts` (`SPECIES`): numbers for behaviour, and `home`, which picks the behaviour code in `sim/fauna.ts`, `sim/swim.ts` (swimmers, otters, hippo, turtles) or `sim/more.ts` (apes, sloth, heron, lizard). Far groups are records; near animals think as individuals.
-2. `bodies/` (`DEFS`, one file per family, merged in `bodies/species.ts`): distance-field shapes and lofts → skinned mesh with strands, gait and coat pattern. Pattern numbers live in `render/creatures.ts`; a new one must be free (16-18 lizards, 19 otters, 20 hippo, 21 buffalo, 40-44 swimmers). The coats of all bodies share `MAXROOT` strands: watch for "no room for strands" in the console.
+2. `bodies/` (`DEFS`, one file per family, merged in `bodies/species.ts`): distance-field shapes and lofts → skinned mesh with strands, gait and coat pattern. Pattern numbers live in `render/creatures.ts`; a new one must be free (16-18 lizards, 19 otters, 20 hippo, 21 buffalo, 40-44 swimmers). The coats of all bodies share `roots` strands (`render/quality.ts`): watch for "no room for strands" in the console.
 3. `anim/make.ts`: picks the animator from joint names in the skeleton (`wAR` → bird, `s1` → snake, `trunk1` → elephant, `shell` → turtle, `blow` → dolphin, `hookR` → sloth).
 4. `render/animals.ts` poses and draws them; `audio/calls.ts` (`CALLS`, made by the voice model in `audio/voice.ts`) and `LOUD` in `audio/audio.ts` give the voice; `audio/synth.ts` makes all other sounds.
 
