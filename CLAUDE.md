@@ -30,13 +30,14 @@ There is no linter.
 - `judge.mjs [bodies|all]`, `scenes.mjs`: the fixed realism pictures (`shots/judge/`). Cameras, light and judge text are frozen in `tools/judge.json`.
 - `seen.mjs <region 0-2> <minutes> [url] [run] [pics]`: how often a walker or runner really sees animals; `swim.mjs <region> <minutes> [url] [pics]` the same for a swimmer. With `pics` they save a picture per meeting: look at them, the number alone has lied before.
 - `calls.mjs [name]` compares the animal calls with real recordings in `refs/calls`; the page `/?calls` plays every call on a click.
-- `phone.mjs [url] [minutes] [touch] [slow=4] [usb]`: the game as an Android phone sees it (Android name, basic WebGPU limits, memory count); `touch` plays every action with fingers (`fingers.mjs`); `usb` runs on the phone that adb shows. For `usb` serve with `npm run preview -- --host 127.0.0.1`, or adb gets no answer.
+- `phone.mjs [url] [minutes] [touch] [slow=4] [usb] [iphone]`: the game as an Android phone sees it (Android name, basic WebGPU limits, memory count); `touch` plays every action with fingers (`fingers.mjs`); `iphone` tests the turned picture of an upright iPhone (the browser is still Chrome); `usb` runs on the phone that adb shows. For `usb` serve with `npm run preview -- --host 127.0.0.1`, or adb gets no answer.
 - `trace.mjs` finds stutters, `writes.mjs` checks the one-submit rule (below), `sound.mjs` measures the mix.
 
 **World tools** (`tools/*.ts`) run without a browser: `npx vite-node tools/walk.ts 1 0 600` (seed, angle, seconds). `vite-node` is not a project dependency; npx fetches it.
 
 **Debug addresses** never touch the real save (unless `usesave` is added):
 - `?debug&seed=1&x=..&z=..&yaw=..&time=9&weather=storm&spawn=jaguar:12:1&hunt` (spawn is `species:distance:count:young`). More: `res=2560x1440`, `scale`, `mute`, `menu`, `quality=low|full`.
+- `?report` (works with the real save) shows browser, chip, state and the first errors on the screen, for a photo from a device we do not have. `bundles=0|1`, `batch=0`, `texel` switch what Safari is suspected of.
 - `?stage=tiger&speed=1&act=headDown:1` shows one animal (`src/stage.ts`).
 - `window.J` exposes the running game (`J.sim`, `J.e` engine, `J.place(x, z)`, `J.ready`, `J.errors`, `J.cpu`). The tools depend on it.
 
@@ -71,13 +72,13 @@ A new species needs an entry in each. `tests/anim.test.ts` covers every `DEFS` e
 - World coordinates stay absolute in the sim. The GPU gets positions relative to a render origin (`e.ox`, `e.oz`) that moves in 256 m steps. On a move, `engine.shift` is non-zero and code that keeps origin-relative positions must correct them.
 - Opaque things go in `scene`, water and blended effects in `wet`, shadow casters in `shScene[0..2]`.
 - Per-frame movers register in `engine.pre`.
-- All passes go into one encoder and one submit (`render/batch.ts`). So never write the same buffer twice with different content in one frame; check with `tools/writes.mjs`.
+- All passes go into one encoder and one submit (`render/batch.ts`). So never write the same buffer twice with different content in one frame; check with `tools/writes.mjs`. Plants are render bundles, except in Safari's engine (`Q.bundles`).
 - Pipelines are built during loading (`Engine.warm`). New materials must be visible to it, or the first sight stutters.
 - Import TSL from `render/tsl.ts` (untyped on purpose). A TSL expression without `.toVar()` is evaluated where it is used, not where it is written.
 
 **Quality** (`render/quality.ts`): `Q` holds every number that low power mode changes. `main.ts` sets it once, before `new Engine`; nothing may read it while a module loads. `src/sim` never sees it: same seed, same world. New costly effects need a low value there.
 
-**Touch** (`ui/touch.ts`): `Fingers` (no DOM, tested) fills the same `Input` as the keys; `touchHint` translates the key names of hints. Keep the texts in `sim.ts` as they are: tools compare them.
+**Touch** (`ui/touch.ts`): `Fingers` (no DOM, tested) fills the same `Input` as the keys; `touchHint` translates the key names of hints. An upright iPhone gets the whole picture turned by CSS (`.turned`): use `turned()` and `toPicture` for places on the screen, `%` instead of `vw`/`vh`, `var(--sl)` and so on instead of `env(safe-area-…)`. Keep the texts in `sim.ts` as they are: tools compare them.
 
 **Saving:** `sim/save.ts` `readSave` must accept any damaged text and keep the readable settings.
 

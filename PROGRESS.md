@@ -10,7 +10,14 @@ Current stage: **build 2 (`JUNGLE_PROMPT_2.md`) is done** (2026-12-29); what is 
 - Memory on the phone: page 0.5 to 1.1 GB, graphics process about 1.0 to 1.1 GB. Script 550 MB, own buffers and textures 530 MB.
 - What it was before tuning, at the right size: mean 43.9 ms, 34 % late. What helped, in this order: far birds (every feather kept all its triangles at any distance: 65,000 per bird, now 22,000), simple bodies sooner, one shadow map with two reads instead of three with twelve, fewer far trees, fewer hairs, 640 instead of 720 lines.
 - Full mode after all changes: GPU p95 2.75 ms, main thread p95 5.2 ms (old build in the same test 5.4 to 5.7, so the budget of 5 was already missed on this 100 s route), script memory 190 MB less.
-- Not tested: iPhone, laptops with a built-in graphics chip, other Android phones.
+- Not tested: laptops with a built-in graphics chip, other Android phones.
+
+**iPhone (2026-12-30), not confirmed yet.** Two friends tried it:
+- One could not get past "Turn your phone sideways, or tap here". An iPhone gives a page neither full screen nor a screen lock, so the tap did nothing, and rotation lock was the end. Now the tap turns the picture itself (class `turned`, CSS in `ui.ts`, fingers through `toPicture` in `touch.ts`).
+- The other saw only haze, rain and mist: the pass of `e.scene` left nothing, not even its clear value (the sky was black, because it is weighted with that alpha). Likely cause: render bundles, which only this pass and the shadows use. Safari's bugs with them: WebKit 323684 (fixed in iOS 27.3) and 320490 (27.2). So `Q.bundles` is off in Safari's engine. That a shader does not build there is the other possible cause; `?report` shows it.
+- Next suspect, if it is still broken: WebKit 321876, many indirect draws with vertex buffers in one pass (fixed in 27.3). Remedy: ground and animals with direct draws (the numbers are in script memory), plants with their points from a storage buffer.
+- Chrome here with bundles off looks the same; low power main thread p95 9.0 instead of 8.4 ms.
+- Safari reports the crash of its graphics process as a loss with the reason `destroyed`; the game used to ignore that and stayed black. A failed chunk during loading used to wait for ever. Both now end with a message.
 
 Findings:
 - On Android three.js cannot compare depths in the sampler (`hasCompatibility('depthTextureCompare')`), and `.level(0).compare()` then gives WGSL that does not compile: a black picture. `litAt` in `core.ts` loads the texel there.

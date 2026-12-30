@@ -22,6 +22,12 @@ export class Fingers {
   }
 }
 
+/** An upright iPhone shows the picture turned by a quarter to the right (.turned in ui.ts). */
+export const turned = () => document.documentElement.classList.contains('turned') && matchMedia('(orientation:portrait)').matches;
+/** From a place on the upright screen, W wide, to the place in the turned picture. */
+export const toPicture = (x: number, y: number, W: number): [number, number] => [y, W - x];
+const spot = (e: PointerEvent): [number, number] => (turned() ? toPicture(e.clientX, e.clientY, innerWidth) : [e.clientX, e.clientY]);
+
 /** The words of a hint for fingers: what the action button says, and what is written in the picture. */
 export function touchHint(h: { key: string; text: string } | null): { button: string; text: string } {
   if (!h) return { button: '', text: '' };
@@ -33,9 +39,9 @@ export function touchHint(h: { key: string; text: string } | null): { button: st
 
 const CSS = `#touch{position:absolute;inset:0;pointer-events:auto;touch-action:none;display:none;-webkit-touch-callout:none}#touch.on{display:block}
 #touch button{position:absolute;touch-action:none;font:600 14px/1.15 inherit;font-family:inherit;color:#f3f6ee;background:#0b120a73;border:1.5px solid #ffffff70;border-radius:50%;width:66px;height:66px;padding:4px;text-shadow:0 1px 3px #000c}#touch button.on{background:#a9d17f80;border-color:#fff}
-#touch .jump{right:calc(22px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom))}#touch .crouch{right:calc(102px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom))}
-#touch .use{right:calc(22px + env(safe-area-inset-right));bottom:calc(102px + env(safe-area-inset-bottom));width:auto;min-width:92px;max-width:180px;border-radius:33px;padding:4px 16px;font-size:15px}#touch .throw{right:calc(182px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom))}
-#touch .menu{left:calc(12px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:48px;height:48px;font-size:20px}#stick,#knob{position:absolute;border-radius:50%;pointer-events:none}#stick{width:104px;height:104px;margin:-52px;border:1.5px solid #ffffff60;background:#0b120a40}#knob{width:46px;height:46px;margin:-23px;background:#ffffff70}`;
+#touch .jump{right:calc(22px + var(--sr));bottom:calc(20px + var(--sb))}#touch .crouch{right:calc(102px + var(--sr));bottom:calc(16px + var(--sb))}
+#touch .use{right:calc(22px + var(--sr));bottom:calc(102px + var(--sb));width:auto;min-width:92px;max-width:180px;border-radius:33px;padding:4px 16px;font-size:15px}#touch .throw{right:calc(182px + var(--sr));bottom:calc(24px + var(--sb))}
+#touch .menu{left:calc(12px + var(--sl));top:calc(10px + var(--st));width:48px;height:48px;font-size:20px}#stick,#knob{position:absolute;border-radius:50%;pointer-events:none}#stick{width:104px;height:104px;margin:-52px;border:1.5px solid #ffffff60;background:#0b120a40}#knob{width:46px;height:46px;margin:-23px;background:#ffffff70}`;
 
 /** The layer that fingers touch: a stick that appears under the left thumb, the view on the rest, and a few buttons. */
 export class Touch {
@@ -44,8 +50,8 @@ export class Touch {
     this.fingers = new Fingers(look); const st = document.createElement('style'); st.textContent = CSS; document.head.append(st); const el = (this.el = document.createElement('div')); el.id = 'touch';
     el.innerHTML = '<div id="stick"></div><div id="knob"></div><button class="menu" aria-label="Menu">≡</button><button class="crouch">crouch</button><button class="jump">jump</button><button class="use"></button><button class="throw">throw</button>'; root.prepend(el);
     this.ring = el.querySelector('#stick')!; this.knob = el.querySelector('#knob')!; for (const q of el.querySelectorAll('button')) this.b[q.className] = q; this.b.menu.onclick = menu;
-    const F = this.fingers; el.addEventListener('pointerdown', (e) => { const t = e.target as HTMLElement, name = t.classList[0]; if (name === 'menu') return; e.preventDefault(); el.setPointerCapture(e.pointerId); F.down(e.pointerId, t !== el ? (name as Zone) : e.clientX < el.clientWidth * 0.42 ? 'stick' : 'look', e.clientX, e.clientY); this.draw(); });
-    el.addEventListener('pointermove', (e) => { F.move(e.pointerId, e.clientX, e.clientY); this.draw(); }); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(k, (e) => { F.up(e.pointerId); this.draw(); }); this.draw();
+    const F = this.fingers; el.addEventListener('pointerdown', (e) => { const t = e.target as HTMLElement, name = t.classList[0]; if (name === 'menu') return; e.preventDefault(); el.setPointerCapture(e.pointerId); const [x, y] = spot(e); F.down(e.pointerId, t !== el ? (name as Zone) : x < el.clientWidth * 0.42 ? 'stick' : 'look', x, y); this.draw(); });
+    el.addEventListener('pointermove', (e) => { F.move(e.pointerId, ...spot(e)); this.draw(); }); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(k, (e) => { F.up(e.pointerId); this.draw(); }); this.draw();
   }
   show(on: boolean) { this.el.classList.toggle('on', on); this.fingers.clear(); this.draw(); }
   /** use: the word on the action button, '' = nothing to do here. */
@@ -53,7 +59,7 @@ export class Touch {
   private see(e: HTMLElement, on: boolean) { const d = on ? '' : 'none'; if (e.style.display !== d) e.style.display = d; }
   private draw() {
     const F = this.fingers, s = F.held('stick'); for (const k of ['jump', 'use', 'throw'] as const) this.b[k].classList.toggle('on', !!F.held(k)); this.b.crouch.classList.toggle('on', F.crouch);
-    const at = s ? `${s.x0},${s.y0}` : ''; if (at !== this.home) { this.home = at; this.ring.style.left = s ? s.x0 + 'px' : 'calc(92px + env(safe-area-inset-left))'; this.ring.style.top = s ? s.y0 + 'px' : 'calc(100% - 92px)'; this.ring.style.opacity = s ? '1' : '.6'; }
+    const at = s ? `${s.x0},${s.y0}` : ''; if (at !== this.home) { this.home = at; this.ring.style.left = s ? s.x0 + 'px' : 'calc(92px + var(--sl))'; this.ring.style.top = s ? s.y0 + 'px' : 'calc(100% - 92px)'; this.ring.style.opacity = s ? '1' : '.6'; }
     if (s) { const dx = s.x - s.x0, dy = s.y - s.y0, k = Math.min(1, 62 / (Math.hypot(dx, dy) || 1)); this.knob.style.left = s.x0 + dx * k + 'px'; this.knob.style.top = s.y0 + dy * k + 'px'; } else { this.knob.style.left = this.ring.style.left; this.knob.style.top = this.ring.style.top; }
   }
 }

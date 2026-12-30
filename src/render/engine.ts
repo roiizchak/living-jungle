@@ -64,7 +64,7 @@ export class Engine {
   }
   /** Load everything around a place; used at start and after a teleport. */
   async settle(x: number, z: number, progress: (f: number) => void = () => {}) {
-    for (;;) { this.stream.update(x, z, 6); const p = this.stream.progress(); progress(p); if (p >= 0.999 && this.stream.farReady) break; await new Promise((r) => setTimeout(r, 8)); }
+    this.stream.failed = null; for (;;) { if (this.stream.failed) throw this.stream.failed; /* a missing chunk would keep us here for ever */ this.stream.update(x, z, 6); const p = this.stream.progress(); progress(p); if (p >= 0.999 && this.stream.farReady) break; await new Promise((r) => setTimeout(r, 8)); }
     canopyTex.needsUpdate = true; this.post.reset.value = 1; this.expoSet = false;
   }
   private setPlanes(v: number, m: THREE.Matrix4) {
@@ -141,14 +141,14 @@ export class Engine {
     for (const p of this.pre) p(this);
 
     const time1 = !this.timing && this.recordGpu; if (time1) { this.timing = true; this.timer.begin(); }
-    if (!this.warming) this.batch.begin();
+    const one = Q.batch && !this.warming; if (one) this.batch.begin();
     try {
     r.compute(this.veg.compute);
     for (let i = 0; i < 3; i++) if (draw[i]) { r.setRenderTarget(shadowRT[i]); r.render(this.shScene[i], this.sCam); }
     r.setRenderTarget(this.post.main); r.render(this.scene, C);
     this.post.copyForWater(); r.autoClear = false; r.setRenderTarget(this.post.main); r.render(this.wet, C); r.autoClear = true;
     this.post.finish(); r.setRenderTarget(null);
-    } finally { if (!this.warming) this.batch.end(); }
+    } finally { if (one) this.batch.end(); }
     if (time1) this.timer.end().then((q: any) => { this.timing = false; if (q) { this.gpuMs = q.delta; this.gpuSamples.push(q.delta); } }, () => (this.timing = false));
   }
   private slots: [number, number][] = [];

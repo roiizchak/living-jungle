@@ -29,6 +29,7 @@ export class Stream {
   constructor(private w: World, private pool: Pool, private ground: GroundGfx, private veg: VegGfx, private rocks: RockGfx) {}
   get(ci: number, cj: number) { return this.chunks.get(key(ci, cj)); }
   at(x: number, z: number) { return this.get(Math.floor(x / CHUNK), Math.floor(z / CHUNK)); }
+  /** The last job that a worker could not do. */ failed: Error | null = null;
   /** Share of the wanted chunks that are ready. */
   progress() { return Math.min(1, this.chunks.size / 195) * 0.7 + 0.3 * Math.min(1, [...this.chunks.values()].filter((c) => c.under >= 0).length / 9); }
   private dist(ci: number, cj: number) { const dx = Math.max(Math.abs((ci + 0.5) * CHUNK - this.px) - CHUNK / 2, 0), dz = Math.max(Math.abs((cj + 0.5) * CHUNK - this.pz) - CHUNK / 2, 0); return Math.hypot(dx, dz); }
@@ -44,7 +45,7 @@ export class Stream {
         const a = ci + i, b = cj + j, k = key(a, b);
         if (this.chunks.has(k) || this.wait.has(k)) continue;
         this.wait.add(k);
-        this.pool.run<ChunkData>('chunk', [a, b], () => this.dist(a, b)).then((d) => { this.done.push(d); }, (e) => { this.wait.delete(k); console.error(e); });
+        this.pool.run<ChunkData>('chunk', [a, b], () => this.dist(a, b)).then((d) => { this.done.push(d); }, (e) => { this.wait.delete(k); this.failed = e; console.error(e); });
       }
     }
     for (let n = 0; n < budget && this.done.length; n++) this.add((mark('chunk'), this.done.shift()!));
@@ -52,12 +53,12 @@ export class Stream {
     for (const [k, c] of this.chunks) {
       const d = this.dist(c.ci, c.cj);
       if (c.under >= 0 && d > 128) { this.veg.clearUnder(c.under); this.uFree.push(c.under); c.under = -1; }
-      else if (c.under < 0 && d < 100 && !this.uWait.has(k)) { this.uWait.add(k); this.pool.run<Float32Array>('under', [c.ci, c.cj], () => this.dist(c.ci, c.cj) - 200).then((u) => this.uDone.push([k, u]), () => this.uWait.delete(k)); }
+      else if (c.under < 0 && d < 100 && !this.uWait.has(k)) { this.uWait.add(k); this.pool.run<Float32Array>('under', [c.ci, c.cj], () => this.dist(c.ci, c.cj) - 200).then((u) => this.uDone.push([k, u]), (e) => { this.uWait.delete(k); this.failed = e; }); }
     }
     for (let n = 0; n < budget && this.uDone.length; n++) { const [k, u] = this.uDone.shift()!, c = this.chunks.get(k); this.uWait.delete(k); if (!c || c.under >= 0 || !this.uFree.length) continue; c.under = this.uFree.pop()!; this.veg.setUnder(c.under, withRock(u, this.w.rock(c.ci, c.cj)?.plants)); mark('under'); }
     if (!this.farAt.busy && Math.hypot(x - this.farAt.x, z - this.farAt.z) > 130) {
       this.farAt.busy = true; const fx = Math.round(x / 64) * 64, fz = Math.round(z / 64) * 64;
-      this.pool.run('far', [fx, fz], 150).then((f) => { mark('far'); this.ground.setFar(f.cx, f.cz, f.data); this.farAt = { x: fx, z: fz, busy: false }; });
+      this.pool.run('far', [fx, fz], 150).then((f) => { mark('far'); this.ground.setFar(f.cx, f.cz, f.data); this.farAt = { x: fx, z: fz, busy: false }; }, (e) => { this.farAt.busy = false; this.failed = e; });
     }
     if (this.canopyDirty && --this.canopyDirty === 0) { canopyTex.needsUpdate = true; mark('canopy'); }
   }

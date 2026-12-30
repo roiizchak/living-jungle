@@ -16,6 +16,7 @@ const TREE_D = [26, 72, 190, 480], UNDER_D = [9, 24, 105, 0];
 /** Views: eye + 3 shadow cascades. Which detail level each cascade uses for [trees, undergrowth] (-1 = none). */
 const CASC: [number, number][] = [[1, 1], [2, 2], [3, -1]];
 
+const bundle = (): THREE.Group => (Q.bundles ? new THREE.BundleGroup() : new THREE.Group());
 /** All plants: one instance pool on the GPU, culled by compute, drawn by a handful of multi-draws. */
 export class VegGfx {
   readonly pool = new THREE.StorageBufferAttribute(new Float32Array(POOL * STRIDE), 4);
@@ -24,7 +25,7 @@ export class VegGfx {
   private visible: THREE.StorageBufferAttribute; private sVis: any;
   private args: THREE.IndirectStorageBufferAttribute;
   private cnt: THREE.StorageBufferAttribute;
-  readonly group = new THREE.BundleGroup(); readonly shadow = [0, 1, 2].map(() => new THREE.BundleGroup());
+  readonly group = bundle(); readonly shadow = [0, 1, 2].map(bundle);
   readonly compute: any[] = [];
   private planes = uniformArray(Array.from({ length: 24 }, () => new THREE.Vector4(0, 0, 0, 1e9)), 'vec4');
   private lodBias = uniform(Q.reach); private used = uniform(0, 'uint');

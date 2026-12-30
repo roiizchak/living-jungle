@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { noInput } from '../src/sim/player';
-import { Fingers, touchHint } from '../src/ui/touch';
+import { Fingers, toPicture, touchHint } from '../src/ui/touch';
 import { DEFAULTS, readSave } from '../src/sim/save';
 import { halve } from '../src/workers/paint';
 import { DEFS } from '../src/bodies/species';
@@ -12,6 +12,7 @@ describe('fingers', () => {
     f.move(1, 160, 200); const b = read(f); expect(Math.hypot(b.f, b.r)).toBeCloseTo(1); expect(b.r).toBeGreaterThan(0); expect(b.run).toBe(true); f.up(1); expect(read(f)).toEqual(noInput());
   });
   it('a tap between two ticks counts for exactly one tick', () => { const f = new Fingers(() => {}); f.down(1, 'use', 0, 0); f.up(1); expect(read(f).use).toBe(true); expect(read(f).use).toBe(false); });
+  it('in the turned picture the finger walks where it points', () => { /* down the upright screen is to the right in the picture, to the right is up */ const f = new Fingers(() => {}), go = (x: number, y: number) => { f.down(1, 'stick', ...toPicture(200, 100, 390)); f.move(1, ...toPicture(200 + x, 100 + y, 390)); const i = read(f); f.up(1); return [Math.round(i.r) + 0, Math.round(i.f) + 0]; }; expect(go(0, 52)).toEqual([1, 0]); expect(go(52, 0)).toEqual([0, 1]); expect(toPicture(390, 0, 390)).toEqual([0, 0]); });
   it('three fingers at once; a button turns the view too', () => {
     let turn = 0; const f = new Fingers((dx) => (turn += dx)); f.down(1, 'stick', 0, 0); f.move(1, 0, -52); f.down(2, 'throw', 500, 0); f.move(2, 530, 0); f.down(3, 'jump', 700, 0); const i = read(f); expect([i.f, i.hold, i.jump, turn]).toEqual([1, true, true, 30]); f.up(2); expect(read(f).hold).toBe(false);
   });
