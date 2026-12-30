@@ -13,7 +13,7 @@ A first-person walk through a near-endless jungle, in the browser. You walk, run
 ## What is in it
 
 - Three regions that blend into each other: Amazon, Congo and Southeast Asia.
-- 37 animal species, from dart frogs and piranhas to gorillas, tigers and elephants, and small life such as butterflies, ants and bats.
+- 37 animal species, from dart frogs to gorillas, tigers and elephants, and small life such as piranhas, butterflies, ants and bats.
 - Day and night, rain, mist and thunderstorms. Both change what the animals do.
 - Everything is made by code: every plant, animal, texture, movement and sound. There are no model, picture or audio files in the game, and it loads nothing from the network after the start.
 - The world comes from one number, the seed. The same seed always gives the same jungle.

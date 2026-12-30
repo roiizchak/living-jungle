@@ -8,6 +8,7 @@
 - [ ] Waterfall 4 and cliff 4 of 10 in the fixed close test (added 2026-12-29) - see-through stripes, stretched rock texture; from a walker's place they are better (5).
 - [ ] Small rivers have few water animals (added 2026-12-29) - flat pieces between falls are short; dark turtles are hard to see; see "In the water" in `PROGRESS.md`.
 - [ ] One 29 ms frame in 20 minutes (added 2026-12-29) - while a plant slot was filled; the game's own work was small.
-- [ ] iPhone: wait for the friends' screenshots (added 2026-12-30) - links `/?report`, then `/?report&batch=0`, then `/?report&texel`; what each result means is in "iPhone" in `PROGRESS.md`; then correct the README table.
+- [ ] iPhone: wait for the friends' screenshots (added 2026-12-30) - links `/?report`, then `/?report&batch=0`, then `/?report&texel`; what each result means is in "iPhone" in `PROGRESS.md`; then correct the README table. Ask for the phone model and the iOS version.
+- [ ] Galaxy S23+: open the live game once (added 2026-12-30) - the tap that turns the phone, button places and menu were changed; only tested in Chrome on the computer, no phone was connected.
 - [ ] The player's hand looks wrong from above (added 2026-12-29) - a thin stick and a loose edge while holding a stone, in full mode too.
 - [ ] Low power on a laptop with a built-in graphics chip (added 2026-12-29) - only tried on the RTX 4080 and a Galaxy S23+; Auto offers it when the game is slow.
