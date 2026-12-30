@@ -81,7 +81,7 @@ export class Post {
       ao.divAssign(ws);
       const surf = c.rgb.mul(mix(1, ao, c.a.mul(0.88).add(0.12)));
       const col = select(isSky, sky(dir).mul(c.a).add(c.rgb), surf).toVar(); // over the sky alpha is what blended things let through
-      const j = vec2(ign(px), ign(px.add(91))).sub(0.5).mul(vec2(3).div(U.res)), v = V.sample(u0.add(j)).level(0);
+      const j = vec2(ign(px), ign(px.add(91))).sub(0.5).mul(vec2(3).div(U.res)), hz = vec2(3).div(U.res), v = Q.low ? /* the grain of the few steps, averaged over 4 x 4 texels */ [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) => V.sample(u0.add(hz.mul(vec2(x, y)))).level(0)).reduce((a: any, b: any) => a.add(b)).mul(0.25).toVar() : V.sample(u0.add(j)).level(0);
       // Beyond the marched range: closed-form haze.
       const far = max(min(dist, min(float(5000), float(95).div(max(dir.y, 0.012)))).sub(120), 0), hy = exp(U.cam.y.add(dir.y.mul(min(dist, 900).mul(0.5))).sub(U.fogBase).div(U.fogThick.mul(2.2)).max(-1).negate()), od = far.mul(U.fogDens).mul(hy).mul(0.55).add(far.mul(0.00016)), mu = max(dot(dir, U.sunDir), 0), fc = U.fogCol.mul(0.8).add(U.sunCol.mul(pow(mu, 5).mul(0.07).add(0.022)));
       col.assign(mix(fc, col, select(U.under.greaterThan(0.5), 1, exp(od.negate()))));

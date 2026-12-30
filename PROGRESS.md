@@ -19,6 +19,7 @@ Findings:
 - Bodies give their arrays back after the first drawing (`CreatureGfx.free`). three.js reads only type and count later, but its bounding sphere needs the points, so it gets an empty sphere.
 - Smaller shadow maps need larger offsets, in proportion to the texel.
 - A smaller picture does not help when the processor is slow, so the sharpness only drops when the game's own work is below 26 ms.
+- Roi saw noisy light on the phone (2026-12-30): two shadow reads turned by random numbers in each frame. At 307 lines and 30 fps the temporal filter does not average that away. Now four neighbours are blended without anything random (`litSmooth`), and the haze is averaged over 4 x 4 texels. Flicker of a still picture (mean deviation over 24 frames, 0 to 255): 1.5 to 2.0 before, 0.85 to 1.1 now, full mode 1.3 to 1.4.
 - The graphics driver of the phone crashed (VK_ERROR_DEVICE_LOST) in a test that skipped the passes of `post.ts`. The game never does that, and 46 s at the river with and without size changes were fine.
 - To compare costs on a phone, multiply GPU time by the clock (`/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq`); time alone follows the clock.
 - A phone is often upright when loading starts: check the size again before the first picture (`fit` in `main.ts`).
