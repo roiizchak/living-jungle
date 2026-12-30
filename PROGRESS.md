@@ -30,6 +30,7 @@ Findings:
 - The graphics driver of the phone crashed (VK_ERROR_DEVICE_LOST) in a test that skipped the passes of `post.ts`. The game never does that, and 46 s at the river with and without size changes were fine.
 - To compare costs on a phone, multiply GPU time by the clock (`/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq`); time alone follows the clock.
 - A phone is often upright when loading starts: check the size again before the first picture (`fit` in `main.ts`).
+- No sound on the Galaxy (2026-12-30): with `latencyHint: 'interactive'` Chrome opens Android's fast line (AAudio MMAP). In one of eight starts the driver refused it (logcat: `mHalStream->start() = -22`), Chrome suspended the sound after 2 s, and nobody asked again. `balanced` and small numbers take the same line; only `playback` takes the ordinary one (0.17 s later). So low power uses `playback`, and `Audio.update` asks a stopped sound to go on every 2 s. `phone.mjs` without `usb` allows sound without a tap and cannot see such faults.
 - The Android emulator offers no WebGPU (driver "ranchu"), also with Chrome's switches. It only shows the "needs WebGPU" message.
 
 ## Build 2: more real, more alive
